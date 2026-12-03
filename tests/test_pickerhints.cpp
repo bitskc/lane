@@ -225,6 +225,10 @@ int main(int argc, char **argv)
     QDir().mkpath(run);
     QFile::setPermissions(run, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     qputenv("HOME", tmp.path().toUtf8());
+    // QStandardPaths on macOS ignores HOME and resolves through Foundation,
+    // which honors CFFIXED_USER_HOME; without this the seeded config lands
+    // in the real ~/Library/Preferences/lane/config.json.
+    qputenv("CFFIXED_USER_HOME", tmp.path().toUtf8());
     qputenv("XDG_CONFIG_HOME", (tmp.path() + QStringLiteral("/cfg")).toUtf8());
     qputenv("XDG_DATA_HOME", (tmp.path() + QStringLiteral("/data")).toUtf8());
     qputenv("XDG_DATA_DIRS", (tmp.path() + QStringLiteral("/share")).toUtf8());
