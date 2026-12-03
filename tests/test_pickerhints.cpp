@@ -189,14 +189,16 @@ void PickerHintsTest::altPReadsTargetIdFromDelegate()
 
     QQuickItem *current = nullptr;
     QTRY_VERIFY_WITH_TIMEOUT(
-        (current = list->property("currentItem").value<QQuickItem *>()) != nullptr
-            && current->property("targetId").toString() == customId,
+        list->property("currentIndex").toInt() == customRow
+            && (current = list->property("currentItem").value<QQuickItem *>()) != nullptr,
         5000);
 
+    // These fail before pickPrivate runs, so a wrong current row can never
+    // launch a real browser.
     const QString fromDelegate = current->property("targetId").toString();
     QVERIFY2(!fromDelegate.isEmpty(),
              "delegate must expose targetId; Alt+P reads it off currentItem");
-    QCOMPARE(fromDelegate, c.pickerModel()->targetAt(customRow).id);
+    QCOMPARE(fromDelegate, customId);
     QCOMPARE(current->property("targetId").toString(), row->property("targetId").toString());
 
     // Empty id must still surface the fail-closed notice (the silent path).
