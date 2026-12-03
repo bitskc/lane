@@ -1,5 +1,15 @@
 set(LANE_FIXTURE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
+# Test executables go to build/bin on every platform. ECM's
+# KDECMakeSettings already does this on Linux; macOS builds without ECM,
+# where the default is this directory, and then the QML module output
+# directories below (tests/<test name>/app/lane) collide with the
+# executables of the same name ("ld: open() failed, errno=21 (Is a
+# directory)").
+if(NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+endif()
+
 function(lane_test name)
     add_executable(${name} ${name}.cpp)
     target_link_libraries(${name} PRIVATE lane-core Qt6::Test)

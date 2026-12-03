@@ -163,24 +163,42 @@ void PickerHintsTest::altPReadsTargetIdFromDelegate()
     QTRY_VERIFY_WITH_TIMEOUT(
         (list = window->findChild<QObject *>(QStringLiteral("pickerList"))) != nullptr, 5000);
 
+    // The seeded custom target is not necessarily row 0: on macOS
+    // discovery lists real installed browsers first, and pickPrivate on
+    // one of those would launch it for real. Select the seeded row so the
+    // delegate id read below belongs to the harmless target.
+    const QString customId = QStringLiteral("custom:test-browser");
+    int customRow = -1;
+    for (int i = 0; i < c.pickerModel()->rowCount(); ++i) {
+        if (c.pickerModel()->targetAt(i).id == customId) {
+            customRow = i;
+            break;
+        }
+    }
+    QVERIFY2(customRow >= 0, "the seeded custom target must be a picker row");
+    QVERIFY(list->setProperty("currentIndex", customRow));
+
     // Read the id through the same expression the Alt+P Shortcut uses:
-    // list.currentItem.targetId (Picker.qml). itemAtIndex(0) alone would
+    // list.currentItem.targetId (Picker.qml). itemAtIndex alone would
     // pass even if the current row were the one dropping the property.
     QQuickItem *row = nullptr;
     QTRY_VERIFY_WITH_TIMEOUT(
-        (QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, 0)),
+        (QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, customRow)),
          row != nullptr),
         5000);
 
     QQuickItem *current = nullptr;
     QTRY_VERIFY_WITH_TIMEOUT(
-        (current = list->property("currentItem").value<QQuickItem *>()) != nullptr,
+        list->property("currentIndex").toInt() == customRow
+            && (current = list->property("currentItem").value<QQuickItem *>()) != nullptr,
         5000);
 
+    // These fail before pickPrivate runs, so a wrong current row can never
+    // launch a real browser.
     const QString fromDelegate = current->property("targetId").toString();
     QVERIFY2(!fromDelegate.isEmpty(),
              "delegate must expose targetId; Alt+P reads it off currentItem");
-    QCOMPARE(fromDelegate, c.pickerModel()->targetAt(0).id);
+    QCOMPARE(fromDelegate, customId);
     QCOMPARE(current->property("targetId").toString(), row->property("targetId").toString());
 
     // Empty id must still surface the fail-closed notice (the silent path).
@@ -207,6 +225,10 @@ int main(int argc, char **argv)
     QDir().mkpath(run);
     QFile::setPermissions(run, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     qputenv("HOME", tmp.path().toUtf8());
+    // QStandardPaths on macOS ignores HOME and resolves through Foundation,
+    // which honors CFFIXED_USER_HOME; without this the seeded config lands
+    // in the real ~/Library/Preferences/lane/config.json.
+    qputenv("CFFIXED_USER_HOME", tmp.path().toUtf8());
     qputenv("XDG_CONFIG_HOME", (tmp.path() + QStringLiteral("/cfg")).toUtf8());
     qputenv("XDG_DATA_HOME", (tmp.path() + QStringLiteral("/data")).toUtf8());
     qputenv("XDG_DATA_DIRS", (tmp.path() + QStringLiteral("/share")).toUtf8());
