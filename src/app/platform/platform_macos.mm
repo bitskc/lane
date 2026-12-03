@@ -14,6 +14,7 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QGuiApplication>
 #include <QUrl>
 #include <QWindow>
 
@@ -83,6 +84,12 @@ NSString *ourResolvedPath()
 // flags first (set in configureOverlayWindow), then this on every show.
 void applyMacOverlayChrome(QWindow *window)
 {
+    // winId() is an NSView pointer only under the cocoa platform plugin.
+    // The offscreen and minimal plugins (used by the picker tests and CI)
+    // return a small integer id, and messaging it crashes in objc_msgSend.
+    if (QGuiApplication::platformName() != QLatin1String("cocoa")) {
+        return;
+    }
     NSView *view = (__bridge NSView *)reinterpret_cast<void *>(window->winId());
     NSWindow *nsw = [view window];
     if (!nsw) {

@@ -188,10 +188,12 @@ void PickerHintsTest::altPReadsTargetIdFromDelegate()
     QCOMPARE(c.property("pickerNotice").toString(), QStringLiteral("No private mode available"));
     c.clearPickerNotice();
 
-    // A real id must not take that unknown-id branch. A custom /bin/true
-    // target has no private counterpart, so the named notice is the proof
-    // pickPrivate resolved the target.
-    c.pickPrivate(fromDelegate);
+    // A real id must not take that unknown-id branch. The seeded custom
+    // /bin/true target has no private counterpart, so the named notice is
+    // the proof pickPrivate resolved the target. Use the seeded id, not
+    // the row 0 id: on macOS discovery lists real installed browsers
+    // first, and pickPrivate on one of those would launch it for real.
+    c.pickPrivate(QStringLiteral("custom:test-browser"));
     QVERIFY2(c.property("pickerNotice").toString().startsWith(QStringLiteral("No private mode for ")),
              qPrintable(c.property("pickerNotice").toString()));
 }
