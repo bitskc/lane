@@ -321,6 +321,8 @@ private:
     // it never spawns xdg-mime itself.
     bool m_isDefaultBrowser = false;
     int m_handlerQuestion = 0;
+    // false until the system has answered once.
+    bool m_handlerKnown = false;
     // The next answer was asked for by the watchdog: report a takeover.
     bool m_alertOnTakeover = false;
     // Watches mimeapps.list for a browser update or app that grabs the

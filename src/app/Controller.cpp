@@ -314,6 +314,12 @@ void Controller::refreshDefaultBrowserState()
 
 void Controller::applyDefaultHandlerState(const Platform::DefaultHandlerState &state)
 {
+    if (!state.answered) {
+        // A slow or missing xdg-mime says nothing about who the default is.
+        // Keep what was known, and keep a pending alert for the next answer.
+        return;
+    }
+    m_handlerKnown = true;
     const bool was = m_isDefaultBrowser;
     m_isDefaultBrowser = state.isDefault;
     m_defaultHandlerName = state.currentHandler;
@@ -1260,11 +1266,13 @@ void Controller::launch(const Target &target, const QString &reason, const QStri
         notifyBlocked();
         return;
     }
-    if (m_isDefaultBrowser && target.kind == Kind::Custom && isLinkForwarder(resolveExecutable(target.exec))) {
+    if ((m_isDefaultBrowser || !m_handlerKnown) && target.kind == Kind::Custom
+        && isLinkForwarder(resolveExecutable(target.exec))) {
         // A hand-edited handler such as xdg-open. While Lane is the default
-        // browser the link would come straight back here.
+        // browser the link would come straight back here. A link that starts
+        // Lane is routed before the system has said who the default is.
         platform()->notify(QStringLiteral("Could not open in %1").arg(target.displayName()),
-                            QStringLiteral("It passes links to the default browser, which is Lane. Pick another destination."),
+                            QStringLiteral("It passes links to the default browser, which can be Lane. Pick another destination."),
                             QStringLiteral("dialog-error"));
         return;
     }

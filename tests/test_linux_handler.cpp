@@ -43,10 +43,15 @@ private Q_SLOTS:
         QVERIFY(!state.isDefault);
         QCOMPARE(state.status, Status::Unknown);
         QVERIFY(state.currentHandler.isEmpty());
+        QVERIFY(!state.answered);
 
         const auto oneKnown = linuxDefaultHandlerState(true, QStringLiteral("app.lane.Lane.desktop"), false, QString());
         QVERIFY(!oneKnown.isDefault);
         QCOMPARE(oneKnown.status, Status::Unknown);
+        QVERIFY(!oneKnown.answered);
+
+        // Asked and answered: nothing is registered.
+        QVERIFY(linuxDefaultHandlerState(true, QString(), true, QString()).answered);
     }
 };
 

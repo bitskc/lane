@@ -213,6 +213,9 @@ public:
     {
         // One after the other: both rewrite mimeapps.list. The limit is long
         // because killing a write half way could damage that file.
+        if (std::exchange(m_claiming, true)) {
+            return; // a second click while the first is still writing
+        }
         const auto claim = [](const char *scheme, std::function<void()> next) {
             runXdgMime({QStringLiteral("default"), QStringLiteral("app.lane.Lane.desktop"),
                         QStringLiteral("x-scheme-handler/") + QLatin1String(scheme)}, 30000,
@@ -220,6 +223,7 @@ public:
         };
         claim("http", [this, claim, done]() {
             claim("https", [this, done]() {
+                m_claiming = false;
                 queryDefaultHandler([done](const DefaultHandlerState &state) { done(state.isDefault); });
             });
         });
@@ -289,8 +293,11 @@ public:
     }
 
 private:
+    bool m_claiming = false;
+
     // Runs xdg-mime without blocking. `done` is called once: on exit, or when
-    // the program cannot start. After `limitMs` it is killed, which is an exit.
+    // the program cannot start. After `limitMs` it is killed. `ok` means it ran
+    // to its end; the output is empty when it reported an error.
     static void runXdgMime(const QStringList &args, int limitMs, std::function<void(bool ok, const QString &output)> done)
     {
         auto *process = new QProcess(QCoreApplication::instance());
@@ -299,8 +306,8 @@ private:
                 return; // quit killed it; start nothing new
             }
             process->deleteLater();
-            done(status == QProcess::NormalExit && code == 0,
-                 QString::fromUtf8(process->readAllStandardOutput()).trimmed());
+            done(status == QProcess::NormalExit,
+                 code == 0 ? QString::fromUtf8(process->readAllStandardOutput()).trimmed() : QString());
         });
         connect(process, &QProcess::errorOccurred, process, [process, done](QProcess::ProcessError error) {
             if (error == QProcess::FailedToStart) {

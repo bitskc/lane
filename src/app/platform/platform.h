@@ -46,6 +46,8 @@ struct Platform {
         QString currentHandler;
         enum class Status { Registered, Declined, Partial, OtherCopy, Unknown };
         Status status = Status::Unknown;
+        // false when the system could not be asked, so nothing was learned.
+        bool answered = true;
     };
     // Returns whether this OS watches a filesystem file for default-handler
     // changes. Linux watches mimeapps.list; macOS polls LaunchServices.
