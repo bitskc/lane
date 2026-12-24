@@ -353,6 +353,22 @@ private Q_SLOTS:
         QCOMPARE(loaded.rules[0].activity, QStringLiteral("act-work"));
     }
 
+    void holdMsClampedOnLoad()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("config.json"));
+        const auto load = [&path](const QByteArray &json) {
+            QFile f(path);
+            f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+            f.write(json);
+            f.close();
+            return loadConfig(path).holdMs;
+        };
+        QCOMPARE(load("{\"holdMs\":-5}"), 400);
+        QCOMPARE(load("{\"holdMs\":99999999}"), 5000);
+        QCOMPARE(load("{\"holdMs\":1200}"), 1200);
+    }
+
     void activityKeysDefaultOffAndEmpty()
     {
         // Configs written before Activity routing existed carry none of

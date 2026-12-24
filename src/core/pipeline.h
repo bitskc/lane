@@ -17,7 +17,9 @@ using UnshortenFn = std::function<QString(const QString &)>;
 // survivors back byte-for-byte. Non-http(s) schemes (mailto:, file:, ...)
 // are returned untouched. `removedKeys`, if given, is cleared and filled
 // with the raw (pre-decode) key text of every segment that was dropped.
-QString stripTrackingParams(const QString &url, QStringList *removedKeys = nullptr);
+// `keepIdentity` leaves newsletter identity keys (mkt_tok, mc_eid, ...) in
+// place: the opened URL needs them, rule matching does not.
+QString stripTrackingParams(const QString &url, QStringList *removedKeys = nullptr, bool keepIdentity = false);
 
 Click runPipeline(const QString &rawUrl, const Config &config, const UnshortenFn &unshorten = {});
 

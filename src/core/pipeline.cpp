@@ -18,21 +18,33 @@ bool isBannedTrackingKey(const QString &decodedKey)
     // below plus exactly what surveys of newsletter/social/ad-platform
     // links keep turning up. "ref" is intentionally absent; it is a real
     // functional parameter (GitHub/GitLab branch refs), not a tracker.
+    // Keys the landing page itself reads belong in isIdentityKey() instead.
     static const QSet<QString> kExactBanned = {
         QStringLiteral("fbclid"),      QStringLiteral("gclid"),      QStringLiteral("gbraid"),
         QStringLiteral("wbraid"),      QStringLiteral("msclkid"),    QStringLiteral("twclid"),
-        QStringLiteral("mc_eid"),      QStringLiteral("mc_cid"),     QStringLiteral("mkt_tok"),
         QStringLiteral("_ga"),         QStringLiteral("_gl"),        QStringLiteral("dclid"),
         QStringLiteral("yclid"),       QStringLiteral("ttclid"),     QStringLiteral("li_fat_id"),
-        QStringLiteral("_hsenc"),      QStringLiteral("_hsmi"),      QStringLiteral("oly_enc_id"),
-        QStringLiteral("oly_anon_id"), QStringLiteral("vero_id"),    QStringLiteral("rb_clickid"),
-        QStringLiteral("s_cid"),       QStringLiteral("wickedid"),   QStringLiteral("igshid"),
+        QStringLiteral("rb_clickid"),  QStringLiteral("s_cid"),      QStringLiteral("wickedid"),
+        QStringLiteral("igshid"),
     };
     const QString lower = decodedKey.toLower();
     if (lower.startsWith(QLatin1String("utm_")) || lower.startsWith(QLatin1String("hsa_"))) {
         return true;
     }
     return kExactBanned.contains(lower);
+}
+
+// Newsletter keys that tell the landing page who the reader is: preference
+// centres, unsubscribe pages and gated articles stop working without them.
+// Dropped for matching, kept in the URL the browser opens.
+bool isIdentityKey(const QString &decodedKey)
+{
+    static const QSet<QString> kIdentity = {
+        QStringLiteral("mkt_tok"),    QStringLiteral("mc_eid"),      QStringLiteral("mc_cid"),
+        QStringLiteral("_hsenc"),     QStringLiteral("_hsmi"),       QStringLiteral("oly_enc_id"),
+        QStringLiteral("oly_anon_id"), QStringLiteral("vero_id"),
+    };
+    return kIdentity.contains(decodedKey.toLower());
 }
 
 bool isSiTrackedHost(const QString &host)
@@ -48,7 +60,7 @@ bool isSiTrackedHost(const QString &host)
 
 } // namespace
 
-QString stripTrackingParams(const QString &url, QStringList *removedKeys)
+QString stripTrackingParams(const QString &url, QStringList *removedKeys, bool keepIdentity)
 {
     if (removedKeys) {
         removedKeys->clear();
@@ -84,60 +96,33 @@ QString stripTrackingParams(const QString &url, QStringList *removedKeys)
     // reconstructed string, so it cannot corrupt anything.
     const bool siTracked = isSiTrackedHost(hostOf(url));
 
-    // Split manually so each segment keeps the separator that preceded it.
-    // Rejoining with a fixed '&' would silently rewrite "a=1;b=2" to
-    // "a=1&b=2" and collapse "&&" even when nothing was dropped. We also
-    // return the input untouched when no tracker was removed, so a bare
-    // trailing '?' or a ';'-separated query survives byte-for-byte.
+    // Split on '&' only: servers treat ';' as data, so "q=a;utm_source=b" is
+    // one value and cutting it would change the page that opens.
     bool dropped = false;
-    QString rebuilt;
-    bool firstKept = true;
-    QChar prevSep = QLatin1Char('\0');
-    int start = 0;
-    for (int i = 0; i <= rawQuery.size(); ++i) {
-        const QChar c = i < rawQuery.size() ? rawQuery[i] : QLatin1Char('\0');
-        const bool atSep = i == rawQuery.size() || c == QLatin1Char('&') || c == QLatin1Char(';');
-        if (!atSep) {
-            continue;
-        }
-        const QString segment = rawQuery.mid(start, i - start);
-        const QChar segSep = (i < rawQuery.size()) ? c : QLatin1Char('\0');
-        start = i + 1;
-        if (segment.isEmpty()) {
-            prevSep = segSep;
-            continue;
-        }
-        const int eqIdx = segment.indexOf(QLatin1Char('='));
-        const QString rawKey = eqIdx < 0 ? segment : segment.left(eqIdx);
+    QStringList kept;
+    for (const QString &segment : rawQuery.split(QLatin1Char('&'), Qt::SkipEmptyParts)) {
+        const QString rawKey = segment.section(QLatin1Char('='), 0, 0);
         const QString decodedKey = QString::fromUtf8(QByteArray::fromPercentEncoding(rawKey.toUtf8()));
-
-        bool drop = isBannedTrackingKey(decodedKey);
-        if (!drop && siTracked && decodedKey.compare(QStringLiteral("si"), Qt::CaseInsensitive) == 0) {
-            drop = true;
+        const bool drop = isBannedTrackingKey(decodedKey)
+            || (!keepIdentity && isIdentityKey(decodedKey))
+            || (siTracked && decodedKey.compare(QLatin1String("si"), Qt::CaseInsensitive) == 0);
+        if (!drop) {
+            kept << segment;
+            continue;
         }
-
-        if (drop) {
-            dropped = true;
-            if (removedKeys) {
-                *removedKeys << rawKey;
-            }
-        } else {
-            if (!firstKept) {
-                rebuilt += prevSep.isNull() ? QLatin1Char('&') : prevSep;
-            }
-            rebuilt += segment;
-            firstKept = false;
+        dropped = true;
+        if (removedKeys) {
+            *removedKeys << rawKey;
         }
-        prevSep = segSep;
     }
 
     if (!dropped) {
         return url; // no tracker removed: leave every byte alone
     }
-    if (rebuilt.isEmpty()) {
+    if (kept.isEmpty()) {
         return prefix + suffix; // dropped everything: remove the '?' too
     }
-    return prefix + QLatin1Char('?') + rebuilt + suffix;
+    return prefix + QLatin1Char('?') + kept.join(QLatin1Char('&')) + suffix;
 }
 
 Click runPipeline(const QString &rawUrl, const Config &config, const UnshortenFn &unshorten)
@@ -185,8 +170,9 @@ Click runPipeline(const QString &rawUrl, const Config &config, const UnshortenFn
     }
 
     // The cleaner is byte-exact (only dropped segments change), so the
-    // browser gets the clean URL too. An O365 wrapper still opens as the
-    // untouched original below unless openUnwrapped is set.
+    // browser gets a clean URL too, minus the identity keys the page may
+    // need. An O365 wrapper still opens as the untouched original below
+    // unless openUnwrapped is set.
     if (config.stripTrackingParams) {
         click.matchUrl = stripTrackingParams(working, &click.removedTrackingParams);
     } else {
@@ -197,7 +183,7 @@ Click runPipeline(const QString &rawUrl, const Config &config, const UnshortenFn
     if (wrapped && !config.openUnwrapped) {
         click.openUrl = click.originalUrl;
     } else {
-        click.openUrl = click.matchUrl;
+        click.openUrl = config.stripTrackingParams ? stripTrackingParams(working, nullptr, true) : working;
     }
 
     click.host = hostOf(click.matchUrl);

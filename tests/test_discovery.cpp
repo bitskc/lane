@@ -185,10 +185,10 @@ private Q_SLOTS:
         });
         QVERIFY(hasDev);
 
-        // The fixture carries two extra "Dev" rows (ids 7) and a lowercase
-        // "work" (id 8): same-name containers differ only in userContextId
-        // are duplicates Zen leaves behind, so discovery keeps exactly one
-        // of each name (the first/lowest id).
+        // The fixture carries a second "Dev" (id 7), a duplicate Zen leaves
+        // behind: discovery keeps the first and records the other as its
+        // alias. The lowercase "work" (id 8) is the user's own container,
+        // not a copy of the built-in "Work", so both stay.
         const auto devCount = std::count_if(targets.begin(), targets.end(), [](const Target &t) {
             return t.kind == Kind::Container && t.containerName.compare(QLatin1String("Dev"), Qt::CaseInsensitive) == 0;
         });
@@ -198,10 +198,12 @@ private Q_SLOTS:
         });
         QVERIFY(dev != targets.end());
         QCOMPARE(dev->containerId, 6);
+        QCOMPARE(dev->aliasIds.size(), 1);
+        QVERIFY(dev->aliasIds.first().endsWith(QLatin1String(":container:7")));
         const auto workCount = std::count_if(targets.begin(), targets.end(), [](const Target &t) {
             return t.kind == Kind::Container && t.containerName.compare(QLatin1String("Work"), Qt::CaseInsensitive) == 0;
         });
-        QCOMPARE(workCount, 1);
+        QCOMPARE(workCount, 2);
 
         // The internal placeholder identity (public: false) never becomes a target.
         const bool hasInternal = std::any_of(targets.begin(), targets.end(), [](const Target &t) {

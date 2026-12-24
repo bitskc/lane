@@ -382,6 +382,34 @@ QString clipboardUrlCandidate(const QString &raw)
     if (!hostRe.match(host).hasMatch() || isPrivateOrLocalHost(host)) {
         return {};
     }
+    // A copied "v1.2" or "invoice.zip" is dotted too. Require a TLD-shaped
+    // last label, and refuse common file extensions unless something after
+    // the name (path, query, fragment, port) shows it is a host.
+    static const QRegularExpression tldRe(QStringLiteral("^([A-Za-z]{2,}|xn--[A-Za-z0-9-]+)$"), QRegularExpression::CaseInsensitiveOption);
+    const QString tld = host.section(QLatin1Char('.'), -1).toLower();
+    if (!tldRe.match(tld).hasMatch()) {
+        return {};
+    }
+    // shortcut: a fixed list. Extensions that are also busy TLDs (md, rs,
+    // sh, py, pl) are left out, so "README.md" is still taken for a host.
+    static const QSet<QString> fileExtensions = {
+        QStringLiteral("zip"),  QStringLiteral("mov"),  QStringLiteral("cpp"),  QStringLiteral("hpp"),
+        QStringLiteral("json"), QStringLiteral("txt"),  QStringLiteral("log"),  QStringLiteral("env"),
+        QStringLiteral("pdf"),  QStringLiteral("doc"),  QStringLiteral("docx"), QStringLiteral("xls"),
+        QStringLiteral("xlsx"), QStringLiteral("ppt"),  QStringLiteral("pptx"), QStringLiteral("csv"),
+        QStringLiteral("png"),  QStringLiteral("jpg"),  QStringLiteral("jpeg"), QStringLiteral("gif"),
+        QStringLiteral("svg"),  QStringLiteral("webp"), QStringLiteral("exe"),  QStringLiteral("dll"),
+        QStringLiteral("msi"),  QStringLiteral("dmg"),  QStringLiteral("iso"),  QStringLiteral("tar"),
+        QStringLiteral("gz"),   QStringLiteral("rar"),  QStringLiteral("xml"),  QStringLiteral("yaml"),
+        QStringLiteral("yml"),  QStringLiteral("toml"), QStringLiteral("ini"),  QStringLiteral("cfg"),
+        QStringLiteral("conf"), QStringLiteral("html"), QStringLiteral("htm"),  QStringLiteral("css"),
+        QStringLiteral("js"),   QStringLiteral("ts"),   QStringLiteral("tsx"),  QStringLiteral("jsx"),
+        QStringLiteral("java"), QStringLiteral("qml"),  QStringLiteral("bak"),  QStringLiteral("tmp"),
+        QStringLiteral("bat"),  QStringLiteral("desktop"),
+    };
+    if (host == trimmed && fileExtensions.contains(tld)) {
+        return {};
+    }
     const QString candidate = QStringLiteral("https://") + trimmed;
     return isSafeOpenUrl(candidate) ? candidate : QString();
 }

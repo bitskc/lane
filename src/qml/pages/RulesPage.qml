@@ -51,6 +51,14 @@ LaneUi.ScrollableFormPage {
                 required property bool isRegex
                 readonly property int ruleIndex: index
                 readonly property bool targetMissing: page.settingsRevision >= 0 && !controller.targetExists(targetId)
+                readonly property bool targetHidden: page.settingsRevision >= 0 && controller.targetHidden(targetId)
+                // 0 is "Any activity"; -1 is a value no running Activity has.
+                readonly property int activityChoice: {
+                    const _a = controller.availableActivities // re-evaluate when the list changes
+                    if (activity.trim() === "") return 0
+                    const i = controller.activityIndex(activity)
+                    return i < 0 ? -1 : i + 1
+                }
                 spacing: 0
                 Layout.fillWidth: true
 
@@ -70,17 +78,19 @@ LaneUi.ScrollableFormPage {
                     text: "Only in Activity"
                     description: "Restricts this rule to one Plasma Activity. With no Activity selected it applies everywhere."
                     model: page.activityLabels
-                    currentIndex: Math.max(0, page.activityIds.indexOf(activity))
+                    currentIndex: activityChoice
+                    displayText: activityChoice < 0 ? "Unknown activity (" + activity + ")" : page.activityLabels[activityChoice]
                     onActivated: controller.ruleModel.setActivity(ruleIndex, page.activityIds[currentIndex])
                 }
                 LaneUi.FormComboBoxDelegate {
                     text: "Open in"
                     model: controller.targetNames
-                    currentIndex: Math.max(0, controller.targetIds.indexOf(targetId))
+                    currentIndex: controller.targetIds.indexOf(targetId)
+                    displayText: targetMissing || targetHidden ? controller.displayNameFor(targetId) : currentText
                     onActivated: controller.ruleModel.setTargetId(ruleIndex, controller.targetIds[currentIndex])
                 }
                 RowLayout {
-                    visible: targetMissing
+                    visible: targetMissing || targetHidden
                     Layout.fillWidth: true
                     Layout.leftMargin: LaneUi.Theme.largeSpacing
                     Layout.rightMargin: LaneUi.Theme.largeSpacing
@@ -93,7 +103,9 @@ LaneUi.ScrollableFormPage {
                     }
                     QQC.Label {
                         Layout.fillWidth: true
-                        text: "This rule's destination no longer exists (" + targetId + "). Pick a new one or remove the rule; it will never match until you do."
+                        text: targetHidden
+                              ? "This rule's destination is hidden, so the rule never matches. Show it again in Browsers & apps or pick another one."
+                              : "This rule's destination no longer exists (" + targetId + "). Pick a new one or remove the rule; it will never match until you do."
                         color: LaneUi.Theme.neutralTextColor
                         font.pointSize: 12
                         wrapMode: Text.WordWrap
@@ -167,12 +179,14 @@ LaneUi.ScrollableFormPage {
             model: controller.rememberedHosts
             delegate: LaneUi.FormButtonDelegate {
                 required property string modelData
-                readonly property bool targetMissing: !controller.targetExists(controller.rememberedTarget(modelData))
+                readonly property bool targetMissing: page.settingsRevision >= 0 && !controller.targetExists(controller.rememberedTarget(modelData))
+                readonly property bool targetHidden: page.settingsRevision >= 0 && controller.targetHidden(controller.rememberedTarget(modelData))
                 text: modelData
                 description: targetMissing
                              ? "Destination no longer exists (" + controller.rememberedTarget(modelData) + ")"
                              : controller.displayNameFor(controller.rememberedTarget(modelData))
-                iconName: targetMissing ? "data-warning" : "edit-delete"
+                               + (targetHidden ? " (hidden, so not used until you show it again)" : "")
+                iconName: targetMissing || targetHidden ? "data-warning" : "edit-delete"
                 onClicked: controller.forgetHost(modelData)
             }
         }

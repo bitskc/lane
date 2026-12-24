@@ -231,6 +231,11 @@ public:
     Q_INVOKABLE void forgetHost(const QString &host);
     Q_INVOKABLE QString addCustomTarget(const QString &name, const QString &command);
     Q_INVOKABLE bool targetExists(const QString &id) const;
+    // True when the id resolves but the user hid it: routing skips it.
+    Q_INVOKABLE bool targetHidden(const QString &id) const;
+    // Position in availableActivities of a rule's activity value, which may
+    // be an id or a name (as the matcher accepts). -1 when it is neither.
+    Q_INVOKABLE int activityIndex(const QString &activity) const;
     Q_INVOKABLE QStringList danglingRememberedHosts() const;
     Q_INVOKABLE void clearDeadRemembered();
     Q_INVOKABLE void removeCustomTarget(const QString &id);
@@ -257,6 +262,9 @@ private:
     QString clipboardUrlCandidate() const;
     void showPicker();
     void hidePicker();
+    // Opens the next of several URLs given on one command line once the
+    // previous one has no picker or hold bar left on screen.
+    void openNextWaitingUrl();
     void launch(const Target &target, const QString &reason, const QString &activationToken, const Click &click);
     // Requests a fresh xdg-activation token from `window` (its most recent
     // input event authorizes the token) and launches once the compositor
@@ -360,6 +368,9 @@ private:
     // which another link, --rediscover, --settings or a quit can arrive;
     // ClickGate decides what each does and Controller performs it.
     ClickGate m_gate;
+    // The rest of `lane url1 url2 ...`. A separate click still replaces the
+    // picker (newest wins); URLs from one command take turns instead.
+    QList<ClickGate::Pending> m_waitingUrls;
 
     // Pending trailing rescan for rediscover(): the gate decides when a
     // burst sits inside the rate-limit window; this flag dedupes the

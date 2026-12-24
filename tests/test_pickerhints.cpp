@@ -71,6 +71,7 @@ class PickerHintsTest : public QObject
 private Q_SLOTS:
     void fieldHintsHideWithFocus();
     void altPReadsTargetIdFromDelegate();
+    void everyUrlOnTheCommandLineGetsATurn();
 };
 
 void PickerHintsTest::fieldHintsHideWithFocus()
@@ -212,6 +213,26 @@ void PickerHintsTest::altPReadsTargetIdFromDelegate()
     c.pickPrivate(fromDelegate);
     QVERIFY2(c.property("pickerNotice").toString().startsWith(QStringLiteral("No private mode for ")),
              qPrintable(c.property("pickerNotice").toString()));
+}
+
+void PickerHintsTest::everyUrlOnTheCommandLineGetsATurn()
+{
+    // #137: only the last URL used to open, with no warning.
+    seedTarget();
+
+    Controller c;
+    c.handleArgs({QStringLiteral("lane"), QStringLiteral("https://a.example/"),
+                  QStringLiteral("https://b.example/"), QStringLiteral("https://c.example/")});
+    for (const QString &host : {QStringLiteral("a.example"), QStringLiteral("b.example"), QStringLiteral("c.example")}) {
+        QTRY_COMPARE_WITH_TIMEOUT(c.property("currentHost").toString(), host, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(c.pickerWindow() && c.pickerWindow()->isVisible(), 5000);
+        // The next one must wait while this picker is up.
+        QTest::qWait(50);
+        QCOMPARE(c.property("currentHost").toString(), host);
+        c.cancelPicker();
+    }
+    QTest::qWait(50);
+    QVERIFY(!c.pickerWindow()->isVisible());
 }
 
 int main(int argc, char **argv)

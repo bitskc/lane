@@ -71,6 +71,31 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Fixed
 
+- Clean links no longer breaks preference, unsubscribe and gated pages.
+  Newsletter keys the page itself reads (`mkt_tok`, `mc_eid`, `mc_cid`,
+  `_hsenc`, `_hsmi`, `oly_enc_id`, `oly_anon_id`, `vero_id`) are still
+  ignored when matching rules but stay in the URL that opens. A `;` in a
+  query is now left alone as part of the value. `lane --explain` prints the
+  URL that would open and resolves short links like a real click.
+
+- `lane url1 url2` opens every URL, one after the other. Only the last one
+  used to open.
+
+- Rules, remembered sites and defaults that pointed at a duplicate
+  Firefox/Zen container keep working after Lane merges the duplicates, and
+  containers whose names differ only in case are no longer merged.
+
+- The Rules page says when a rule or remembered site points at a hidden
+  destination, and names an unknown Plasma Activity instead of showing "Any
+  activity".
+
+- "Open clipboard URL" no longer treats a copied file name or version number
+  (`invoice.zip`, `main.cpp`, `v1.2`) as a web address.
+
+- Settings lists Brave's Tor window with Brave's other private windows.
+  Reordering destinations no longer adds an "Email link" row to the picker. A
+  `holdMs` outside 400 to 5000 in config.json is brought into range.
+
 - Plasma Wayland: the browser Lane launches from the picker (or the hold
   bar) came up behind the window you were using instead of in front of
   it. Lane never asked the compositor for an

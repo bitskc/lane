@@ -90,6 +90,11 @@ private Q_SLOTS:
                                        << QStringLiteral("https://example.com#section");
         QTest::newRow("private IP refused") << QStringLiteral("192.168.1.1/x") << QString();
         QTest::newRow("loopback refused") << QStringLiteral("127.1/admin") << QString();
+        QTest::newRow("source file refused") << QStringLiteral("main.cpp") << QString();
+        QTest::newRow("archive refused") << QStringLiteral("invoice.zip") << QString();
+        QTest::newRow("version refused") << QStringLiteral("v1.2") << QString();
+        QTest::newRow("zip host with a path") << QStringLiteral("example.zip/x") << QStringLiteral("https://example.zip/x");
+        QTest::newRow("IDN TLD") << QStringLiteral("xn--e1afmkfd.xn--p1ai") << QStringLiteral("https://xn--e1afmkfd.xn--p1ai");
         QTest::newRow("mDNS refused") << QStringLiteral("foo.local") << QString();
     }
     void clipboardCandidate()

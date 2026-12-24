@@ -194,7 +194,7 @@ private Q_SLOTS:
     {
         Config cfg;
         const Click c = runPipeline(QStringLiteral("https://example.com/?a=1;utm_source=x"), cfg);
-        QCOMPARE(c.matchUrl, QStringLiteral("https://example.com/?a=1"));
+        QCOMPARE(c.matchUrl, QStringLiteral("https://example.com/?a=1;utm_source=x"));
     }
 
     void cleanLinksLeavesMailtoUntouched()
@@ -251,13 +251,32 @@ private Q_SLOTS:
         QCOMPARE(c.removedTrackingParams, QStringList{QStringLiteral("utm_source")});
     }
 
-    void cleanLinksKeepsSeparatorAfterDroppedSegment()
+    void cleanLinksTreatsSemicolonAsData()
     {
-        // "a=1;utm=x&b=2": utm is dropped, b's surviving separator is the
-        // '&' that ended the dropped segment, so the result is a=1&b=2.
+        // ';' is part of q's value, on both the matched and the opened URL.
         Config cfg;
-        const Click c = runPipeline(QStringLiteral("https://example.com/?a=1;utm_source=x&b=2"), cfg);
-        QCOMPARE(c.matchUrl, QStringLiteral("https://example.com/?a=1&b=2"));
+        const Click c = runPipeline(QStringLiteral("https://example.com/?q=foo;utm_source=bar&utm_medium=x"), cfg);
+        QCOMPARE(c.matchUrl, QStringLiteral("https://example.com/?q=foo;utm_source=bar"));
+        QCOMPARE(c.openUrl, c.matchUrl);
+    }
+
+    // #64: the landing page reads these, so they go from matching only.
+    void cleanLinksKeepsIdentityKeysInOpenUrl_data()
+    {
+        QTest::addColumn<QString>("key");
+        for (const char *key : {"mkt_tok", "mc_eid", "mc_cid", "_hsenc", "_hsmi", "oly_enc_id", "oly_anon_id", "vero_id", "MKT_TOK"}) {
+            QTest::newRow(key) << QString::fromLatin1(key);
+        }
+    }
+
+    void cleanLinksKeepsIdentityKeysInOpenUrl()
+    {
+        QFETCH(QString, key);
+        Config cfg;
+        const Click c = runPipeline(QStringLiteral("https://example.com/lp?%1=abc&utm_source=x").arg(key), cfg);
+        QCOMPARE(c.matchUrl, QStringLiteral("https://example.com/lp"));
+        QCOMPARE(c.openUrl, QStringLiteral("https://example.com/lp?%1=abc").arg(key));
+        QCOMPARE(c.removedTrackingParams, (QStringList{key, QStringLiteral("utm_source")}));
     }
 
     void cleanLinksCleansOpenUrlForPlainLink()
