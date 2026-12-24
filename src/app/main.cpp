@@ -8,7 +8,6 @@
 #endif
 #include "core/config.h"
 #include "core/discovery.h"
-#include "core/pipeline.h"
 #include "core/unshorten.h"
 #include "core/router.h"
 #include "lane_version.h"
@@ -84,8 +83,7 @@ static int explainUrl(const QString &url)
     if (cfg.unshorten) {
         unshorten = [](const QString &u) { return Lane::unshortenSync(u, 1800); };
     }
-    const Lane::Click click = Lane::runPipeline(url, cfg, unshorten);
-    const Lane::Decision d = Lane::route(click, targets, cfg);
+    const auto [click, d] = Lane::explainLink(url, targets, cfg, unshorten);
     std::fprintf(stdout, "url\t%s\n", qPrintable(click.originalUrl));
     std::fprintf(stdout, "match\t%s\n", qPrintable(click.matchUrl));
     std::fprintf(stdout, "open\t%s\n", qPrintable(click.openUrl));

@@ -311,4 +311,15 @@ Decision route(Click click, const QList<Target> &targets, const Config &config)
     return d;
 }
 
+Explanation explainLink(const QString &url, const QList<Target> &targets, const Config &config,
+                        const UnshortenFn &unshorten, const QString &activityId, const QString &activityName)
+{
+    Explanation e;
+    e.click = runPipeline(url, config, unshorten);
+    e.click.activityId = activityId;
+    e.click.activityName = activityName;
+    e.decision = route(e.click, targets, config);
+    return e;
+}
+
 } // namespace Lane

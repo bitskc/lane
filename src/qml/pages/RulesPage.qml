@@ -21,17 +21,54 @@ LaneUi.ScrollableFormPage {
     // when the delegate was created, going stale the moment a custom
     // target is removed without a full RulesPage reload.
     property int settingsRevision: 0
+    property int rulesRevision: 0
+    // Both revisions are read so the result follows rule and settings edits.
+    readonly property string linkResult: page.settingsRevision >= 0 && page.rulesRevision >= 0
+        && controller.currentActivityId !== null ? controller.testLink(testField.text) : ""
+    // Screen readers hear the result once typing pauses, not on every key.
+    onLinkResultChanged: announceResult.restart()
 
     function refreshDangling() {
         danglingHosts = controller.danglingRememberedHosts()
     }
 
     Component.onCompleted: refreshDangling()
+    Timer {
+        id: announceResult
+        interval: 700
+        // Accessible.announce needs Qt 6.8.
+        onTriggered: if (page.linkResult !== "" && typeof linkResultText.Accessible.announce === "function")
+            linkResultText.Accessible.announce(page.linkResult)
+    }
+    Connections {
+        target: controller.ruleModel
+        function onRulesChanged() { page.rulesRevision++ }
+    }
     Connections {
         target: controller
         function onSettingsChanged() {
             page.refreshDangling()
             page.settingsRevision++
+        }
+    }
+
+    LaneUi.FormHeader {
+        title: "Test a link"
+    }
+    LaneUi.FormCard {
+        LaneUi.FormTextFieldDelegate {
+            id: testField
+            objectName: "testLinkField"
+            label: "Test a link"
+            description: "See where a link would go. Nothing is opened."
+            placeholderText: "Paste a link"
+        }
+        LaneUi.FormSectionText {
+            id: linkResultText
+            objectName: "testLinkResult"
+            visible: text !== ""
+            text: page.linkResult
+            textFormat: Text.PlainText
         }
     }
 

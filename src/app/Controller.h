@@ -248,6 +248,8 @@ public:
     // Position in availableActivities of a rule's activity value, which may
     // be an id or a name (as the matcher accepts). -1 when it is neither.
     Q_INVOKABLE int activityIndex(const QString &activity) const;
+    // Where url would go and why, in words. Opens nothing, fetches nothing.
+    Q_INVOKABLE QString testLink(const QString &url) const;
     Q_INVOKABLE QStringList danglingRememberedHosts() const;
     Q_INVOKABLE void clearDeadRemembered();
     Q_INVOKABLE void removeCustomTarget(const QString &id);
