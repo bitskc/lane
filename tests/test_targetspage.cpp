@@ -322,6 +322,29 @@ private Q_SLOTS:
         QTRY_COMPARE(c.displayNameFor(id), QStringLiteral("Short"));
     }
 
+    void searchTakesWordsFromTheNameAndKind()
+    {
+        Controller c;
+        c.addCustomTarget(QStringLiteral("Zen Personal Banking"), QStringLiteral("/bin/true $url"));
+        c.addCustomTarget(QStringLiteral("Zen Shopping"), QStringLiteral("/bin/true $url"));
+        const QStringList all = ids(c.targetModel()->orderableTargets());
+        const QString bank = QString(QStringLiteral("handle-") + all.at(all.size() - 2));
+        const QString shop = QString(QStringLiteral("handle-") + all.at(all.size() - 1));
+
+        QQuickWindow *window = showTargetsPage(c);
+        QVERIFY(window);
+        QTRY_VERIFY(item(window, bank) && item(window, shop));
+        QObject *page = item(window, QStringLiteral("targetsPage"));
+        QVERIFY(page);
+        for (const char *typed : {"zen bank", "bank custom"}) {
+            page->setProperty("searchText", QString::fromLatin1(typed));
+            QTRY_VERIFY2(item(window, bank)->isVisible(), typed);
+            QTRY_VERIFY2(!item(window, shop)->isVisible(), typed);
+        }
+        page->setProperty("searchText", QStringLiteral("   "));
+        QTRY_VERIFY(item(window, shop)->isVisible());
+    }
+
     void selectModeActsOnTheWholeSelection()
     {
         Controller c;

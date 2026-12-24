@@ -5,6 +5,7 @@ import app.lane.ui as LaneUi
 
 LaneUi.ScrollableFormPage {
     id: page
+    objectName: "targetsPage"
     title: "Browsers & apps"
 
     property int rowHeight: LaneUi.Theme.px(48)
@@ -18,20 +19,16 @@ LaneUi.ScrollableFormPage {
     property var selectedIds: []
     property string anchorId: ""
 
-    function matchesSearch(name, discoveredName) {
-        if (searchText.trim().length === 0) {
-            return true
-        }
-        const q = searchText.trim().toLowerCase()
-        return (name || "").toLowerCase().indexOf(q) !== -1
-            || (discoveredName || "").toLowerCase().indexOf(q) !== -1
+    // Browser rows pass no id: only their name is searched.
+    function matchesSearch(targetId, name) {
+        return controller.matchesSearch(searchText, targetId || "", name || "")
     }
 
     function matchCount(listModel) {
         var n = 0
         for (var i = 0; i < listModel.count; i++) {
             var e = listModel.get(i)
-            if (matchesSearch(e.name, e.discoveredName)) {
+            if (matchesSearch(e.targetId, e.name)) {
                 n++
             }
         }
@@ -46,7 +43,7 @@ LaneUi.ScrollableFormPage {
 
     function rowMatches(i) {
         const e = allModel.get(i)
-        return matchesSearch(e.name, e.discoveredName)
+        return matchesSearch(e.targetId, e.name)
     }
 
     function rowOf(id) {
@@ -158,7 +155,7 @@ LaneUi.ScrollableFormPage {
         Item {
             id: wrapper
             width: allList.width
-            height: page.matchesSearch(model.name, model.discoveredName) ? page.rowHeight : 0
+            height: page.matchesSearch(model.targetId, model.name) ? page.rowHeight : 0
             visible: height > 0
             LaneUi.AbstractFormDelegate {
                 id: listItem
@@ -268,7 +265,7 @@ LaneUi.ScrollableFormPage {
         id: privateDelegate
         LaneUi.AbstractFormDelegate {
             width: privateList.width
-            height: page.matchesSearch(model.name, model.discoveredName) ? page.rowHeight : 0
+            height: page.matchesSearch(model.targetId, model.name) ? page.rowHeight : 0
             visible: height > 0
             verticalPadding: 0
             contentItem: RowLayout {
@@ -303,7 +300,7 @@ LaneUi.ScrollableFormPage {
         id: browserDelegate
         LaneUi.AbstractFormDelegate {
             width: browserList.width
-            height: page.matchesSearch(model.name, "") ? page.rowHeight : 0
+            height: page.matchesSearch("", model.name) ? page.rowHeight : 0
             visible: height > 0
             verticalPadding: 0
             contentItem: RowLayout {

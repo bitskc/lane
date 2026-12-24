@@ -138,6 +138,8 @@ version is 0, minor releases may still contain breaking changes.
 
 - Lane rereads Firefox and Zen containers when they have been edited, so new
   and renamed ones show at the next click.
+- The filter in the picker and the search on Browsers & apps match every word
+  you type, in any order: "zen bank" finds "Zen · Banking".
 - "Always for this site" no longer narrows to the first part of an address
   when that part is a number, one or two characters, or a language such as
   `en-us`: it offers the whole site. GitHub, GitLab, Bitbucket and Codeberg

@@ -190,6 +190,8 @@ public:
     QString alwaysBlocked() const;
     QString storedChoice() const;
     Q_INVOKABLE void forgetChoice();
+    // The search box on Browsers & apps: a destination by id, or else just the name.
+    Q_INVOKABLE bool matchesSearch(const QString &typed, const QString &targetId, const QString &name) const;
     Q_INVOKABLE void setRememberedTarget(const QString &host, const QString &targetId);
 
     bool isDefaultBrowser() const;
