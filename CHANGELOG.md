@@ -7,6 +7,10 @@ version is 0, minor releases may still contain breaking changes.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.4.0] - 2026-12-24
+
 ### Added
 
 - When a link opens without asking, the notification says why (your saved
@@ -890,7 +894,8 @@ First public release.
   `javascript`, `data`, and URLs with embedded credentials. Custom
   handlers run as argv, never through a shell.
 
-[Unreleased]: https://github.com/bitskc/lane/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/bitskc/lane/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/bitskc/lane/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/bitskc/lane/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/bitskc/lane/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bitskc/lane/releases/tag/v0.1.0
