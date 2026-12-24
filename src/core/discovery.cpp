@@ -1653,6 +1653,9 @@ DiscoveryPaths defaultDiscoveryPaths()
     p.configHome = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
     p.dataHome = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
 #ifdef Q_OS_WIN
+    if (QStandardPaths::isTestModeEnabled()) {
+        return p; // the registry cannot be faked, and a test must not open links in a real browser
+    }
     // The user's own installs first. HKLM covers 32-bit programs as well.
     p.browserKeys = {QStringLiteral("HKEY_CURRENT_USER\\Software\\Clients\\StartMenuInternet"),
                      QStringLiteral("HKEY_LOCAL_MACHINE\\Software\\Clients\\StartMenuInternet")};

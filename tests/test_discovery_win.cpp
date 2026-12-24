@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <algorithm>
@@ -62,6 +63,16 @@ private Q_SLOTS:
             .remove(QStringLiteral("LaneTest%1").arg(QCoreApplication::applicationPid()));
 #endif
     }
+
+#ifdef Q_OS_WIN
+    void testModeHidesInstalledBrowsers()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        QVERIFY(defaultDiscoveryPaths().browserKeys.isEmpty());
+        QStandardPaths::setTestModeEnabled(false);
+        QVERIFY(!defaultDiscoveryPaths().browserKeys.isEmpty());
+    }
+#endif
 
     void findsRegisteredBrowsers()
     {
