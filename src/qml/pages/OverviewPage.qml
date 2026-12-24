@@ -67,6 +67,7 @@ LaneUi.ScrollableFormPage {
             border.color: palette.windowText
             QQC.Label {
                 anchors.centerIn: parent
+                Accessible.ignored: true
                 text: step.done ? "\u2713" : step.mark
                 color: step.done ? parent.onHighlight : palette.windowText
             }
@@ -214,6 +215,7 @@ LaneUi.ScrollableFormPage {
         LaneUi.FormDelegateSeparator {}
         LaneUi.FormButtonDelegate {
             text: "Rediscover"
+            Accessible.name: "Rediscover browsers"
             iconName: "view-refresh"
             onClicked: controller.rediscover()
         }

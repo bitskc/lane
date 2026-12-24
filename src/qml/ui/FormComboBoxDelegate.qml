@@ -15,6 +15,8 @@ QQC.ItemDelegate {
     hoverEnabled: false
     background: null
     property string description: ""
+    // What a screen reader calls the control; say more where `text` is not enough.
+    property string accessibleName: text
     property var status: null
     property string statusMessage: ""
 
@@ -71,6 +73,8 @@ QQC.ItemDelegate {
 
         QQC.ComboBox {
             id: comboBox
+            Accessible.name: root.accessibleName
+            Accessible.description: root.description
             Layout.preferredWidth: Theme.px(260)
             onActivated: (index) => root.activated(index)
         }

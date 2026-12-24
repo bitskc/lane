@@ -16,6 +16,13 @@ QQC.ItemDelegate {
     horizontalPadding: Theme.horizontalPadding
     verticalPadding: Theme.verticalPadding
     background: FormDelegateBackground { control: root }
+    // The row is the control: the switch inside only draws the state.
+    Accessible.role: Accessible.CheckBox
+    Accessible.checked: checked
+    Accessible.description: description
+    // Without these Qt flips `checked` itself and nobody hears toggled().
+    Accessible.onToggleAction: click()
+    Accessible.onPressAction: click()
 
     contentItem: RowLayout {
         spacing: Theme.largeSpacing
@@ -42,6 +49,7 @@ QQC.ItemDelegate {
 
         QQC.Switch {
             checked: root.checked
+            Accessible.ignored: true
             hoverEnabled: false
             focusPolicy: Qt.NoFocus
             Layout.alignment: Qt.AlignVCenter

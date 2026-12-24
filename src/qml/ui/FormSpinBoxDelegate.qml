@@ -60,6 +60,7 @@ QQC.ItemDelegate {
 
         QQC.SpinBox {
             id: spinBox
+            Accessible.name: root.label
             Layout.preferredWidth: Theme.px(160)
             onValueModified: root.valueModified(value)
         }

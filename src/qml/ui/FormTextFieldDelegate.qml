@@ -11,6 +11,7 @@ QQC.Control {
     id: root
 
     property string label: ""
+    property string accessibleName: label
     property alias text: textField.text
     property string description: ""
     property var status: null
@@ -77,7 +78,8 @@ QQC.Control {
             id: textField
             Layout.preferredWidth: Theme.px(260)
             selectByMouse: true
-            Accessible.name: root.label
+            Accessible.name: root.accessibleName
+            Accessible.description: root.description
 
             onAccepted: root.accepted()
             onEditingFinished: root.editingFinished()
