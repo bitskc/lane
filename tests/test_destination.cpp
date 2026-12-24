@@ -183,6 +183,21 @@ private Q_SLOTS:
         QCOMPARE(suggestedLadderIndex(QStringLiteral("https://example.com/"), nullptr), 0);
     }
 
+    void yearsSectionsAndLanguagesAreNotOwners()
+    {
+        for (const char *url : {"https://example.com/2026/12/story", "https://reddit.com/r/kde",
+                                "https://amazon.com/dp/B0ABC", "https://example.com/en/", "https://example.com/en-us/x",
+                                "https://example.com/pt_BR/x", "https://example.com/42"}) {
+            QCOMPARE(suggestedLadderIndex(QString::fromLatin1(url), nullptr), 0);
+        }
+        // Code hosts have short owner names, and longer names are still owners.
+        for (const char *url : {"https://github.com/ab/repo", "https://www.github.com/42", "https://gitlab.com/ab",
+                                "https://bitbucket.org/ab", "https://codeberg.org/ab", "https://example.com/bitskc",
+                                "https://example.com/abc", "https://example.com/my-team"}) {
+            QCOMPARE(suggestedLadderIndex(QString::fromLatin1(url), nullptr), 1);
+        }
+    }
+
     void suggestedLadderIndexLoginIsChrome()
     {
         QCOMPARE(suggestedLadderIndex(QStringLiteral("https://github.com/login"), nullptr), 0);
