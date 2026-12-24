@@ -208,10 +208,10 @@ QList<Target> rankForPicker(const Click &click, const QList<Target> &targets, co
     };
 
     for (const auto &id : config.targetOrder) {
-        // Exact ids only: Settings sorts by the target's own id, and an
-        // alias entry must not give the picker a different order.
+        // Settings sorts by the target's own id, or else its former one. Any
+        // other alias entry must not give the picker a different order.
         const Target *t = findTarget(targets, id);
-        if (t && t->id == id) {
+        if (t && (t->id == id || (t->formerId() == id && !config.targetOrder.contains(t->id)))) {
             push(*t);
         }
     }

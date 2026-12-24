@@ -618,6 +618,41 @@ private Q_SLOTS:
         QVERIFY(files().isEmpty());
     }
 
+    // Choices saved against an id a row used to have (a snap's single
+    // ":default" entry) still apply to it.
+    void savedChoicesFollowFormerIds()
+    {
+        const QString old = QStringLiteral("browser:firefox_firefox:default");
+        Target profile;
+        profile.id = QStringLiteral("browser:firefox_firefox:abc.default");
+        profile.aliasIds = {old};
+        Target other;
+        other.id = QStringLiteral("browser:other:Default");
+        const QList<Target> targets{other, profile};
+
+        Config cfg;
+        cfg.hiddenTargetIds = {old};
+        cfg.targetAliases.insert(old, QStringLiteral("Mine"));
+        cfg.targetOrder = {old, other.id};
+        const auto result = applyConfigToTargets(targets, cfg);
+        QCOMPARE(result.first().id, profile.id);
+        QVERIFY(result.first().hidden);
+        QCOMPARE(result.first().customName, QStringLiteral("Mine"));
+
+        // What was saved for the real id wins over the former one.
+        cfg.targetAliases.insert(profile.id, QStringLiteral("Newer"));
+        QCOMPARE(applyConfigToTargets(targets, cfg).first().customName, QStringLiteral("Newer"));
+
+        // A merged duplicate container is different: it was a second row, and
+        // turning only that one off did not turn off the one that is kept.
+        Target kept;
+        kept.id = QStringLiteral("browser:zen:def:container:6");
+        kept.aliasIds = {QStringLiteral("browser:zen:def:container:7")};
+        Config dup;
+        dup.hiddenTargetIds = kept.aliasIds;
+        QVERIFY(!applyConfigToTargets({kept}, dup).first().hidden);
+    }
+
     void findsProfilesOfMoreBrowsers_data()
     {
         QTest::addColumn<bool>("mac");

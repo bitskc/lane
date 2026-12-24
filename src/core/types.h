@@ -96,6 +96,20 @@ struct Target {
     // m_targets, and never consulted by routing.
     bool suggested = false;
 
+    // The id this row had when its browser was a single entry. What was saved
+    // against it (hidden, name, position) still applies. Other aliasIds are
+    // merged duplicate containers, rows of their own, and do not count: turning
+    // one of those off did not turn off the one that was kept.
+    QString formerId() const
+    {
+        for (const QString &alias : aliasIds) {
+            if (alias.endsWith(QLatin1String(":default"))) {
+                return alias;
+            }
+        }
+        return {};
+    }
+
     QString displayName() const
     {
         if (!customName.isEmpty()) {
