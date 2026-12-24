@@ -130,6 +130,22 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(!listed(c, kBrave), 10000);
     }
 
+    // The fixture has two containers named Dev; only one of them can be opened.
+    void duplicateContainerNameIsExplained()
+    {
+        Controller c;
+        QQuickWindow *window = showTargetsPage(c);
+        QVERIFY(window);
+        QQuickItem *notice = nullptr;
+        QTRY_VERIFY((notice = findItem(window->contentItem(), QStringLiteral("containerNotice"))));
+        const QString text = notice->property("text").toString();
+        QVERIFY2(text.contains(QLatin1String("has 2 containers named Dev.")), qPrintable(text));
+        QVERIFY(text.endsWith(QLatin1String("Rename one there to get both.")));
+        QAccessibleInterface *reader = QAccessible::queryAccessibleInterface(notice);
+        QVERIFY(reader);
+        QCOMPARE(reader->text(QAccessible::Name), text);
+    }
+
     void excludedBrowserDisappearsAndRestores()
     {
         Controller c;

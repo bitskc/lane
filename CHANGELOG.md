@@ -204,6 +204,8 @@ version is 0, minor releases may still contain breaking changes.
 ### Fixed
 
 - The "?" list no longer pushes the picker off a short screen with large text.
+- When two containers have the same name, Browsers & apps now says so and what
+  to do, instead of listing one without a word.
 - "Suggested" now marks what Lane would really open: a rule, then your stored
   choice, then a web app.
 - "Always for ..." in the picker is greyed out, with the reason, for local

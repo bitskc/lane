@@ -346,11 +346,14 @@ LaneUi.ScrollableFormPage {
         }
     }
 
+    property var containerNotices: []
+
     function syncModels() {
         modelSync.sync(browserModel, controller.targetModel.browsers(), "browserId")
         modelSync.sync(allModel, controller.targetModel.orderableTargets(), "targetId")
         modelSync.sync(privateModel, controller.targetModel.incognitoTargets(), "targetId")
         selectedIds = selectedIds.filter(id => rowOf(id) >= 0)
+        containerNotices = controller.targetModel.containerNotices()
     }
 
     Component.onCompleted: syncModels()
@@ -539,6 +542,17 @@ LaneUi.ScrollableFormPage {
             Accessible.name: "Select several destinations"
             enabled: !page.selecting && allModel.count > 0
             onClicked: page.startSelecting()
+        }
+    }
+    Repeater {
+        model: page.containerNotices
+        LaneUi.FormSectionText {
+            required property string modelData
+            objectName: "containerNotice"
+            text: modelData
+            horizontalAlignment: Text.AlignLeft
+            Accessible.role: Accessible.StaticText
+            Accessible.name: modelData
         }
     }
     LaneUi.FormCard {
