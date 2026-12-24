@@ -16,6 +16,9 @@ version is 0, minor releases may still contain breaking changes.
   them together. Shift+click selects a range, and dragging one selected row
   moves them all. The per-row Default button is gone: choose the fallback
   target in the list above.
+- Export and import settings under Preferences. Import shows what the file
+  brings, including every command it would run, changes nothing until you
+  confirm, and keeps your old settings as a backup.
 
 - Alt+L (Option+L) or "Edit" in the picker changes the link before it is
   opened.

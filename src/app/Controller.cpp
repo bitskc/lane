@@ -23,6 +23,8 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QDesktopServices>
+#include <QDir>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFile>
 #include <QCoreApplication>
@@ -1856,6 +1858,82 @@ QString Controller::testLink(const QString &url) const
         text += QStringLiteral(" This is a short link: a real click expands it first, so the result can differ.");
     }
     return text;
+}
+
+void Controller::chooseConfigFile(bool forExport)
+{
+    auto *dialog = new QFileDialog(nullptr, forExport ? QStringLiteral("Export settings") : QStringLiteral("Import settings"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setAcceptMode(forExport ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+    dialog->setFileMode(forExport ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
+    dialog->setNameFilter(QStringLiteral("Lane settings (*.json)"));
+    dialog->setDefaultSuffix(QStringLiteral("json"));
+    if (forExport) {
+        dialog->selectFile(QStringLiteral("lane-settings.json"));
+    }
+    connect(dialog, &QFileDialog::fileSelected, this,
+            forExport ? &Controller::exportConfigTo : &Controller::previewImport);
+    // Modal to the settings window only: a clicked link must still get its picker.
+    dialog->winId();
+    dialog->windowHandle()->setTransientParent(m_settingsWindow);
+    dialog->setWindowModality(Qt::WindowModal);
+    dialog->show();
+}
+
+void Controller::exportConfigTo(const QString &path)
+{
+    Config out = m_config;
+    // Setup progress belongs to this computer.
+    out.firstRunSteps.reset();
+    m_configMessage = saveConfig(path, out)
+        ? QStringLiteral("Settings exported to %1.").arg(QDir::toNativeSeparators(path))
+        : QStringLiteral("Lane could not write %1.").arg(QDir::toNativeSeparators(path));
+    Q_EMIT configBackupChanged();
+}
+
+void Controller::previewImport(const QString &path)
+{
+    const ImportedConfig imported = readConfigForImport(path);
+    m_importSummary.clear();
+    m_configMessage = imported.error;
+    if (imported.error.isEmpty()) {
+        m_importConfig = imported.config;
+        m_importSummary = describeImport(
+            imported, applyConfigToTargets(discoverTargets(defaultDiscoveryPaths()), imported.config));
+    }
+    Q_EMIT configBackupChanged();
+}
+
+void Controller::confirmImport()
+{
+    if (m_importSummary.isEmpty()) {
+        return;
+    }
+    Config next = std::exchange(m_importConfig, {});
+    m_importSummary.clear();
+    // A file must not turn start at login on or off.
+    next.autostart = m_config.autostart;
+    next.firstRunSteps = m_config.firstRunSteps;
+    QString backup;
+    QString error;
+    if (replaceConfig(m_configPath, next, &backup, &error)) {
+        reload();
+        // Starts or stops the takeover watcher to match, which reload() does not.
+        setWatchdogEnabled(m_config.watchdogEnabled);
+        m_configMessage = backup.isEmpty()
+            ? QStringLiteral("Settings imported.")
+            : QStringLiteral("Settings imported. The old ones are in %1.").arg(QDir::toNativeSeparators(backup));
+    } else {
+        m_configMessage = error;
+    }
+    Q_EMIT configBackupChanged();
+}
+
+void Controller::cancelImport()
+{
+    m_importConfig = {};
+    m_importSummary.clear();
+    Q_EMIT configBackupChanged();
 }
 
 } // namespace Lane

@@ -94,6 +94,10 @@ class Controller : public QObject
     Q_PROPERTY(int destinationIndex READ destinationIndex WRITE setDestinationIndex NOTIFY currentChanged)
     Q_PROPERTY(QString currentDestinationKey READ currentDestinationKey NOTIFY currentChanged)
     Q_PROPERTY(QString projectUrl READ projectUrl CONSTANT)
+    // Settings file import: the text awaiting confirmation (empty when none)
+    // and the outcome of the last export or import.
+    Q_PROPERTY(QString importSummary READ importSummary NOTIFY configBackupChanged)
+    Q_PROPERTY(QString configMessage READ configMessage NOTIFY configBackupChanged)
     Q_PROPERTY(QString updateCheckState READ updateCheckState NOTIFY updateStateChanged)
     Q_PROPERTY(QString updateLatestVersion READ updateLatestVersion NOTIFY updateStateChanged)
     Q_PROPERTY(QString updateReleaseUrl READ updateReleaseUrl NOTIFY updateStateChanged)
@@ -302,6 +306,14 @@ public:
     Q_INVOKABLE void moveTargets(const QStringList &ids, int newIndex);
     Q_INVOKABLE void checkForUpdates();
     Q_INVOKABLE void openExternalUrl(const QString &url);
+    QString importSummary() const { return m_importSummary; }
+    QString configMessage() const { return m_configMessage; }
+    // Native file dialog, then exportConfigTo() or previewImport().
+    Q_INVOKABLE void chooseConfigFile(bool forExport);
+    Q_INVOKABLE void exportConfigTo(const QString &path);
+    Q_INVOKABLE void previewImport(const QString &path);
+    Q_INVOKABLE void confirmImport();
+    Q_INVOKABLE void cancelImport();
 Q_SIGNALS:
     void currentChanged();
     void settingsChanged();
@@ -314,6 +326,7 @@ Q_SIGNALS:
     // A click wants the picker, whether or not it was already on screen.
     void pickerOpened();
     void activitiesChanged();
+    void configBackupChanged();
 private:
     void reload();
     void persist();
@@ -367,6 +380,9 @@ private:
     QString activityNameFor(const QString &id) const;
 
     Config m_config;
+    Config m_importConfig;
+    QString m_importSummary;
+    QString m_configMessage;
     QString m_configPath;
     QList<Target> m_targets;
     Click m_click;

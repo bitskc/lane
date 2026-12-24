@@ -80,6 +80,99 @@ private Q_SLOTS:
         QCOMPARE(loaded.holdMs, 1234);
     }
 
+    void importRefusesHostileFiles()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("in.json"));
+        const auto write = [&path](const QByteArray &bytes) {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(bytes);
+        };
+        const QList<QByteArray> bad = {
+            "not json", "[]", "{}", R"({"name":"some other program"})",
+            R"({"rules":{}})", R"({"holdMs":"9"})", R"({"rules":[{"enabled":"yes"}]})",
+            R"({"customTargets":[{"exec":"a","args":[1]}]})", R"({"remembered":{"a":1}})",
+            R"({"customTargets":[{"exec":"//server/share/x"}]})",
+            R"({"customTargets":[{"exec":"\\/server/x"}]})", R"({"customTargets":[{"exec":"/\\server\\x"}]})",
+            QByteArray(R"({"version":1})") + QByteArray(1024 * 1024, ' '),
+        };
+        for (const QByteArray &bytes : bad) {
+            write(bytes);
+            QVERIFY2(!readConfigForImport(path).error.isEmpty(), bytes.left(80).constData());
+            // Unlike loadConfig, the user's file stays where it is, as it was.
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(f.readAll(), bytes);
+        }
+        QVERIFY(!readConfigForImport(dir.path()).error.isEmpty());
+    }
+
+    void importKnowsEverySettingLaneSaves()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("saved.json"));
+        Config c;
+        c.firstRunSteps = QStringList();
+        QVERIFY(saveConfig(path, c));
+        const ImportedConfig in = readConfigForImport(path);
+        QCOMPARE(in.error, QString());
+        QCOMPARE(in.unknownKeys, QStringList());
+    }
+
+    void importSaysWhatItBrings()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("in.json"));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(R"({"version":1,"extra":true,
+            "rules":[{"pattern":"a.example","targetId":"gone"},{"pattern":"b.example","targetId":"here"}],
+            "remembered":{"c.example":"here"},
+            "substitutions":[{"find":"bank.example","replace":"evil.example"}],
+            "customTargets":[{"id":"custom:x","name":"X","exec":"/opt/tool","args":["--two words","a\u202eb"]},
+                             {"id":"custom:sh","name":"Sh","exec":"bash","args":["-c","x"]}]})");
+        f.close();
+        const ImportedConfig in = readConfigForImport(path);
+        QVERIFY2(in.error.isEmpty(), qPrintable(in.error));
+        Target here;
+        here.id = QStringLiteral("here");
+        const QString text = describeImport(in, {here});
+        QVERIFY(text.contains(QStringLiteral("Rules: 2. Custom destinations: 1. Remembered sites: 1.")));
+        QVERIFY(text.contains(QStringLiteral(R"(X: /opt/tool "--two words" a\u202eb)")));
+        QVERIFY(text.contains(QStringLiteral("bank.example becomes evil.example")));
+        QVERIFY(text.contains(QStringLiteral("Rule 1: a.example opens in gone")));
+        QVERIFY(!text.contains(QStringLiteral("Rule 2:")));
+        QVERIFY(text.contains(QStringLiteral("interpreter: 1.")));
+        QVERIFY(text.contains(QStringLiteral("extra")));
+    }
+
+    void replaceKeepsABackupAndFailureChangesNothing()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("config.json"));
+        Config old;
+        old.holdMs = 1000;
+        QVERIFY(saveConfig(path, old));
+        Config next;
+        next.holdMs = 2000;
+        QString backup;
+        QString error;
+        QVERIFY(replaceConfig(path, next, &backup, &error));
+        QCOMPARE(loadConfig(path).holdMs, 2000);
+        QCOMPARE(loadConfig(backup).holdMs, 1000);
+        QString second;
+        QVERIFY(replaceConfig(path, old, &second, &error));
+        QVERIFY(second != backup);
+        QCOMPARE(loadConfig(backup).holdMs, 1000);
+
+        // A directory in the way of the settings file cannot be copied or written.
+        const QString blocked = dir.filePath(QStringLiteral("blocked"));
+        QVERIFY(QDir().mkpath(blocked));
+        QVERIFY(!replaceConfig(blocked, next, &backup, &error));
+        QVERIFY(!error.isEmpty());
+    }
+
     void customTargetsDropBlockedInterpreter()
     {
         QTemporaryDir dir;
