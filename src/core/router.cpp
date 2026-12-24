@@ -142,6 +142,44 @@ static QList<const Target *> pwaMatches(const Click &click, const QList<Target> 
     return out;
 }
 
+// The policies under which matching rules that disagree get the picker.
+static bool asksOnConflict(PickerPolicy policy)
+{
+    return policy == PickerPolicy::Conflict || policy == PickerPolicy::Always;
+}
+
+int shadowingRule(const QList<Target> &targets, const Config &config, int row)
+{
+    if (row < 0 || row >= config.rules.size()) {
+        return -1;
+    }
+    const Rule &lower = config.rules.at(row);
+    const Target *target = findTarget(targets, lower.targetId);
+    if (!lower.enabled || !target || target->hidden) {
+        return -1;
+    }
+    for (int i = 0; i < row; ++i) {
+        const Rule &upper = config.rules.at(i);
+        const Target *t = findTarget(targets, upper.targetId);
+        if (!upper.enabled || !t || t->hidden || !ruleCovers(upper, lower)) {
+            continue;
+        }
+        // Another Activity rules it out. So does "any Activity" above a scoped
+        // rule while routing is on: matchingRules() prefers the scoped one.
+        const QString above = upper.activity.trimmed();
+        if (above.compare(lower.activity.trimmed(), Qt::CaseInsensitive) != 0
+            && (!above.isEmpty() || config.activityRoutingEnabled)) {
+            continue;
+        }
+        // Where Lane asks, a rule pointing elsewhere still brings up the picker.
+        if (asksOnConflict(config.pickerPolicy) && t != target) {
+            continue;
+        }
+        return i;
+    }
+    return -1;
+}
+
 static QList<QPair<const Rule *, const Target *>> matchingRules(const Click &click, const QList<Target> &targets, const Config &config)
 {
     QList<QPair<const Rule *, const Target *>> out;
@@ -242,12 +280,10 @@ Decision route(Click click, const QList<Target> &targets, const Config &config)
     if (!rules.isEmpty()) {
         // The first matching rule wins. Only the two policies that ask for
         // the picker here get it when matching rules disagree.
-        const bool askOnConflict = config.pickerPolicy == PickerPolicy::Conflict
-            || config.pickerPolicy == PickerPolicy::Always;
         const bool conflict = std::any_of(rules.begin(), rules.end(), [&rules](const auto &r) {
             return r.second->id != rules.front().second->id;
         });
-        if (askOnConflict && conflict) {
+        if (asksOnConflict(config.pickerPolicy) && conflict) {
             d.action = Decision::Action::Pick;
             d.reason = QStringLiteral("conflict");
             return d;

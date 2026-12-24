@@ -308,6 +308,10 @@ public:
     // Where url would go and why, in words. Opens nothing, fetches nothing.
     Q_INVOKABLE QString testLink(const QString &url) const;
     Q_INVOKABLE bool regexUsable(const QString &pattern) const;
+    // Empty unless the rule in this row can never apply. Otherwise "by" is the
+    // row of the rule above that matches first, and "differs" says whether the
+    // two open different destinations.
+    Q_INVOKABLE QVariantMap ruleShadow(int row) const;
     Q_INVOKABLE QStringList danglingRememberedHosts() const;
     Q_INVOKABLE void clearDeadRemembered();
     Q_INVOKABLE void removeCustomTarget(const QString &id);

@@ -1,3 +1,4 @@
+#include "core/matcher.h"
 #include "core/router.h"
 
 #include <QTest>
@@ -67,6 +68,160 @@ class RouterTest : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    void shadowedRulesAreOnlyTheCertainOnes()
+    {
+        const QList<Target> targets{makeBrowser(QStringLiteral("a"), QStringLiteral("A")),
+                                    makeBrowser(QStringLiteral("b"), QStringLiteral("B"))};
+        const auto rule = [](const char *id, const char *pattern, const char *target) {
+            Rule r;
+            r.id = QString::fromLatin1(id);
+            r.pattern = QString::fromLatin1(pattern);
+            r.targetId = QString::fromLatin1(target);
+            return r;
+        };
+        Config cfg;
+        const Rule broad = rule("broad", "example.com", "a");
+        const Rule narrow = rule("narrow", "Docs.Example.com", "b");
+        const auto shadow = [&](const Rule &upper, const Rule &lower) {
+            cfg.rules = {upper, lower};
+            return shadowingRule(targets, cfg, 1);
+        };
+
+        cfg.pickerPolicy = PickerPolicy::NoRule;
+        QCOMPARE(shadow(broad, narrow), 0);
+        QCOMPARE(shadow(narrow, broad), -1);
+        QCOMPARE(shadowingRule(targets, cfg, 0), -1);
+        QCOMPARE(shadowingRule(targets, cfg, 7), -1);
+
+        // These policies ask when the two disagree, so the lower rule still counts.
+        for (PickerPolicy policy : {PickerPolicy::Conflict, PickerPolicy::Always}) {
+            cfg.pickerPolicy = policy;
+            QCOMPARE(shadow(broad, narrow), -1);
+            QCOMPARE(shadow(broad, rule("narrow", "docs.example.com", "a")), 0);
+        }
+        cfg.pickerPolicy = PickerPolicy::NoRule;
+
+        Rule other = broad;
+        other.enabled = false;
+        QCOMPARE(shadow(other, narrow), -1);
+        other = broad;
+        other.targetId = QStringLiteral("gone");
+        QCOMPARE(shadow(other, narrow), -1);
+        other = broad;
+        other.scope = MatchScope::Any;
+        QCOMPARE(shadow(other, narrow), -1);
+        other = broad;
+        other.location = MatchLocation::WindowTitle;
+        QCOMPARE(shadow(other, narrow), -1);
+
+        // Regular expressions: identical ones only.
+        Rule re = broad;
+        re.regex = true;
+        Rule reLower = narrow;
+        reLower.regex = true;
+        QCOMPARE(shadow(re, reLower), -1);
+        reLower.pattern = re.pattern;
+        QCOMPARE(shadow(re, reLower), 0);
+        QCOMPARE(shadow(re, narrow), -1);
+        re.pattern = reLower.pattern = QStringLiteral("(");
+        QCOMPARE(shadow(re, reLower), -1);
+
+        // A rule for the current Activity goes before rules for any Activity.
+        Rule scoped = narrow;
+        scoped.activity = QStringLiteral("work");
+        QCOMPARE(shadow(broad, scoped), 0);
+        cfg.activityRoutingEnabled = true;
+        QCOMPARE(shadow(broad, scoped), -1);
+        Rule scopedBroad = broad;
+        scopedBroad.activity = QStringLiteral("work");
+        QCOMPARE(shadow(scopedBroad, scoped), 0);
+        QCOMPARE(shadow(scopedBroad, narrow), -1);
+    }
+
+    void coveringFollowsHowRulesMatch()
+    {
+        const auto covers = [](MatchScope scope, const char *above, const char *below) {
+            Rule upper;
+            upper.pattern = QString::fromLatin1(above);
+            upper.scope = scope;
+            Rule lower = upper;
+            lower.pattern = QString::fromLatin1(below);
+            return ruleCovers(upper, lower);
+        };
+        const MatchScope domain = MatchScope::Domain;
+        const MatchScope path = MatchScope::Path;
+        QVERIFY(covers(domain, "github.com", "github.com/bitskc"));
+        QVERIFY(covers(domain, "github.com/bitskc", "https://github.com/bitskc/lane"));
+        QVERIFY(covers(path, "github.com/bitskc", "gist.github.com/bitskc/x"));
+        QVERIFY(!covers(path, "github.com/bitskc", "github.com/bitskc-other"));
+        QVERIFY(!covers(path, "github.com/bitskc", "github.com/bitskc.old"));
+        QVERIFY(!covers(path, "bitskc", "github.com/bitskc"));
+        // Whole labels now: these no longer contain one another.
+        QVERIFY(!covers(domain, "x.com", "dropbox.com"));
+        QVERIFY(covers(domain, "x.com", "api.x.com"));
+        QVERIFY(covers(domain, "box", "dropbox.com"));
+        QVERIFY(!covers(domain, "x.com", "x.co"));
+    }
+
+    // Whatever is called shadowed can be deleted without changing any click.
+    void shadowedRulesChangeNothing()
+    {
+        const QList<Target> targets{makeBrowser(QStringLiteral("a"), QStringLiteral("A")),
+                                    makeBrowser(QStringLiteral("b"), QStringLiteral("B"))};
+        QList<Rule> pool;
+        for (const char *pattern : {"example.com", "docs.example.com", "ample.com", "a", "example.com/a",
+                                    "https://docs.example.com/a", "docs/a", "docs.example.com/a?x=1"}) {
+            for (MatchScope scope : {MatchScope::Domain, MatchScope::Path, MatchScope::Any}) {
+                for (const char *target : {"a", "b"}) {
+                    for (const char *activity : {"", "work"}) {
+                        Rule r;
+                        r.pattern = QString::fromLatin1(pattern);
+                        r.scope = scope;
+                        r.targetId = QString::fromLatin1(target);
+                        r.activity = QString::fromLatin1(activity);
+                        pool << r;
+                    }
+                }
+            }
+        }
+        int shadowed = 0;
+        for (Rule upper : std::as_const(pool)) {
+            for (Rule lower : std::as_const(pool)) {
+                upper.id = QStringLiteral("upper");
+                lower.id = QStringLiteral("lower");
+                for (PickerPolicy policy : {PickerPolicy::NoRule, PickerPolicy::Conflict}) {
+                    for (bool routing : {false, true}) {
+                        Config cfg;
+                        cfg.pickerPolicy = policy;
+                        cfg.activityRoutingEnabled = routing;
+                        cfg.rules = {upper, lower};
+                        if (shadowingRule(targets, cfg, 1) < 0) {
+                            continue;
+                        }
+                        ++shadowed;
+                        Config without = cfg;
+                        without.rules = {upper};
+                        for (const char *url : {"https://example.com/a", "https://docs.example.com/docs.example.com",
+                                                "https://other.net/example.com",
+                                                "https://docs.example.com/a?x=1&y=2", "https://docs.example.com/a/b",
+                                                "https://example.com.other.net/a", "https://other.net/docs/a"}) {
+                            for (const char *current : {"", "work", "play"}) {
+                                Click c;
+                                c.matchUrl = QString::fromLatin1(url);
+                                c.activityId = routing ? QString::fromLatin1(current) : QString();
+                                const Decision with = route(c, targets, cfg);
+                                const Decision gone = route(c, targets, without);
+                                QCOMPARE(with.reason, gone.reason);
+                                QCOMPARE(with.target.id, gone.target.id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        QVERIFY(shadowed > 100);
+    }
+
     void ruleWinsOverPwa()
     {
         QList<Target> targets{makePwa(QStringLiteral("pwa:gh"), QStringLiteral("GitHub"), QStringLiteral("https://github.com/")),

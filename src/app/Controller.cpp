@@ -1871,6 +1871,20 @@ bool Controller::regexUsable(const QString &pattern) const
     return Lane::regexUsable(pattern);
 }
 
+QVariantMap Controller::ruleShadow(int row) const
+{
+    // The model's rules, not m_config's: see testLink().
+    Config config = m_config;
+    config.rules = m_ruleModel->rules();
+    const int by = shadowingRule(m_targets, config, row);
+    if (by < 0) {
+        return {};
+    }
+    return {{QStringLiteral("by"), by},
+            {QStringLiteral("differs"), findTarget(m_targets, config.rules.at(by).targetId)
+                                            != findTarget(m_targets, config.rules.at(row).targetId)}};
+}
+
 QString Controller::testLink(const QString &url) const
 {
     if (url.trimmed().isEmpty()) {

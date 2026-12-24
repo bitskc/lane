@@ -77,12 +77,17 @@ bool regexUsable(const QString &pattern)
     return trimmed.size() <= 128 && ruleRegex(trimmed).isValid();
 }
 
+static bool isDottedDomain(const QString &pattern)
+{
+    return pattern.contains(QLatin1Char('.')) && !pattern.startsWith(QLatin1Char('.'))
+        && !pattern.endsWith(QLatin1Char('.'));
+}
+
 // A domain with a dot in it names whole labels, so "x.com" is not inside
 // "dropbox.com". Anything else is a piece of the name.
 static bool domainMatches(const QString &host, const QString &pattern)
 {
-    if (!pattern.contains(QLatin1Char('.')) || pattern.startsWith(QLatin1Char('.'))
-        || pattern.endsWith(QLatin1Char('.'))) {
+    if (!isDottedDomain(pattern)) {
         return plainMatches(host, pattern);
     }
     for (qsizetype at = host.indexOf(pattern, 0, Qt::CaseInsensitive); at >= 0;
@@ -117,9 +122,76 @@ static bool addressMatches(const QString &address, const QString &url)
         && QString(got.query + QLatin1Char('&')).startsWith(want.query + QLatin1Char('&'), Qt::CaseInsensitive);
 }
 
+// What a plain Domain or Path pattern means as an address. text is empty when it
+// is only a piece to look for. strict: it is not also looked for as a piece.
+struct Address {
+    QString text;
+    bool strict = false;
+};
+
+static Address addressOf(const Rule &rule)
+{
+    if (rule.regex || rule.location != MatchLocation::Url || rule.scope == MatchScope::Any) {
+        return {};
+    }
+    static const QRegularExpression scheme(QStringLiteral("^https?://"), QRegularExpression::CaseInsensitiveOption);
+    const QString pattern = rule.pattern.trimmed();
+    QString address = pattern;
+    address.remove(scheme);
+    const bool pasted = address.size() != pattern.size();
+    const qsizetype slash = address.indexOf(QLatin1Char('/'));
+    if (!pasted && slash <= 0) {
+        return {};
+    }
+    // "docs/api" has no host to speak of: it is still also a piece of a path.
+    const QString first = address.left(slash);
+    return {address, pasted || first.contains(QLatin1Char('.')) || first.contains(QLatin1Char(':'))};
+}
+
+// An empty, oversized or broken pattern matches nothing.
+static bool patternUsable(const Rule &rule)
+{
+    const QString pattern = rule.pattern.trimmed();
+    return !pattern.isEmpty() && (rule.regex ? regexUsable(pattern) : pattern.size() <= 256);
+}
+
+bool ruleCovers(const Rule &upper, const Rule &lower)
+{
+    if (upper.location != MatchLocation::Url || lower.location != MatchLocation::Url || upper.scope != lower.scope
+        || upper.regex != lower.regex || !patternUsable(upper) || !patternUsable(lower)) {
+        return false;
+    }
+    const QString above = upper.pattern.trimmed();
+    const QString below = lower.pattern.trimmed();
+    if (upper.regex) {
+        return above == below;
+    }
+    if (above.compare(below, Qt::CaseInsensitive) == 0) {
+        return true;
+    }
+    if (upper.scope == MatchScope::Any) {
+        return plainMatches(below, above);
+    }
+    const Address high = addressOf(upper);
+    const Address low = addressOf(lower);
+    if (!high.text.isEmpty()) {
+        // Only a narrower address is certainly inside an address.
+        return high.strict && low.strict && addressMatches(high.text, QStringLiteral("https://") + low.text);
+    }
+    const bool domain = upper.scope == MatchScope::Domain;
+    if (!low.text.isEmpty()) {
+        // Every host of the address below has its host in it.
+        return domain && low.strict && domainMatches(parseUrl(QStringLiteral("https://") + low.text).host, above);
+    }
+    if (domain && isDottedDomain(above)) {
+        return isDottedDomain(below) && domainMatches(below, above);
+    }
+    return plainMatches(below, above);
+}
+
 bool ruleMatches(const Rule &rule, const Click &click)
 {
-    if (!rule.enabled || rule.pattern.trimmed().isEmpty()) {
+    if (!rule.enabled || !patternUsable(rule)) {
         return false;
     }
     if (!ruleActivityMatches(rule, click.activityId, click.activityName)) {
@@ -137,21 +209,13 @@ bool ruleMatches(const Rule &rule, const Click &click)
     if (rule.regex ? !regexUsable(pattern) : pattern.size() > 256) {
         return false;
     }
-    if (!rule.regex && rule.location == MatchLocation::Url && rule.scope != MatchScope::Any) {
-        static const QRegularExpression scheme(QStringLiteral("^https?://"), QRegularExpression::CaseInsensitiveOption);
-        QString address = pattern;
-        address.remove(scheme);
-        const bool pasted = address.size() != pattern.size();
-        const qsizetype slash = address.indexOf(QLatin1Char('/'));
-        if (pasted || slash > 0) {
-            if (addressMatches(address, click.matchUrl)) {
-                return true;
-            }
-            // "docs/api" has no host to speak of: it is still also a piece of a path.
-            const QString first = address.left(slash);
-            if (pasted || first.contains(QLatin1Char('.')) || first.contains(QLatin1Char(':'))) {
-                return false;
-            }
+    const Address address = addressOf(rule);
+    if (!address.text.isEmpty()) {
+        if (addressMatches(address.text, click.matchUrl)) {
+            return true;
+        }
+        if (address.strict) {
+            return false;
         }
     }
     const QString input = haystack(rule, click).trimmed();
