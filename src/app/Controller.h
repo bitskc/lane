@@ -234,7 +234,8 @@ public:
     // as rememberedTarget()/forgetHost() below.
     Q_INVOKABLE QString activityDefaultTarget(const QString &activityId) const;
     Q_INVOKABLE void setActivityDefaultTarget(const QString &activityId, const QString &targetId);
-    int targetCount() const { return m_targets.size(); }
+    // As Settings lists destinations: no private windows, no copy or email actions.
+    int targetCount() const { return m_targetModel->orderableTargets().size(); }
     QStringList targetIds() const;
     QStringList targetNames() const;
     QString fallbackNotice() const;

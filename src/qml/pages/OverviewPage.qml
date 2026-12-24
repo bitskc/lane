@@ -141,7 +141,8 @@ LaneUi.ScrollableFormPage {
         Step {
             mark: "3"
             title: "Turn off browsers you do not use"
-            description: controller.targetCount + " browsers, profiles and apps found. Each browser has a switch."
+            description: (controller.targetCount === 1 ? "1 destination found."
+                          : controller.targetCount + " browsers, profiles and apps found.") + " Each browser has a switch."
             done: controller.firstRunSteps.indexOf("browsers") >= 0
             action: "Choose browsers"
             repeatable: true
@@ -210,7 +211,8 @@ LaneUi.ScrollableFormPage {
     LaneUi.FormCard {
         LaneUi.FormTextDelegate {
             text: "Discovered"
-            description: controller.targetCount + " browsers, profiles, and apps"
+            description: controller.targetCount === 1 ? "1 destination"
+                         : controller.targetCount + " browsers, profiles and apps"
         }
         LaneUi.FormDelegateSeparator {}
         LaneUi.FormButtonDelegate {

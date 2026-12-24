@@ -234,6 +234,7 @@ private Q_SLOTS:
         c.addCustomTarget(QStringLiteral("Two"), QStringLiteral("/bin/true $url"));
         const QStringList start = ids(c.targetModel()->orderableTargets());
         QCOMPARE(start.size(), 5);
+        QCOMPARE(c.targetCount(), 5); // Overview counts what this list shows
         const auto order = [&c] { return ids(c.targetModel()->orderableTargets()); };
         const auto row = [&start](int i) { return QString(QStringLiteral("select-") + start.at(i)); };
         const QStringList lastTwo = start.mid(3);

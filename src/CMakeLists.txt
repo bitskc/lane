@@ -125,6 +125,7 @@ if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP OR LANE_WIN_DESKTOP)
         qml/ui/FormDelegateSeparator.qml
         qml/ui/ThemedShadow.qml
         qml/ui/LaneIcon.qml
+        qml/ui/Outline.qml
         qml/ui/DragHandle.qml
         qml/ui/SidebarNav.qml
         qml/ui/ModelSync.qml

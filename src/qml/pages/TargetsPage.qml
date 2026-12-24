@@ -187,7 +187,9 @@ LaneUi.ScrollableFormPage {
                         onBlockStep: delta => page.moveSelection(delta < 0 ? "up" : "down")
                     }
                     QQC.CheckBox {
+                        id: selectBox
                         objectName: "select-" + model.targetId
+                        LaneUi.Outline { control: selectBox }
                         visible: page.selecting
                         checked: page.isSelected(model.targetId)
                         Accessible.name: "Select " + model.name
@@ -225,6 +227,8 @@ LaneUi.ScrollableFormPage {
                         Layout.alignment: Qt.AlignVCenter
                     }
                     QQC.Switch {
+                        id: showSwitch1
+                        LaneUi.Outline { control: showSwitch1 }
                         checked: !model.hidden
                         enabled: !page.selecting
                         Accessible.name: "Show " + model.name
@@ -283,6 +287,8 @@ LaneUi.ScrollableFormPage {
                     onRenamed: newName => renameQueue.push(model.targetId, newName)
                 }
                 QQC.Switch {
+                    id: showSwitch2
+                    LaneUi.Outline { control: showSwitch2 }
                     checked: !model.hidden
                     onToggled: controller.hideTarget(model.targetId, !checked)
                     Accessible.onToggleAction: click()
@@ -326,6 +332,8 @@ LaneUi.ScrollableFormPage {
                     }
                 }
                 QQC.Switch {
+                    id: showSwitch3
+                    LaneUi.Outline { control: showSwitch3 }
                     objectName: "browser-" + model.browserId
                     checked: !model.hidden
                     Accessible.name: "Use " + model.name + ", " + model.detail
@@ -379,6 +387,7 @@ LaneUi.ScrollableFormPage {
                 QQC.CheckBox {
                     id: selectAllBox
                     objectName: "selectAll"
+                    LaneUi.Outline { control: selectAllBox }
                     text: "Select all"
                     checked: allModel.count > 0 && page.shownIds().length > 0
                         && page.shownIds().every(id => page.isSelected(id))
