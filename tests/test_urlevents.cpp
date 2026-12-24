@@ -13,7 +13,9 @@
 #include <QTest>
 #include <QUrl>
 
+#ifndef Q_OS_WIN
 #include <sys/stat.h>
+#endif
 
 #include "../src/app/UrlEventFilter.h"
 
@@ -149,6 +151,7 @@ private Q_SLOTS:
         QCOMPARE(delivered, QStringList({QStringLiteral("https://bank.example/real?a=1&b=2")}));
     }
 
+#ifndef Q_OS_WIN
     void deviceAndFifoLinkFilesDoNotBlock()
     {
         QTemporaryDir tmp;
@@ -166,6 +169,7 @@ private Q_SLOTS:
         QVERIFY(timer.elapsed() < 1000);
         QCOMPARE(filter.pendingCount(), 0);
     }
+#endif
 };
 
 QTEST_MAIN(UrlEventFilterTest)

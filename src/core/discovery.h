@@ -20,16 +20,34 @@ struct DiscoveryPaths {
     // tests without a real macOS filesystem.
     QStringList bundleDirs;
     QString applicationSupport;
+    // Windows only: registry keys that list installed browsers, and the two
+    // AppData folders. A non-empty localAppData selects the Windows side of
+    // the profile-root table.
+    QStringList browserKeys;
+    QString localAppData;
+    QString roamingAppData;
 };
 
 DiscoveryPaths defaultDiscoveryPaths();
 QList<Target> discoverTargets(const DiscoveryPaths &paths);
+// The Name= of a desktop entry such as "brave-browser.desktop", looked up in
+// `dirs`. The id without its suffix when no entry names it.
+QString desktopEntryName(const QStringList &dirs, const QString &desktopId);
+// Whether a profile's containers were edited since these targets were read.
+bool containersChanged(const QList<Target> &targets);
+
+// Brings a container up to date with its profile, so it is opened by the name
+// it has now. False when it was deleted: opening its old name would create it.
+bool refreshContainer(Target &target);
+
 // Path of the discovered .app for `bundleId`, empty if that id was not
 // kept. ThemeIconProvider uses this to resolve `image://laneicon/bundle:<id>`
 // through QFileIconProvider without putting the path in the icon key.
 QString macBundlePathForId(const QString &bundleId);
 QList<Target> applyConfigToTargets(QList<Target> targets, const Config &config);
-QStringList moveIdAmongSiblings(const QList<Target> &targets, const QString &id, int newIndex);
+// The full target order with `ids` moved, as one block in their current order,
+// so that the first of them lands at newIndex of the reorderable rows.
+QStringList moveIdsAmongSiblings(const QList<Target> &targets, const QStringList &ids, int newIndex);
 
 // Reads a running process's stdout up to maxBytes, killing it if the
 // bound or timeout is hit. Used by binary Info.plist conversion so a

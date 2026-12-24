@@ -134,6 +134,7 @@ Click runPipeline(const QString &rawUrl, const Config &config, const UnshortenFn
     if (config.unwrapO365) {
         working = unwrapO365(working);
     }
+    const bool unwrapped = working != click.originalUrl;
 
     if (config.unshorten && unshorten) {
         static constexpr int kMaxUnshortenHops = 4;
@@ -152,9 +153,11 @@ Click runPipeline(const QString &rawUrl, const Config &config, const UnshortenFn
                 break;
             }
             working = expanded;
+            click.expanded = true;
         }
     }
 
+    const QString beforeRewrites = working;
     for (const auto &sub : config.substitutions) {
         if (sub.find.isEmpty() || sub.find.size() > 128) {
             continue;
@@ -182,13 +185,41 @@ Click runPipeline(const QString &rawUrl, const Config &config, const UnshortenFn
     const bool wrapped = isO365Wrapper(click.originalUrl);
     if (wrapped && !config.openUnwrapped) {
         click.openUrl = click.originalUrl;
+        click.editUrl = click.originalUrl;
+        click.expanded = false;
     } else {
-        click.openUrl = config.stripTrackingParams ? stripTrackingParams(working, nullptr, true) : working;
+        QStringList removed;
+        click.openUrl = config.stripTrackingParams ? stripTrackingParams(working, &removed, true) : working;
+        click.removedFromOpen = removed.size();
+        click.editUrl = config.stripTrackingParams ? stripTrackingParams(beforeRewrites, &removed, true)
+                                                   : beforeRewrites;
+        click.unwrapped = unwrapped;
     }
 
     click.host = hostOf(click.matchUrl);
     click.path = pathOf(click.matchUrl);
     return click;
+}
+
+QString linkChangeSummary(const Click &click)
+{
+    QStringList changes;
+    if (click.unwrapped) {
+        changes << QStringLiteral("unwrapped Outlook link");
+    }
+    if (click.expanded) {
+        changes << QStringLiteral("expanded short link");
+    }
+    if (click.removedFromOpen > 0) {
+        changes << (click.removedFromOpen == 1
+                        ? QStringLiteral("removed 1 tracking parameter")
+                        : QStringLiteral("removed %1 tracking parameters").arg(click.removedFromOpen));
+    }
+    QString line = changes.join(QStringLiteral(", "));
+    if (!line.isEmpty()) {
+        line[0] = line.at(0).toUpper();
+    }
+    return line;
 }
 
 } // namespace Lane

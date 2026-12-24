@@ -86,6 +86,10 @@ When the platform supports activation tokens, a click received through any hando
 - **WHEN** a second `lane <url>` invocation forwards to the running daemon with `XDG_ACTIVATION_TOKEN` set in its environment
 - **THEN** the daemon exports that token to the launched browser
 
+#### Scenario: Token survives a clipboard read
+- **WHEN** a shortcut runs the Clipboard action with an activation token and the clipboard text arrives later over D-Bus
+- **THEN** the launched browser still receives that token
+
 ### Requirement: macOS application build
 On macOS, Lane SHALL build its full application as a relocatable `Lane.app` bundle with bundle identifier `app.lane.Lane`, using Qt 6, the same C++ core and the same `app.lane.ui` QML module as Linux. The macOS target SHALL NOT require D-Bus, LayerShellQt, extra-cmake-modules or any KDE library. `lane-core` SHALL remain pure Qt with no Objective-C++ sources. The Linux build and its behavior SHALL be unchanged.
 
@@ -105,8 +109,12 @@ On macOS, Lane SHALL build its full application as a relocatable `Lane.app` bund
 - **WHEN** every Mach-O file inside `Lane.app` is inspected with `otool -L`
 - **THEN** no dependency path begins with `/opt/homebrew` or `/usr/local`
 
+#### Scenario: Pull request
+- **WHEN** a pull request is opened, from a fork or not
+- **THEN** the macOS app is built and its tests run on a hosted runner, and no job of it reaches the self-hosted Mac
+
 ### Requirement: Platform default-handler, overlay, activation and autostart seam
-The platform backend SHALL expose default-handler query, default-handler registration with an asynchronous result, a flag stating whether handler changes are observable by file watch, overlay-window configuration, and instance-activation registration. `Controller` and `main` SHALL reach autostart, default-handler, overlay and activation behavior only through these methods and SHALL NOT spawn `xdg-mime`, include LayerShellQt, call D-Bus registration, or call the free autostart functions directly. Exactly one backend implementation SHALL be compiled per operating system. `DefaultBrowserWatcher` SHALL be constructed only when the backend reports file-watchable handler changes.
+The platform backend SHALL expose default-handler query and default-handler registration, each with an asynchronous result, a clipboard read with an asynchronous result, a flag stating whether handler changes are observable by file watch, overlay-window configuration, and instance-activation registration. `Controller` and `main` SHALL reach autostart, default-handler, overlay and activation behavior only through these methods and SHALL NOT spawn `xdg-mime`, include LayerShellQt, call D-Bus registration, or call the free autostart functions directly. Exactly one backend implementation SHALL be compiled per operating system. `DefaultBrowserWatcher` SHALL be constructed only when the backend reports file-watchable handler changes.
 
 #### Scenario: Linux behavior preserved through the seam
 - **WHEN** Lane on Linux queries or sets the default browser, registers D-Bus activation, toggles autostart, or opens the picker on Wayland
@@ -123,6 +131,11 @@ The platform backend SHALL expose default-handler query, default-handler registr
 #### Scenario: Watcher only where it can work
 - **WHEN** the backend reports that handler changes are not file-watchable
 - **THEN** no `DefaultBrowserWatcher` is constructed and takeover detection uses the backend's polling path
+
+#### Scenario: Slow handler query on Linux
+- **WHEN** `xdg-mime` takes a second to answer while Settings opens or the user makes Lane the default
+- **THEN** the interface stays responsive and shows the state once the answer arrives
+- **AND** an older answer that arrives late does not replace a newer one
 
 ### Requirement: macOS URL delivery through LaunchServices
 On macOS, Lane SHALL receive links that LaunchServices opens for Lane as `QFileOpenEvent`, SHALL accept only `http` and `https` URLs, and SHALL route them through the same `Controller::openUrl` path as command-line and socket URLs. The event filter SHALL be installed immediately after the application object is created. Events that arrive before `Controller` exists SHALL be held in arrival order in a bounded queue and delivered once it exists. The command-line invocation `lane <url>` SHALL keep forwarding to a running instance over the local socket.
@@ -373,3 +386,18 @@ A macOS change to the application SHALL NOT be reported done on `ctest` alone. T
 #### Scenario: Second display not attached
 - **WHEN** the verification machine has one display
 - **THEN** the report lists the second-display scenarios as not exercised
+
+### Requirement: A start from another copy is reported
+When a second invocation with no link and no command comes from a different program file than the running instance, Lane SHALL notify the user of the running version and its folder and ask them to quit it first. It SHALL NOT do so for the same file, or for a sender that does not state its path, and it SHALL open a link from another copy as usual. The sender's path SHALL only be compared, never shown or run.
+
+#### Scenario: New version unzipped beside the running one
+- **WHEN** `lane` is started from another folder while Lane runs
+- **THEN** a notification names the running version and folder
+
+#### Scenario: Link from another copy
+- **WHEN** another copy forwards a link
+- **THEN** the link is routed and no notification is shown
+
+#### Scenario: Older sender
+- **WHEN** the forwarded payload has no program path
+- **THEN** no notification is shown

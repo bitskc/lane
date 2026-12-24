@@ -1,0 +1,4 @@
+- [x] Read the group database, read-only
+- [x] Qt Sql in the build; macOS bundle keeps only the SQLite driver
+- [x] Tests with a real database
+- [ ] Verify with a real Firefox profile group

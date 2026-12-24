@@ -31,7 +31,7 @@ Choosy / Velja / Opener, not a settings dialog:
 
 ## Decision order
 
-1. Explicit rules (first match) — open immediately, no hold
+1. Explicit rules (first match) — open immediately, no hold. With the picker policy `conflict` or `always`, matching rules that disagree open the picker
 2. Remembered destination key (path-scoped, longest match wins)
 3. Unique PWA scope, if Prefer PWAs is on (origin-wide PWA scopes do not auto-open tenant paths)
 4. Picker policy (`no-rule` default)

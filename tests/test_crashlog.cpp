@@ -1,9 +1,11 @@
 #include "app/CrashLog.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -28,8 +30,12 @@ private Q_SLOTS:
         QVERIFY(child.waitForFinished(30000));
         QCOMPARE(child.exitStatus(), QProcess::CrashExit); // still dies of the signal
 
+        QString folder = home.path();
+#ifdef Q_OS_WIN // which has no variable to move the folder
+        folder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+#endif
         QStringList logs;
-        QDirIterator it(home.path(), {QStringLiteral("crash-*.log")}, QDir::Files, QDirIterator::Subdirectories);
+        QDirIterator it(folder, {QStringLiteral("crash-*.log")}, QDir::Files, QDirIterator::Subdirectories);
         while (it.hasNext()) {
             logs << it.next();
         }
@@ -39,21 +45,33 @@ private Q_SLOTS:
         const QByteArray text = log.readAll();
         QVERIFY2(text.startsWith("SIGABRT\n"), text.constData());
         QVERIFY2(text.contains("last words"), text.constData());
+#ifndef Q_OS_WIN // the profile folder is private there
         const auto others = QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup
             | QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
         QVERIFY(!(log.permissions() & others));
+#endif
     }
 };
 
 int main(int argc, char **argv)
 {
+#ifdef Q_OS_WIN
+    QStandardPaths::setTestModeEnabled(true);
+#endif
     QCoreApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("Lane"));
     if (app.arguments().contains(QStringLiteral("--crash"))) {
-        app.setApplicationName(QStringLiteral("Lane"));
         Lane::CrashLog::install();
         qWarning("last words");
         std::abort();
     }
+#ifdef Q_OS_WIN
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (!data.contains(QLatin1String("qttest"))) {
+        return 2;
+    }
+    QDir(data).removeRecursively();
+#endif
     CrashLogTest test;
     return QTest::qExec(&test, argc, argv);
 }

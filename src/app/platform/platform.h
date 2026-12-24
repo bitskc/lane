@@ -5,6 +5,7 @@
 
 #include <functional>
 
+class QSystemTrayIcon;
 class QWindow;
 
 namespace Lane
@@ -17,6 +18,9 @@ namespace Lane
 // stays plain Qt/Kirigami and never touches this interface.
 struct Platform {
     virtual ~Platform() = default;
+
+    // The tray icon, once it exists. Windows shows its notifications there.
+    virtual void setTrayIcon(QSystemTrayIcon *) {}
 
     // Shows a desktop notification. `actionId`/`actionLabel` add a single
     // action button; `action` runs when it is clicked. Leave all three
@@ -83,6 +87,16 @@ struct Platform {
     // macOS Accessibility). Used to gate the Hold ring and dim-fade
     // animations. Linux returns false (no system-wide equivalent to poll).
     virtual bool prefersReducedMotion() const = 0;
+
+    // Shift held right now, for "hold Shift to get the picker". Always false
+    // where canReadShift() is, because the OS cannot say (Wayland).
+    virtual bool canReadShift() const { return false; }
+    virtual bool shiftHeld() const { return false; }
+
+    // The app that opened the link this process was started for, or empty when
+    // that is not certain. Always empty where canReadSender() is false.
+    virtual bool canReadSender() const { return false; }
+    virtual QString linkSender() const { return {}; }
 
     // Raw clipboard/pasteboard text (trimmed), empty when unavailable, through
     // `done` on the GUI thread: before this returns or later. Call it only on

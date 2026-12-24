@@ -20,7 +20,7 @@ QQC.ApplicationWindow {
         spacing: 0
 
         Rectangle {
-            Layout.preferredWidth: 220
+            Layout.preferredWidth: LaneUi.Theme.px(220)
             Layout.fillHeight: true
             color: Qt.rgba(root.palette.alternateBase.r, root.palette.alternateBase.g, root.palette.alternateBase.b, 0.55)
 
@@ -39,13 +39,13 @@ QQC.ApplicationWindow {
                     Column {
                         QQC.Label {
                             text: "Lane"
-                            font.pixelSize: 16
+                            font.pixelSize: LaneUi.Theme.px(16)
                             font.weight: Font.DemiBold
                         }
                         QQC.Label {
                             text: "v" + controller.appVersion
-                            font.pixelSize: 11
-                            opacity: 0.5
+                            font.pixelSize: LaneUi.Theme.px(11)
+                            opacity: 0.7
                         }
                     }
                 }
@@ -53,8 +53,12 @@ QQC.ApplicationWindow {
                 LaneUi.SidebarNav {
                     id: nav
                     objectName: "settingsNav"
+                    Accessible.role: Accessible.List
+                    Accessible.name: "Settings pages"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    // Looking at the browser list ticks that first-run step.
+                    onCurrentIndexChanged: if (currentIndex === 1) controller.completeFirstRunStep("browsers")
                     model: ListModel {
                         ListElement { label: "Overview"; iconName: "help-about" }
                         ListElement { label: "Browsers & apps"; iconName: "internet-web-browser" }
@@ -75,7 +79,12 @@ QQC.ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: nav.currentIndex
-            OverviewPage {}
+            OverviewPage {
+                onShowBrowsers: {
+                    nav.currentIndex = 1
+                    nav.forceActiveFocus(Qt.TabFocusReason)
+                }
+            }
             TargetsPage {}
             RulesPage {}
             PreferencesPage {}

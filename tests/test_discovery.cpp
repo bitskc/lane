@@ -3,6 +3,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <algorithm>
 #include <QFile>
@@ -10,6 +12,13 @@
 #include <QTest>
 
 using namespace Lane;
+
+// For cases built on shell scripts, symbolic links or Flatpak.
+#ifdef Q_OS_WIN
+#define SKIP_ON_WINDOWS() QSKIP("needs a Unix system")
+#else
+#define SKIP_ON_WINDOWS() (void)0
+#endif
 
 static QString fixtureRoot()
 {
@@ -422,6 +431,356 @@ private Q_SLOTS:
                               QStringLiteral("--profile-directory=Default"), QStringLiteral("--new-tab"), QStringLiteral("$url")}));
     }
 
+    void discoversSnapProfiles()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        QDir().mkpath(root + QStringLiteral("/apps"));
+        auto entry = [&](const QString &file, const QByteArray &name, const QByteArray &exec) {
+            QFile f(root + QStringLiteral("/apps/") + file);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("[Desktop Entry]\nName=" + name + "\nExec=" + exec
+                    + "\nType=Application\nCategories=Network;WebBrowser;\n");
+        };
+        // snapd up to at least 2.60 wraps Exec= in env; newer snapd does not.
+        entry(QStringLiteral("firefox_firefox.desktop"), "Firefox",
+              "env BAMF_DESKTOP_FILE_HINT=/var/lib/snapd/desktop/applications/firefox_firefox.desktop "
+              "/snap/bin/firefox %u");
+        entry(QStringLiteral("chromium_chromium.desktop"), "Chromium", "/snap/bin/chromium %U");
+        entry(QStringLiteral("firefox.desktop"), "Firefox", "/usr/lib/firefox-bin/firefox %u");
+        entry(QStringLiteral("org.mozilla.firefox.desktop"), "Firefox",
+              "/usr/bin/flatpak run --command=firefox org.mozilla.firefox %u");
+
+        const QString snapFirefox = root + QStringLiteral("/home/snap/firefox/common/.mozilla/firefox");
+        const QString nativeFirefox = root + QStringLiteral("/config/mozilla/firefox");
+        const QString flatpakFirefox = root + QStringLiteral("/home/.var/app/org.mozilla.firefox/.mozilla/firefox");
+        for (const QString &dir : {snapFirefox, nativeFirefox, flatpakFirefox}) {
+            copyTree(fixtureRoot() + QStringLiteral("/gecko/firefox"), dir);
+        }
+        const QString snapChromium = root + QStringLiteral("/home/snap/chromium/common/chromium");
+        QDir().mkpath(snapChromium + QStringLiteral("/Default"));
+        QDir().mkpath(snapChromium + QStringLiteral("/Profile 1"));
+        QFile state(snapChromium + QStringLiteral("/Local State"));
+        QVERIFY(state.open(QIODevice::WriteOnly));
+        state.write(R"({"profile":{"info_cache":{"Default":{"name":"Me"},"Profile 1":{"name":"Work"}}}})");
+        state.close();
+
+        DiscoveryPaths p;
+        p.home = root + QStringLiteral("/home");
+        p.configHome = root + QStringLiteral("/config");
+        p.dataHome = root + QStringLiteral("/data");
+        p.applicationDirs = {root + QStringLiteral("/apps")};
+        const auto targets = discoverTargets(p);
+
+        auto defaultOf = [&](const QString &app) {
+            const auto it = std::find_if(targets.begin(), targets.end(), [&](const Target &t) {
+                return t.id.startsWith(QLatin1String("browser:") + app + QLatin1Char(':')) && t.isBrowserDefault;
+            });
+            return it == targets.end() ? Target() : *it;
+        };
+        const Target snap = defaultOf(QStringLiteral("firefox_firefox"));
+        QVERIFY(snap.profileDir.startsWith(snapFirefox));
+        QCOMPARE(snap.exec, QStringLiteral("/snap/bin/firefox"));
+        QCOMPARE(snap.args, QStringList({QStringLiteral("--profile"), snap.profileDir,
+                                         QStringLiteral("--new-tab"), QStringLiteral("$url")}));
+        QCOMPARE(snap.aliasIds, QStringList{QStringLiteral("browser:firefox_firefox:default")});
+        QVERIFY(defaultOf(QStringLiteral("firefox")).profileDir.startsWith(nativeFirefox));
+        QVERIFY(defaultOf(QStringLiteral("firefox")).aliasIds.isEmpty());
+        QVERIFY(defaultOf(QStringLiteral("org.mozilla.firefox")).profileDir.startsWith(flatpakFirefox));
+
+        const auto work = std::find_if(targets.begin(), targets.end(), [](const Target &t) {
+            return t.id == QLatin1String("browser:chromium_chromium:Profile 1");
+        });
+        QVERIFY(work != targets.end());
+        QCOMPARE(work->name, QStringLiteral("Work"));
+        QCOMPARE(work->exec, QStringLiteral("/snap/bin/chromium"));
+        QCOMPARE(work->profileDir, snapChromium + QStringLiteral("/Profile 1"));
+    }
+
+    void listsFirefoxProfileGroups()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        auto write = [](const QString &path, const QByteArray &data) {
+            QDir().mkpath(QFileInfo(path).path());
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(data);
+        };
+        write(root + QStringLiteral("/apps/firefox.desktop"),
+              "[Desktop Entry]\nName=Firefox\nExec=/usr/lib/firefox-bin/firefox %u\nType=Application\n"
+              "Categories=Network;WebBrowser;\n");
+
+        const QString data = root + QStringLiteral("/config/mozilla/firefox");
+        for (const char *dir : {"aaaa.default-release", "Profiles/bbbb.work", "cccc.play", "eeee.extra", "../outside"}) {
+            write(data + QLatin1Char('/') + QLatin1String(dir) + QStringLiteral("/prefs.js"), "");
+        }
+        // profiles.ini names one profile of the group: the one last in use.
+        auto writeIni = [&](const QByteArray &current, const QByteArray &storeId = "1a2b3c4d") {
+            write(data + QStringLiteral("/profiles.ini"),
+                  "[Profile0]\nName=default-release\nIsRelative=1\nPath=" + current + "\nDefault=1\nStoreID=" + storeId
+                      + "\n\n[Profile1]\nName=extra\nIsRelative=1\nPath=eeee.extra\n\n[Install4F96]\nDefault="
+                      + current + "\n");
+        };
+        writeIni("aaaa.default-release");
+
+        const QString groupDir = data + QStringLiteral("/Profile Groups");
+        const QString dbFile = groupDir + QStringLiteral("/1a2b3c4d.sqlite");
+        QDir().mkpath(groupDir);
+        const QString writer = QStringLiteral("test-writer");
+        auto openWriter = [&] {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), writer);
+            db.setDatabaseName(dbFile);
+            QVERIFY(db.open());
+        };
+        auto sql = [&](const QString &statement) {
+            QSqlQuery q(QSqlDatabase::database(writer));
+            QVERIFY2(q.exec(statement), qPrintable(statement));
+        };
+        auto closeWriter = [&] { QSqlDatabase::removeDatabase(writer); };
+        auto add = [&](const QString &path, const QString &name) {
+            sql(QStringLiteral("INSERT INTO Profiles(path, name) VALUES('%1', '%2')").arg(path, name));
+        };
+        openWriter();
+        sql(QStringLiteral("PRAGMA journal_mode=WAL"));
+        sql(QStringLiteral("CREATE TABLE Profiles(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL)"));
+        add(QStringLiteral("aaaa.default-release"), QStringLiteral("Personal"));
+        add(QDir::toNativeSeparators(QStringLiteral("Profiles/bbbb.work")), QStringLiteral("Work"));
+        add(QStringLiteral("cccc.play"), QStringLiteral("Play"));
+        add(QStringLiteral("../outside"), QStringLiteral("Escape"));
+        add(root + QStringLiteral("/config/mozilla/outside"), QStringLiteral("Absolute"));
+        add(QStringLiteral("gone"), QStringLiteral("Gone"));
+        closeWriter();
+
+        DiscoveryPaths p;
+        p.home = root + QStringLiteral("/home");
+        p.configHome = root + QStringLiteral("/config");
+        p.dataHome = root + QStringLiteral("/data");
+        p.applicationDirs = {root + QStringLiteral("/apps")};
+        // "id=name" of each normal profile row, the default marked.
+        auto rows = [&] {
+            QStringList out;
+            for (const auto &t : discoverTargets(p)) {
+                if (t.id.startsWith(QLatin1String("browser:firefox:")) && !t.incognito && t.containerName.isEmpty()) {
+                    out << t.id.mid(16) + QLatin1Char('=') + t.name + (t.isBrowserDefault ? QStringLiteral("*") : QString());
+                }
+            }
+            return out;
+        };
+        auto files = [&] { return QDir(groupDir).entryList(QDir::Files | QDir::Hidden, QDir::Name); };
+
+        // Firefox not running, in a folder that cannot be written. Apple's
+        // SQLite keeps the log files on close; Firefox's removes them.
+        QFile::remove(dbFile + QStringLiteral("-wal"));
+        QFile::remove(dbFile + QStringLiteral("-shm"));
+        const auto before = files();
+        QCOMPARE(before, QStringList{QStringLiteral("1a2b3c4d.sqlite")});
+        const auto permissions = QFile::permissions(groupDir);
+        QFile::setPermissions(groupDir, QFile::ReadOwner | QFile::ExeOwner);
+        const QStringList all{QStringLiteral("aaaa.default-release=Personal*"), QStringLiteral("bbbb.work=Work"),
+                              QStringLiteral("cccc.play=Play"), QStringLiteral("eeee.extra=extra")};
+        const auto readOnly = rows();
+        QFile::setPermissions(groupDir, permissions);
+        QCOMPARE(readOnly, all);
+        QCOMPARE(files(), before); // nothing created
+        const auto targets = discoverTargets(p);
+        QVERIFY(std::any_of(targets.begin(), targets.end(), [](const Target &t) {
+            return t.id == QLatin1String("browser:firefox:cccc.play:private");
+        }));
+
+        // Switching profile in Firefox rewrites profiles.ini: same ids, same order.
+        writeIni("Profiles/bbbb.work");
+        QCOMPARE(rows(), (QStringList{QStringLiteral("aaaa.default-release=Personal"), QStringLiteral("bbbb.work=Work*"),
+                                      all[2], all[3]}));
+        writeIni("aaaa.default-release");
+
+        // Firefox running: changes still in the write-ahead log show up.
+        openWriter();
+        sql(QStringLiteral("PRAGMA wal_autocheckpoint=0"));
+        sql(QStringLiteral("UPDATE Profiles SET name='Job' WHERE name='Work'"));
+        QVERIFY(QFile::exists(dbFile + QStringLiteral("-wal")));
+        QCOMPARE(rows()[1], QStringLiteral("bbbb.work=Job"));
+        sql(QStringLiteral("UPDATE Profiles SET name='Work' WHERE name='Job'")); // not left locked
+        QCOMPARE(rows(), all);
+        closeWriter();
+        QFile::remove(dbFile + QStringLiteral("-wal"));
+        QFile::remove(dbFile + QStringLiteral("-shm"));
+
+        // Anything unreadable falls back to what profiles.ini says.
+        const QStringList iniOnly{QStringLiteral("aaaa.default-release=Original profile*"), QStringLiteral("eeee.extra=extra")};
+        writeIni("aaaa.default-release", "../1a2b3c4d");
+        QCOMPARE(rows().size(), 2);
+        writeIni("aaaa.default-release");
+        write(dbFile, "not a database, but long enough to have a header to reject");
+        QCOMPARE(rows().size(), 2);
+        QVERIFY(QFile::remove(dbFile));
+        const auto missing = rows();
+        QCOMPARE(missing.size(), 2);
+        QCOMPARE(missing[0].section(QLatin1Char('='), 0, 0), iniOnly[0].section(QLatin1Char('='), 0, 0));
+        QCOMPARE(missing[1], iniOnly[1]);
+        QVERIFY(files().isEmpty());
+    }
+
+    void containerIsReadAgainBeforeItIsOpened()
+    {
+        QTemporaryDir dir;
+        const auto write = [&dir](const QByteArray &content) {
+            QFile f(dir.filePath(QStringLiteral("containers.json")));
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(content);
+        };
+        Target read;
+        read.kind = Kind::Container;
+        read.profileDir = dir.path();
+        read.containerId = 2;
+        read.containerName = QStringLiteral("Work");
+        read.args = {QStringLiteral("--new-tab"), QStringLiteral("ext+container:name=Work&url=$urlEncoded")};
+        read.containersStamp = QStringLiteral("as scanned");
+        QVERIFY(containersChanged({read}));
+
+        write(R"({"identities":[{"userContextId":2,"public":true,"name":"Day job"}]})");
+        Target renamed = read;
+        QVERIFY(refreshContainer(renamed));
+        QCOMPARE(renamed.containerName, QStringLiteral("Day job"));
+        QCOMPARE(renamed.args.last(), QStringLiteral("ext+container:name=Day%20job&url=$urlEncoded"));
+
+        // Half written: the last list that could be read still counts.
+        write("{\"identities\":[{\"userCont"); // moc cannot read this as a raw string
+        Target half = read;
+        QVERIFY(refreshContainer(half));
+        QCOMPARE(half.containerName, QStringLiteral("Day job"));
+
+        write(R"({"identities":[{"userContextId":3,"public":true,"name":"Work"}]})");
+        Target deleted = read;
+        QVERIFY(!refreshContainer(deleted));
+    }
+
+    // Choices saved against an id a row used to have (a snap's single
+    // ":default" entry) still apply to it.
+    void savedChoicesFollowFormerIds()
+    {
+        const QString old = QStringLiteral("browser:firefox_firefox:default");
+        Target profile;
+        profile.id = QStringLiteral("browser:firefox_firefox:abc.default");
+        profile.aliasIds = {old};
+        Target other;
+        other.id = QStringLiteral("browser:other:Default");
+        const QList<Target> targets{other, profile};
+
+        Config cfg;
+        cfg.hiddenTargetIds = {old};
+        cfg.targetAliases.insert(old, QStringLiteral("Mine"));
+        cfg.targetOrder = {old, other.id};
+        const auto result = applyConfigToTargets(targets, cfg);
+        QCOMPARE(result.first().id, profile.id);
+        QVERIFY(result.first().hidden);
+        QCOMPARE(result.first().customName, QStringLiteral("Mine"));
+
+        // What was saved for the real id wins over the former one.
+        cfg.targetAliases.insert(profile.id, QStringLiteral("Newer"));
+        QCOMPARE(applyConfigToTargets(targets, cfg).first().customName, QStringLiteral("Newer"));
+
+        // A merged duplicate container is different: it was a second row, and
+        // turning only that one off did not turn off the one that is kept.
+        Target kept;
+        kept.id = QStringLiteral("browser:zen:def:container:6");
+        kept.aliasIds = {QStringLiteral("browser:zen:def:container:7")};
+        Config dup;
+        dup.hiddenTargetIds = kept.aliasIds;
+        QVERIFY(!applyConfigToTargets({kept}, dup).first().hidden);
+    }
+
+    void findsProfilesOfMoreBrowsers_data()
+    {
+        QTest::addColumn<bool>("mac");
+        QTest::addColumn<QString>("app"); // desktop id, or the bundle's display name
+        QTest::addColumn<QString>("bundleId");
+        QTest::addColumn<QString>("dataDir"); // under configHome, or Application Support
+        const auto row = [](const char *tag, bool mac, const char *app, const char *bundleId, const char *dir) {
+            QTest::newRow(tag) << mac << QString::fromLatin1(app) << QString::fromLatin1(bundleId) << QString::fromLatin1(dir);
+        };
+        row("helium", false, "helium", "", "net.imput.helium");
+        row("yandex", false, "yandex-browser", "", "yandex-browser");
+        row("chrome beta", false, "google-chrome-beta", "", "google-chrome-beta");
+        row("chrome dev", false, "google-chrome-unstable", "", "google-chrome-unstable");
+        row("chrome canary", false, "google-chrome-canary", "", "google-chrome-canary");
+        row("edge beta", false, "microsoft-edge-beta", "", "microsoft-edge-beta");
+        row("edge dev", false, "microsoft-edge-dev", "", "microsoft-edge-dev");
+        row("mac edge beta", true, "Microsoft Edge Beta", "com.microsoft.edgemac.Beta", "Microsoft Edge Beta");
+        row("mac edge dev", true, "Microsoft Edge Dev", "com.microsoft.edgemac.Dev", "Microsoft Edge Dev");
+        row("mac edge canary", true, "Microsoft Edge Canary", "com.microsoft.edgemac.Canary", "Microsoft Edge Canary");
+        row("mac helium", true, "Helium", "net.imput.helium", "net.imput.helium");
+        row("mac yandex", true, "Yandex", "ru.yandex.desktop.yandex-browser", "Yandex/YandexBrowser");
+        row("mac chrome beta", true, "Google Chrome Beta", "com.google.Chrome.beta", "Google/Chrome Beta");
+        row("mac chrome dev", true, "Google Chrome Dev", "com.google.Chrome.dev", "Google/Chrome Dev");
+        row("mac chrome canary", true, "Google Chrome Canary", "com.google.Chrome.canary", "Google/Chrome Canary");
+        row("mac opera gx", true, "Opera GX", "com.operasoftware.OperaGX", "com.operasoftware.OperaGX");
+    }
+
+    void findsProfilesOfMoreBrowsers()
+    {
+        QFETCH(bool, mac);
+        QFETCH(QString, app);
+        QFETCH(QString, bundleId);
+        QFETCH(QString, dataDir);
+        if (mac) {
+            SKIP_ON_WINDOWS(); // app bundles need the Unix execute bit
+        }
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        auto write = [](const QString &path, const QByteArray &data) {
+            QDir().mkpath(QFileInfo(path).path());
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+
+        DiscoveryPaths p;
+        p.home = root + QStringLiteral("/home");
+        p.configHome = root + QStringLiteral("/config");
+        p.dataHome = root + QStringLiteral("/data");
+        QString base = p.configHome;
+        if (mac) {
+            base = p.applicationSupport = root + QStringLiteral("/support");
+            p.bundleDirs = {root + QStringLiteral("/bundles")};
+            const QString contents = root + QStringLiteral("/bundles/") + app + QStringLiteral(".app/Contents");
+            write(contents + QStringLiteral("/Info.plist"),
+                  QStringLiteral("<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>"
+                                 "<key>CFBundleIdentifier</key><string>%1</string>"
+                                 "<key>CFBundleName</key><string>%2</string>"
+                                 "<key>CFBundleExecutable</key><string>run</string>"
+                                 "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key>"
+                                 "<array><string>https</string></array></dict></array></dict></plist>")
+                      .arg(bundleId, app).toUtf8());
+            write(contents + QStringLiteral("/MacOS/run"), "");
+            QVERIFY(QFile::setPermissions(contents + QStringLiteral("/MacOS/run"),
+                                          QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        } else {
+            p.applicationDirs = {root + QStringLiteral("/apps")};
+            write(root + QStringLiteral("/apps/") + app + QStringLiteral(".desktop"),
+                  QStringLiteral("[Desktop Entry]\nName=Browser\nExec=/usr/bin/%1 %U\nCategories=WebBrowser;\n")
+                      .arg(app).toUtf8());
+        }
+        const QString profile = base + QLatin1Char('/') + dataDir + QStringLiteral("/Profile 1");
+        QDir().mkpath(profile);
+        write(base + QLatin1Char('/') + dataDir + QStringLiteral("/Local State"),
+              R"({"profile":{"info_cache":{"Profile 1":{"name":"Work"}}}})");
+
+        const auto targets = discoverTargets(p);
+        QVERIFY(std::any_of(targets.begin(), targets.end(), [&](const Target &t) {
+            return t.name == QLatin1String("Work") && t.profileDir == profile;
+        }));
+        // Edge's private flag is its own, in every channel.
+        if (mac && bundleId.startsWith(QLatin1String("com.microsoft."))) {
+            QVERIFY(std::any_of(targets.begin(), targets.end(), [](const Target &t) {
+                return t.args.contains(QStringLiteral("--inprivate"));
+            }));
+        }
+    }
+
     void fingerprintPrefersRicherGeckoDataDir()
     {
         // Regression for: when more than one Gecko data-dir candidate has a
@@ -679,7 +1038,7 @@ private Q_SLOTS:
         QCOMPARE(result.at(1).id, QStringLiteral("browser:zen:def"));
     }
 
-    void moveIdAmongSiblingsSkipsIncognito()
+    void moveIdsAmongSiblingsSkipsIncognito()
     {
         QList<Target> targets;
         Target zen;
@@ -696,11 +1055,11 @@ private Q_SLOTS:
         brave.incognito = false;
         targets = {zen, zenPrivate, brave};
 
-        const auto result = moveIdAmongSiblings(targets, QStringLiteral("brave"), 0);
+        const auto result = moveIdsAmongSiblings(targets, {QStringLiteral("brave")}, 0);
         QCOMPARE(result, QStringList({QStringLiteral("brave"), QStringLiteral("zen-private"), QStringLiteral("zen")}));
     }
 
-    void moveIdAmongSiblingsCrossesKinds()
+    void moveIdsAmongSiblingsCrossesKinds()
     {
         // The reorderable set is every non-incognito, non-Action target,
         // so a browser dragged to the top lands above web apps while an
@@ -720,14 +1079,14 @@ private Q_SLOTS:
         brave.kind = Kind::BrowserProfile;
         targets = {zen, pwa, action, brave};
 
-        const auto result = moveIdAmongSiblings(targets, QStringLiteral("brave"), 0);
+        const auto result = moveIdsAmongSiblings(targets, {QStringLiteral("brave")}, 0);
         QCOMPARE(result, QStringList({QStringLiteral("brave"),
                                       QStringLiteral("zen"),
                                       QStringLiteral("action:copy"),
                                       QStringLiteral("pwa:gh")}));
     }
 
-    void moveIdAmongSiblingsUnknownId()
+    void moveIdsAmongSiblingsUnknownId()
     {
         QList<Target> targets;
         Target zen;
@@ -738,11 +1097,11 @@ private Q_SLOTS:
         brave.kind = Kind::BrowserProfile;
         targets = {zen, brave};
 
-        const auto result = moveIdAmongSiblings(targets, QStringLiteral("nonexistent"), 0);
+        const auto result = moveIdsAmongSiblings(targets, {QStringLiteral("nonexistent")}, 0);
         QCOMPARE(result, QStringList({QStringLiteral("zen"), QStringLiteral("brave")}));
     }
 
-    void moveIdAmongSiblingsClampsIndex()
+    void moveIdsAmongSiblingsClampsIndex()
     {
         QList<Target> targets;
         Target zen;
@@ -756,8 +1115,70 @@ private Q_SLOTS:
         firefox.kind = Kind::BrowserProfile;
         targets = {zen, brave, firefox};
 
-        const auto result = moveIdAmongSiblings(targets, QStringLiteral("zen"), 99);
+        const auto result = moveIdsAmongSiblings(targets, {QStringLiteral("zen")}, 99);
         QCOMPARE(result, QStringList({QStringLiteral("brave"), QStringLiteral("firefox"), QStringLiteral("zen")}));
+    }
+
+    void moveIdsAmongSiblingsMovesABlock_data()
+    {
+        QTest::addColumn<QString>("ids");
+        QTest::addColumn<int>("index");
+        QTest::addColumn<QString>("expected");
+        // "p" is incognito and "x" an action: both keep their slots.
+        QTest::newRow("bottom to top") << QStringLiteral("d e") << 0 << QStringLiteral("d e p a x b c");
+        QTest::newRow("apart, gathered in current order") << QStringLiteral("e a") << 1 << QStringLiteral("b a p e x c d");
+        QTest::newRow("index past the end") << QStringLiteral("a b") << 99 << QStringLiteral("c d p e x a b");
+        QTest::newRow("negative index") << QStringLiteral("c") << -4 << QStringLiteral("c a p b x d e");
+        QTest::newRow("landmarks and unknown ids ignored") << QStringLiteral("p x nope b") << 0 << QStringLiteral("b a p c x d e");
+        QTest::newRow("nothing to move") << QStringLiteral("nope") << 0 << QStringLiteral("a b p c x d e");
+    }
+
+    void moveIdsAmongSiblingsMovesABlock()
+    {
+        QFETCH(QString, ids);
+        QFETCH(int, index);
+        QFETCH(QString, expected);
+        QList<Target> targets;
+        for (const QString &id : QStringLiteral("a b p c x d e").split(QLatin1Char(' '))) {
+            Target t;
+            t.id = id;
+            t.incognito = id == QLatin1String("p");
+            t.kind = id == QLatin1String("x") ? Kind::Action : Kind::BrowserProfile;
+            targets << t;
+        }
+        QCOMPARE(moveIdsAmongSiblings(targets, ids.split(QLatin1Char(' ')), index).join(QLatin1Char(' ')), expected);
+    }
+
+    // A turned-off browser hides every row it has, by browserId and not by
+    // parsing ids, and keeps its rows' places out of a reorder.
+    void hiddenBrowserHidesItsRowsAndKeepsTheirSlots()
+    {
+        const auto row = [](const char *id, const char *browser) {
+            Target t;
+            t.id = QString::fromLatin1(id);
+            t.browserId = QString::fromLatin1(browser);
+            return t;
+        };
+        const QList<Target> targets = {row("browser:macapp:x:default", "macapp:x"), row("browser:ff:a", "ff"),
+                                       row("browser:ff:a:container:1", "ff"), row("browser:ch:Default", "ch")};
+        Config cfg;
+        cfg.hiddenBrowsers = {QStringLiteral("ff")};
+        cfg.hiddenTargetIds = {QStringLiteral("browser:ch:Default")};
+        auto result = applyConfigToTargets(targets, cfg);
+        QVERIFY(!result.at(0).hidden);
+        QVERIFY(result.at(1).hidden && result.at(1).browserHidden);
+        QVERIFY(result.at(2).hidden && result.at(2).browserHidden);
+        QVERIFY(result.at(3).hidden && !result.at(3).browserHidden);
+
+        // Index 1 counts only the rows the list shows.
+        QCOMPARE(moveIdsAmongSiblings(result, {QStringLiteral("browser:macapp:x:default")}, 1),
+                 (QStringList{QStringLiteral("browser:ch:Default"), QStringLiteral("browser:ff:a"),
+                              QStringLiteral("browser:ff:a:container:1"), QStringLiteral("browser:macapp:x:default")}));
+
+        cfg.hiddenBrowsers.clear();
+        result = applyConfigToTargets(result, cfg);
+        QVERIFY(!result.at(1).hidden && !result.at(2).hidden && !result.at(1).browserHidden);
+        QVERIFY(result.at(3).hidden);
     }
 
     void nativeExecFlagsDoNotLeakIntoArgv()
@@ -1079,6 +1500,7 @@ private Q_SLOTS:
     // stream-bounded path exists to catch.
     void readStdoutBoundedKillsPastLimit()
     {
+        SKIP_ON_WINDOWS();
         QProcess flood;
         flood.setProcessChannelMode(QProcess::SeparateChannels);
         // ~64 KiB of 'x' per write, well over a 4 KiB test bound.
@@ -1092,6 +1514,7 @@ private Q_SLOTS:
 
     void readStdoutBoundedKeepsSmallOutput()
     {
+        SKIP_ON_WINDOWS();
         QProcess echo;
         echo.setProcessChannelMode(QProcess::SeparateChannels);
         echo.start(QStringLiteral("/bin/echo"), {QStringLiteral("-n"), QStringLiteral("ok")});

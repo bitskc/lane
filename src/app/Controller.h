@@ -6,6 +6,7 @@
 #include "TargetModel.h"
 #include "UpdateChecker.h"
 #include "DefaultBrowserWatcher.h"
+#include "core/hurlimport.h"
 #include "core/types.h"
 #include "platform/platform.h"
 #include "core/pipeline.h"
@@ -19,6 +20,9 @@
 #include <QWindow>
 #include <QTimer>
 
+#include <functional>
+
+class QMenu;
 class QSystemTrayIcon;
 
 #ifdef HAVE_PLASMA_ACTIVITIES
@@ -27,6 +31,8 @@ namespace KActivities
 class Consumer;
 }
 #endif
+class ClickPathTest;
+
 namespace Lane
 {
 
@@ -39,10 +45,17 @@ class Controller : public QObject
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
     Q_PROPERTY(bool quitShortcutEnabled READ quitShortcutEnabled CONSTANT)
     Q_PROPERTY(QString currentUrl READ currentUrl NOTIFY currentChanged)
+    Q_PROPERTY(QString editableUrl READ editableUrl NOTIFY currentChanged)
     Q_PROPERTY(QString currentHost READ currentHost NOTIFY currentChanged)
     Q_PROPERTY(QString currentPrettyUrl READ currentPrettyUrl NOTIFY currentChanged)
     Q_PROPERTY(bool currentSecure READ currentSecure NOTIFY currentChanged)
     Q_PROPERTY(bool alwaysForHost READ alwaysForHost WRITE setAlwaysForHost NOTIFY currentChanged)
+    Q_PROPERTY(QString senderName READ senderName NOTIFY currentChanged)
+    Q_PROPERTY(bool alwaysForApp READ alwaysForApp WRITE setAlwaysForApp NOTIFY currentChanged)
+    // Why "Always" cannot apply to this link, or empty.
+    Q_PROPERTY(QString alwaysBlocked READ alwaysBlocked NOTIFY currentChanged)
+    // Where a stored "Always" sends this link, by name, or empty.
+    Q_PROPERTY(QString storedChoice READ storedChoice NOTIFY currentChanged)
     Q_PROPERTY(bool isDefaultBrowser READ isDefaultBrowser NOTIFY defaultBrowserChanged)
     // Name of the app currently holding http/https (e.g. "OpenIn",
     // "Safari"); empty when the OS cannot report one.
@@ -68,10 +81,17 @@ class Controller : public QObject
     Q_PROPERTY(QString autostartMessage READ autostartMessage NOTIFY settingsChanged)
     Q_PROPERTY(bool closeOnFocusLoss READ closeOnFocusLoss WRITE setCloseOnFocusLoss NOTIFY settingsChanged)
     Q_PROPERTY(bool showUrl READ showUrl WRITE setShowUrl NOTIFY settingsChanged)
+    Q_PROPERTY(bool recentLinks READ recentLinks WRITE setRecentLinks NOTIFY settingsChanged)
+    Q_PROPERTY(bool canReadShift READ canReadShift CONSTANT)
+    Q_PROPERTY(bool canReadSender READ canReadSender CONSTANT)
     Q_PROPERTY(QString defaultTargetId READ defaultTargetId WRITE setDefaultTargetId NOTIFY settingsChanged)
     Q_PROPERTY(int targetCount READ targetCount NOTIFY settingsChanged)
+    Q_PROPERTY(bool firstRunChecklist READ firstRunChecklist NOTIFY settingsChanged)
+    Q_PROPERTY(QStringList firstRunSteps READ firstRunSteps NOTIFY settingsChanged)
     Q_PROPERTY(QStringList targetIds READ targetIds NOTIFY settingsChanged)
     Q_PROPERTY(QStringList targetNames READ targetNames NOTIFY settingsChanged)
+    // Empty unless the chosen fallback target is turned off.
+    Q_PROPERTY(QString fallbackNotice READ fallbackNotice NOTIFY settingsChanged)
     Q_PROPERTY(QStringList rememberedHosts READ rememberedHosts NOTIFY settingsChanged)
     Q_PROPERTY(bool holdAutoOpen READ holdAutoOpen WRITE setHoldAutoOpen NOTIFY settingsChanged)
     Q_PROPERTY(int holdMs READ holdMs WRITE setHoldMs NOTIFY settingsChanged)
@@ -82,12 +102,23 @@ class Controller : public QObject
     Q_PROPERTY(int destinationIndex READ destinationIndex WRITE setDestinationIndex NOTIFY currentChanged)
     Q_PROPERTY(QString currentDestinationKey READ currentDestinationKey NOTIFY currentChanged)
     Q_PROPERTY(QString projectUrl READ projectUrl CONSTANT)
+    // Settings file import: the text awaiting confirmation (empty when none)
+    // and the outcome of the last export or import.
+    Q_PROPERTY(QString importSummary READ importSummary NOTIFY configBackupChanged)
+    Q_PROPERTY(QString configMessage READ configMessage NOTIFY configBackupChanged)
+    // The pending import adds rules instead of replacing the settings.
+    Q_PROPERTY(bool importAddsRules READ importAddsRules NOTIFY configBackupChanged)
     Q_PROPERTY(QString updateCheckState READ updateCheckState NOTIFY updateStateChanged)
     Q_PROPERTY(QString updateLatestVersion READ updateLatestVersion NOTIFY updateStateChanged)
     Q_PROPERTY(QString updateReleaseUrl READ updateReleaseUrl NOTIFY updateStateChanged)
     Q_PROPERTY(QString updateErrorMessage READ updateErrorMessage NOTIFY updateStateChanged)
     Q_PROPERTY(QString updateLastChecked READ updateLastChecked NOTIFY updateStateChanged)
     Q_PROPERTY(QString pickerNotice READ pickerNotice NOTIFY pickerNoticeChanged)
+    // What Lane changed in the link the picker will open; empty when nothing.
+    Q_PROPERTY(QString linkChanges READ linkChanges NOTIFY currentChanged)
+    // The hold card is on screen because a short link is slow to expand.
+    Q_PROPERTY(bool expanding READ expanding NOTIFY expandingChanged)
+    Q_PROPERTY(QString expandingHost READ expandingHost NOTIFY expandingChanged)
     Q_PROPERTY(bool activityRoutingEnabled READ activityRoutingEnabled WRITE setActivityRoutingEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QString currentActivityId READ currentActivityId NOTIFY activitiesChanged)
     Q_PROPERTY(QString currentActivityName READ currentActivityName NOTIFY activitiesChanged)
@@ -117,6 +148,22 @@ public:
     QString updateErrorMessage() const { return m_updateChecker->errorMessage(); }
     QString updateLastChecked() const;
     QString pickerNotice() const { return m_pickerNotice; }
+    QString linkChanges() const { return linkChangeSummary(m_click); }
+    bool expanding() const { return m_expanding; }
+    QString expandingHost() const;
+    QWindow *holdWindow() const { return m_holdWindow; }
+    // Test seam: stands in for the HEAD request. Same contract as
+    // unshortenAsync(), without the timeout.
+    using Resolver = std::function<void(const QString &url, QObject *context, std::function<void(const QString &)> done)>;
+    void setResolver(Resolver resolver) { m_resolver = std::move(resolver); }
+    // Test seam: stands in for the compositor's activation token answer.
+    using TokenRequester = std::function<void(QWindow *source, std::function<void(const QString &token)> done)>;
+    void setTokenRequester(TokenRequester requester) { m_requestToken = std::move(requester); }
+    // Test seam: stands in for the "Opened in" notification.
+    using Notifier = std::function<void(const QString &summary, const QString &body, const QString &icon,
+                                        const QString &actionId, const QString &actionLabel,
+                                        std::function<void()> action)>;
+    void setNotifier(Notifier notifier) { m_notify = std::move(notifier); }
     bool activityRoutingEnabled() const { return m_config.activityRoutingEnabled; }
     void setActivityRoutingEnabled(bool on);
     // The Activity the next clicked link will be attributed to. Empty on
@@ -130,11 +177,22 @@ public:
     QVariantList availableActivities() const;
 
     QString currentUrl() const { return m_click.openUrl; }
+    QString editableUrl() const { return m_click.editUrl; }
     QString currentHost() const { return m_click.host; }
     QString currentPrettyUrl() const;
     bool currentSecure() const;
     bool alwaysForHost() const { return m_alwaysForHost; }
+    // The app this link came from, empty when unknown.
+    QString senderName() const { return m_click.processName; }
+    bool alwaysForApp() const { return m_alwaysForApp; }
+    void setAlwaysForApp(bool on);
     void setAlwaysForHost(bool on);
+    QString alwaysBlocked() const;
+    QString storedChoice() const;
+    Q_INVOKABLE void forgetChoice();
+    // The search box on Browsers & apps: a destination by id, or else just the name.
+    Q_INVOKABLE bool matchesSearch(const QString &typed, const QString &targetId, const QString &name) const;
+    Q_INVOKABLE void setRememberedTarget(const QString &host, const QString &targetId);
 
     bool isDefaultBrowser() const;
     QString defaultHandlerName() const { return m_defaultHandlerName; }
@@ -174,6 +232,9 @@ public:
     void setDestinationIndex(int idx);
     QString currentDestinationKey() const;
     bool showUrl() const { return m_config.showUrl; }
+    bool recentLinks() const { return m_config.recentLinks; }
+    void setRecentLinks(bool on);
+    QMenu *recentMenu() const { return m_recentMenu; } // the tray's "Recent links"
     void setShowUrl(bool on);
     QString defaultTargetId() const { return keptTargetId(m_config.defaultTargetId); }
     void setDefaultTargetId(const QString &id);
@@ -183,14 +244,23 @@ public:
     // as rememberedTarget()/forgetHost() below.
     Q_INVOKABLE QString activityDefaultTarget(const QString &activityId) const;
     Q_INVOKABLE void setActivityDefaultTarget(const QString &activityId, const QString &targetId);
-    int targetCount() const { return m_targets.size(); }
+    // As Settings lists destinations: no private windows, no copy or email actions.
+    int targetCount() const { return m_targetModel->orderableTargets().size(); }
     QStringList targetIds() const;
     QStringList targetNames() const;
+    QString fallbackNotice() const;
     Q_INVOKABLE void confirmHold();
     Q_INVOKABLE void cancelHold();
 
-    Q_INVOKABLE void handleArgs(const QStringList &args);
-    Q_INVOKABLE void openUrl(const QString &url, bool forcePicker = false);
+    bool canReadShift() const;
+    bool canReadSender() const;
+    // shiftHeld forces the picker for the links in args, not for --clipboard.
+    Q_INVOKABLE void handleArgs(const QStringList &args, bool shiftHeld = false, const QString &sender = QString());
+    Q_INVOKABLE void openUrl(const QString &url, bool forcePicker = false, const QString &sender = QString());
+    // Replaces the link in the picker with an edited one and runs it through
+    // the pipeline again. False, with a notice saying why, when it is not a
+    // safe web address; the picker then keeps the link it had.
+    Q_INVOKABLE bool editLink(const QString &text);
     // Reads the system clipboard (trimmed) and routes it when it parses
     // as an http(s) URL; otherwise does nothing (tray notice on Linux,
     // log line on macOS). Wired to --clipboard, the tray menu entry, and
@@ -198,6 +268,9 @@ public:
     Q_INVOKABLE void openClipboardUrl(bool forcePicker = false);
     Q_INVOKABLE void pick(int row);
     Q_INVOKABLE void pickId(const QString &id);
+    // Alt+O: opens the link as it was clicked, without Lane's changes, in
+    // this target. Does nothing when nothing was changed.
+    Q_INVOKABLE void pickOriginal(const QString &targetId);
     // Alt+P from the picker: launches the highlighted target's private
     // counterpart (privateCounterpart() in router.cpp) instead of the
     // target itself. Bypasses pickId() entirely so it never touches
@@ -205,6 +278,9 @@ public:
     // pickerNotice set (and the picker left open) when the target has no
     // private counterpart.
     Q_INVOKABLE void pickPrivate(const QString &targetId);
+    // Alt+N: like pickId(), but in a new window. Leaves the picker open with
+    // pickerNotice set when the destination cannot do that.
+    Q_INVOKABLE void pickNewWindow(const QString &targetId);
     Q_INVOKABLE void clearPickerNotice();
     Q_INVOKABLE void cancelPicker();
     Q_INVOKABLE void copyCurrent();
@@ -223,9 +299,16 @@ public:
     // Test seam, not a QML API: the flag is otherwise only observable by
     // whether Settings happens to open.
     bool firstRunPending() const { return m_firstRun; }
+    bool firstRunChecklist() const { return m_config.firstRunSteps.has_value(); }
+    QStringList firstRunSteps() const { return m_config.firstRunSteps.value_or(QStringList()); }
+    Q_INVOKABLE void completeFirstRunStep(const QString &step);
+    // Done or skipped: the checklist does not come back.
+    Q_INVOKABLE void endFirstRunChecklist();
     QWindow *settingsWindow() const { return m_settingsWindow; }
     QWindow *pickerWindow() const { return m_pickerWindow; }
     Q_INVOKABLE void hideTarget(const QString &id, bool hidden);
+    Q_INVOKABLE void hideTargets(const QStringList &ids, bool hidden);
+    Q_INVOKABLE void hideBrowser(const QString &browserId, bool hidden);
     Q_INVOKABLE QString displayNameFor(const QString &id) const;
     Q_INVOKABLE QString rememberedTarget(const QString &host) const;
     Q_INVOKABLE void forgetHost(const QString &host);
@@ -244,13 +327,30 @@ public:
     // Position in availableActivities of a rule's activity value, which may
     // be an id or a name (as the matcher accepts). -1 when it is neither.
     Q_INVOKABLE int activityIndex(const QString &activity) const;
+    // Where url would go and why, in words. Opens nothing, fetches nothing.
+    Q_INVOKABLE QString testLink(const QString &url) const;
+    Q_INVOKABLE bool regexUsable(const QString &pattern) const;
+    // Empty unless the rule in this row can never apply. Otherwise "by" is the
+    // row of the rule above that matches first, and "differs" says whether the
+    // two open different destinations.
+    Q_INVOKABLE QVariantMap ruleShadow(int row) const;
     Q_INVOKABLE QStringList danglingRememberedHosts() const;
     Q_INVOKABLE void clearDeadRemembered();
     Q_INVOKABLE void removeCustomTarget(const QString &id);
     Q_INVOKABLE void renameTarget(const QString &id, const QString &name);
     Q_INVOKABLE void moveTarget(const QString &id, int newIndex);
+    Q_INVOKABLE void moveTargets(const QStringList &ids, int newIndex);
     Q_INVOKABLE void checkForUpdates();
     Q_INVOKABLE void openExternalUrl(const QString &url);
+    QString importSummary() const { return m_importSummary; }
+    QString configMessage() const { return m_configMessage; }
+    bool importAddsRules() const { return m_hurlImport.recognised; }
+    // Native file dialog, then exportConfigTo() or previewImport().
+    Q_INVOKABLE void chooseConfigFile(bool forExport);
+    Q_INVOKABLE void exportConfigTo(const QString &path);
+    Q_INVOKABLE void previewImport(const QString &path);
+    Q_INVOKABLE void confirmImport();
+    Q_INVOKABLE void cancelImport();
 Q_SIGNALS:
     void currentChanged();
     void settingsChanged();
@@ -259,17 +359,30 @@ Q_SIGNALS:
     void holdChanged();
     void updateStateChanged();
     void pickerNoticeChanged();
+    void expandingChanged();
     // A click wants the picker, whether or not it was already on screen.
     void pickerOpened();
     void activitiesChanged();
+    void configBackupChanged();
 private:
     void reload();
+    // Remembers the choice if asked to, launches, closes the picker.
+    void pickTarget(const Target &target);
     void persist();
-    void applyDecision(const Decision &d);
+    // Routes the pending click, or starts the next short-link hop and returns;
+    // the answer calls back into this.
+    void resolveClick();
+    void finishClick(Click click);
+    // Drops the request in flight, if any, so that its answer is ignored.
+    void abortExpansion();
+    void showExpanding();
+    // `expandingCard`: the "Expanding link" card is up, so a silent launch
+    // takes its activation token from that window.
+    void applyDecision(const Decision &d, bool expandingCard);
     void showPicker();
     void hidePicker();
-    // Opens the next of several URLs given on one command line once the
-    // previous one has no picker or hold bar left on screen.
+    // Opens the next waiting link (a queued click, then the rest of one
+    // command line) once no picker, hold bar or pending launch is in the way.
     void openNextWaitingUrl();
     void launch(const Target &target, const QString &reason, const QString &activationToken, const Click &click);
     // Requests a fresh xdg-activation token from `window` (its most recent
@@ -282,8 +395,21 @@ private:
     // async and m_click may already belong to a newer click by the time
     // the compositor answers, so the URL to open must never be re-read
     // from m_click at fire time.
-    void requestActivationAndLaunch(const Target &target, const QString &reason, QWindow *window, const Click &click);
-    void toast(const Target &target, const QString &reason, const QString &host);
+    void requestActivationAndLaunch(const Target &target, const QString &reason, QWindow *window, const Click &click,
+                                    const QString &fallbackToken = {});
+    void toast(const Target &target, const QString &reason, const Click &click);
+    QString silentReason(const Decision &d) const;
+    // Offers the last silently opened link again, if `id` is still that one.
+    void chooseAgain(quint64 id);
+    // A link whose destination did not start, waiting for the picker to be free.
+    struct FailedLaunch {
+        Click click;
+        QString targetId;
+        QString notice;
+        bool privateOpen = false;
+    };
+    // Shows the picker for it again. Never opens anything by itself.
+    void offerAgain(const FailedLaunch &failed);
     void notifyBlocked();
     QWindow *ensureEngine(QQmlApplicationEngine *&engine, const QString &module, const QString &name, const QString &warnPrefix);
     void ensurePickerEngine();
@@ -292,7 +418,6 @@ private:
     bool shouldHold(const QString &reason) const;
     void startHold(const Target &target, const QString &reason, const QString &memoryKey);
     void hideHold();
-    UnshortenFn unshortenFn() const;
     // Asks the platform; the answer lands in applyDefaultHandlerState().
     void refreshDefaultBrowserState();
     void applyDefaultHandlerState(const Platform::DefaultHandlerState &state);
@@ -306,10 +431,17 @@ private:
     QString activityNameFor(const QString &id) const;
 
     Config m_config;
+    Config m_importConfig;
+    HurlImport m_hurlImport;
+    QString m_importSummary;
+    QString m_configMessage;
     QString m_configPath;
     QList<Target> m_targets;
     Click m_click;
     bool m_alwaysForHost = false;
+    bool m_alwaysForApp = false;
+    Decision routeUnforced() const; // what would happen without the picker
+    QString storedKey() const;
     // Set by pickPrivate() when the highlighted target has no private
     // counterpart (fail closed); read by Picker.qml's inline notice.
     // Cleared on every showPicker() and whenever the QML picker list
@@ -361,6 +493,18 @@ private:
     QPointer<QWindow> m_pickerWindow;
     QPointer<QWindow> m_settingsWindow;
     QPointer<QWindow> m_holdWindow;
+    // No discovered or configured target can be made private in a test.
+    friend class ::ClickPathTest;
+    void rememberRecent(const QString &url, const QString &shown);
+    void forgetRecent(const QString &url);
+    void updateRecentMenu();
+    // Newest first. Memory only: never written to disk, config or logs.
+    struct Recent {
+        QString url;
+        QString label;
+    };
+    QList<Recent> m_recent;
+    QMenu *m_recentMenu = nullptr;
     QSystemTrayIcon *m_tray = nullptr;
 
     QVariantAnimation *m_holdAnimation = nullptr;
@@ -377,10 +521,44 @@ private:
     QStringList m_destinationLadder;
     int m_destinationIndex = 0;
     // Ordering rules for one in-flight click (queue, deferred commands,
-    // abandon at quit). unshortenSync() runs a nested event loop during
-    // which another link, --rediscover, --settings or a quit can arrive;
-    // ClickGate decides what each does and Controller performs it.
+    // abandon at quit). While a short link expands, another link,
+    // --rediscover, --settings or a quit can arrive; ClickGate decides what
+    // each does and Controller performs it.
     ClickGate m_gate;
+    // The click being resolved, with what was true when it was made.
+    struct Resolving {
+        QString url;
+        bool forcePicker = false;
+        bool waited = false;
+        QString sender; // never logged
+        QString activityId;
+        QString activityName;
+        // Short link -> where it redirects, filled one hop at a time.
+        QHash<QString, QString> expanded;
+        // What this click's link was before it was edited in the picker.
+        QStringList editedFrom;
+        // A private open of this link failed: neither it nor an edit of it is recorded.
+        bool noRecent = false;
+    };
+    Resolving m_resolving;
+    QList<FailedLaunch> m_failed;
+    // The one link "Choose again" can bring back. Memory only, never a list.
+    Click m_again;
+    quint64 m_againId = 0;
+    Resolver m_resolver;
+    TokenRequester m_requestToken;
+    Notifier m_notify;
+    // Launches still waiting for their token. Nothing queued opens past one,
+    // or links would open out of order.
+    int m_pendingLaunches = 0;
+    // Owns the network objects of the click being expanded.
+    QPointer<QObject> m_expansion;
+    // Bumped whenever a click ends, so a late answer is recognised.
+    quint64 m_generation = 0;
+    QTimer m_expandingDelay;
+    bool m_expanding = false;
+    // Set by openNextWaitingUrl() for the openUrl() call it makes.
+    bool m_nextClickWaited = false;
     // The rest of `lane url1 url2 ...`. A separate click still replaces the
     // picker (newest wins); URLs from one command take turns instead.
     QList<ClickGate::Pending> m_waitingUrls;
@@ -390,6 +568,8 @@ private:
     // burst sits inside the rate-limit window; this flag dedupes the
     // single trailing QTimer per burst. See rediscover() in Controller.cpp.
     bool m_rediscoverPending = false;
+    // A program was installed or removed; rescan once no window is up.
+    bool m_rescanOwed = false;
 
     // True until the first interaction completes (pick, launch, or a
     // first launch with no link): opens Settings once, per decision D2's

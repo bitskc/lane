@@ -10,6 +10,10 @@ QQC.ItemDelegate {
     id: root
 
     checkable: false
+    // The control inside is the tab stop and the click target, not the row.
+    focusPolicy: Qt.NoFocus
+    hoverEnabled: false
+    background: null
     property alias label: root.text
     property string description: ""
     property var status: null
@@ -42,7 +46,7 @@ QQC.ItemDelegate {
                 text: root.label
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                font.pointSize: 14
+                font.pointSize: Theme.titleSize
             }
             QQC.Label {
                 visible: root.description !== ""
@@ -50,13 +54,14 @@ QQC.ItemDelegate {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 opacity: 0.7
-                font.pointSize: 12
+                font.pointSize: Theme.smallSize
             }
         }
 
         QQC.SpinBox {
             id: spinBox
-            Layout.preferredWidth: 160
+            Accessible.name: root.label
+            Layout.preferredWidth: Theme.px(160)
             onValueModified: root.valueModified(value)
         }
     }

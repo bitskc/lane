@@ -1,5 +1,9 @@
 # Windows port plan
 
+> **Update (2026-12-24):** milestones 3 to 8 are implemented; see
+> `openspec/changes/windows-port/` for what was built and where it differs
+> from this plan. An installer (milestone 9) is still open.
+
 Status: decided — bare Qt6, no KF6. Audit basis: full dependency
 inventory of `src/`, `data/`, and `CMakeLists.txt` on main
 (2026-10-06), updated after the Kirigami/FormCard usage count.

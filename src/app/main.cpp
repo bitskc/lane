@@ -2,13 +2,13 @@
 #include "app/CrashLog.h"
 #include "app/ForwardedInvocation.h"
 #include "app/platform/platform.h"
+#include "app/HandoffNotice.h"
 #include "app/SingleInstance.h"
 #ifdef Q_OS_MACOS
 #include "app/UrlEventFilter.h"
 #endif
 #include "core/config.h"
 #include "core/discovery.h"
-#include "core/pipeline.h"
 #include "core/unshorten.h"
 #include "core/router.h"
 #include "lane_version.h"
@@ -26,9 +26,25 @@
 #include <csignal>
 #include <cstdio>
 #include <cstring>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#else
 #include <fcntl.h>
 #include <unistd.h>
+#endif
 
+#ifdef Q_OS_WIN
+// lane.exe is a GUI program, so a terminal gives it no output. Borrow the
+// terminal's, unless the output already goes to a file or a pipe.
+static void attachTerminal()
+{
+    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if ((!out || out == INVALID_HANDLE_VALUE) && AttachConsole(ATTACH_PARENT_PROCESS)) {
+        std::freopen("CONOUT$", "w", stdout);
+        std::freopen("CONOUT$", "w", stderr);
+    }
+}
+#else
 namespace
 {
 int g_sigtermPipe[2] = {-1, -1};
@@ -43,6 +59,7 @@ void handleSigterm(int)
     }
 }
 }
+#endif
 
 static const char *actionName(Lane::Decision::Action action)
 {
@@ -57,7 +74,7 @@ static const char *actionName(Lane::Decision::Action action)
     return "pick";
 }
 
-static int explainUrl(const QString &url)
+static int explainUrl(const QString &url, const QString &sender)
 {
     const auto cfg = Lane::loadConfig(Lane::defaultConfigPath());
     const auto targets = Lane::applyConfigToTargets(Lane::discoverTargets(Lane::defaultDiscoveryPaths()), cfg);
@@ -67,8 +84,7 @@ static int explainUrl(const QString &url)
     if (cfg.unshorten) {
         unshorten = [](const QString &u) { return Lane::unshortenSync(u, 1800); };
     }
-    const Lane::Click click = Lane::runPipeline(url, cfg, unshorten);
-    const Lane::Decision d = Lane::route(click, targets, cfg);
+    const auto [click, d] = Lane::explainLink(url, targets, cfg, unshorten, {}, {}, sender);
     std::fprintf(stdout, "url\t%s\n", qPrintable(click.originalUrl));
     std::fprintf(stdout, "match\t%s\n", qPrintable(click.matchUrl));
     std::fprintf(stdout, "open\t%s\n", qPrintable(click.openUrl));
@@ -94,6 +110,29 @@ static int explainUrl(const QString &url)
 
 int main(int argc, char **argv)
 {
+    // Read first, in the process the click started. On Windows that process only
+    // forwards the link, and by the time the running Lane has it, the key may
+    // be up. Linux has no way to ask and answers false.
+    bool shift = false;
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    shift = Lane::platform()->shiftHeld();
+#endif
+    // Also here: only this process's parent is the app that opened the link.
+    QString sender;
+#ifdef Q_OS_WIN
+    sender = Lane::platform()->linkSender();
+#endif
+#ifdef Q_OS_WIN
+    // Before QApplication, which acts on Qt's own options.
+    QStringList given;
+    for (int i = 1; i < argc; ++i) {
+        given << QString::fromLocal8Bit(argv[i]);
+    }
+    if (Lane::hasOptionsAfterLink(given)) {
+        qCritical("Lane: refusing options after a link");
+        return 1;
+    }
+#endif
     // Plasma's platformtheme plugin calls QQuickStyle::setStyle("org.kde.desktop")
     // from inside QApplication's init, which drags Kirigami and
     // qqc2-desktop-style into the process. The env var outranks that
@@ -153,12 +192,21 @@ int main(int argc, char **argv)
     parser.addOption(pickOpt);
     parser.addOption(listOpt);
     parser.addOption(explainOpt);
+    QCommandLineOption fromOpt(QStringLiteral("from"), QStringLiteral("With --explain: the app the link came from"),
+                               QStringLiteral("app"));
+    parser.addOption(fromOpt);
     parser.addOption(settingsOpt);
     parser.addOption(rediscoverOpt);
     parser.addOption(configPathOpt);
     parser.addOption(clipboardOpt);
     parser.addPositionalArgument(QStringLiteral("url"), QStringLiteral("URL to open"), QStringLiteral("[url]"));
     parser.process(app);
+
+#ifdef Q_OS_WIN
+    if (parser.isSet(configPathOpt) || parser.isSet(listOpt) || parser.isSet(explainOpt)) {
+        attachTerminal();
+    }
+#endif
 
     if (parser.isSet(configPathOpt)) {
         std::fprintf(stdout, "%s\n", qPrintable(Lane::defaultConfigPath()));
@@ -189,7 +237,11 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "lane --explain needs a URL\n");
             return 1;
         }
-        return explainUrl(urls.first());
+        return explainUrl(urls.first(), parser.value(fromOpt));
+    }
+    if (parser.isSet(fromOpt)) {
+        std::fprintf(stderr, "lane --from only works with --explain\n");
+        return 1;
     }
 
     // Unique-instance must be claimed before Controller does its startup
@@ -198,8 +250,17 @@ int main(int argc, char **argv)
     // about to exit once the socket refuses a second listener, so
     // anything spent building a Controller here is wasted.
     Lane::SingleInstance instance;
+    instance.shiftHeld = shift;
+    instance.sender = sender;
     if (!instance.claim()) {
-        return 0;
+        if (instance.failure.isEmpty()) {
+            return 0;
+        }
+        // A background start has no link and nobody waiting for it.
+        if (!parser.isSet(daemonOpt)) {
+            Lane::showHandoffNotice(QCoreApplication::arguments());
+        }
+        return 1;
     }
 
 #ifdef Q_OS_MACOS
@@ -217,7 +278,7 @@ int main(int argc, char **argv)
 
     Lane::Controller controller;
 
-    instance.onMessage = [&controller](const QJsonObject &payload) {
+    instance.onMessage = [&controller, &instance](const QJsonObject &payload) {
         const QString token = payload.value(QStringLiteral("activationToken")).toString();
         if (!token.isEmpty()) {
             qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
@@ -235,7 +296,18 @@ int main(int argc, char **argv)
         // from the picker that command just opened.
         const bool bareRelaunch = Lane::isBareForwardedInvocation(args);
 #endif
-        controller.handleArgs(args);
+        const QString otherCopy = instance.otherCopyNotice(payload);
+        if (!otherCopy.isEmpty()) {
+            // Linux notification bodies are read as markup.
+#ifdef Q_OS_LINUX
+            const QString body = otherCopy.toHtmlEscaped();
+#else
+            const QString body = otherCopy;
+#endif
+            Lane::platform()->notify(QStringLiteral("Lane is already running"), body, QStringLiteral("app.lane.Lane"));
+        }
+        controller.handleArgs(args, payload.value(QStringLiteral("shift")).toBool(),
+                              payload.value(QStringLiteral("sender")).toString());
 #ifdef Q_OS_MACOS
         if (bareRelaunch) {
             controller.openSettings();
@@ -257,12 +329,17 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    controller.handleArgs(QCoreApplication::arguments());
+    controller.handleArgs(QCoreApplication::arguments(), shift, sender);
 
 #ifdef Q_OS_MACOS
     // Any URL events queued during startup dispatch here, in order,
     // after positional argv is handled so an explicit URL wins first.
-    urlEvents.setSink([&controller](const QString &url) { controller.openUrl(url); });
+    // Links queued during startup get Shift as it was at launch; later ones
+    // as it is when they arrive.
+    urlEvents.setSink([&controller, shift](const QString &url) { controller.openUrl(url, shift); });
+    urlEvents.setSink([&controller](const QString &url) {
+        controller.openUrl(url, Lane::platform()->shiftHeld());
+    });
 #endif
 
 #ifdef Q_OS_MACOS
@@ -279,12 +356,13 @@ int main(int argc, char **argv)
     }
 #endif
 
+#ifndef Q_OS_WIN // Qt turns the end of a Windows session into a quit
     // Whoever started Lane may close our stderr while we keep running (a
     // Raycast script does); the next log line must not kill the app.
     ::signal(SIGPIPE, SIG_IGN);
 
     // systemctl restart sends SIGTERM. Without this, the process dies
-    // inside the unshorten loop and never runs ~Controller. The pipe hop
+    // without running ~Controller. The pipe hop
     // is what makes the handler allowed to call into Qt.
     // Linux: pipe2 sets CLOEXEC+NONBLOCK atomically. macOS advertises pipe2
     // as a weak libSystem symbol that is NULL on current runtimes, so a
@@ -321,6 +399,7 @@ int main(int argc, char **argv)
         ::sigaction(SIGTERM, &action, nullptr);
         ::sigaction(SIGINT, &action, nullptr); // Ctrl+C in a terminal
     }
+#endif
 
     return app.exec();
 }

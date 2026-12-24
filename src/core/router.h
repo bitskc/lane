@@ -1,13 +1,27 @@
 #pragma once
 
+#include "pipeline.h"
 #include "types.h"
 
 namespace Lane
 {
 
 Decision route(Click click, const QList<Target> &targets, const Config &config);
+// What a click on url would do, without doing it. Shared by `lane --explain`
+// and the "Test a link" field so the two cannot drift. No network access
+// unless unshorten is given.
+struct Explanation {
+    Click click;
+    Decision decision;
+};
+Explanation explainLink(const QString &url, const QList<Target> &targets, const Config &config,
+                        const UnshortenFn &unshorten = {}, const QString &activityId = QString(),
+                        const QString &activityName = QString(), const QString &sender = QString());
 QList<Target> rankForPicker(const Click &click, const QList<Target> &targets, const Config &config);
 const Target *findTarget(const QList<Target> &targets, const QString &id);
+// Index of a rule above config.rules[row] that means the rule can never
+// apply, or -1. Only answers when certain.
+int shadowingRule(const QList<Target> &targets, const Config &config, int row);
 // Resolves the fallback target. When activityId names the current Plasma
 // Activity (non-empty only while Activity routing is active), an entry in
 // config.activityDefaults wins over config.defaultTargetId; with an empty

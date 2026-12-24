@@ -86,6 +86,17 @@ private Q_SLOTS:
         QCOMPARE(unshortenSync(QString(), 50), QString());
     }
 
+    // Nothing to ask: the answer is immediate, so a caller never waits for it.
+    void asyncAnswersOrdinaryLinksAtOnce()
+    {
+        QObject context;
+        const QString url = QStringLiteral("https://example.com/some/path");
+        QString answer;
+        unshortenAsync(url, 50, &context, [&](const QString &out) { answer = out; });
+        QCOMPARE(answer, url);
+        QVERIFY(context.children().isEmpty());
+    }
+
     // An encoded space in the redirect target must survive as %20: the
     // old PrettyDecoded render produced a literal space, which the click
     // pipeline's isSafeOpenUrl then refused, leaving the click on the

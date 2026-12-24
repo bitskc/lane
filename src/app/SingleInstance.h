@@ -27,7 +27,8 @@ namespace Lane
 // connect to. Exported for tests. On macOS the path is
 // <confstr(_CS_DARWIN_USER_TEMP_DIR)>lane-<uid>.sock and an empty return
 // means it exceeded 103 bytes (callers must fail, not pick a fallback);
-// XDG_RUNTIME_DIR overrides the base directory so tests stay sandboxed.
+// XDG_RUNTIME_DIR overrides the base directory so tests stay sandboxed. On
+// Windows it is a pipe name, which LANE_TEST_PIPE extends for tests.
 QString singleInstanceSocketPath();
 
 
@@ -47,18 +48,38 @@ public:
     // the primary acks from its event loop and may be busy with its own
     // startup scan.
     //
-    // Exits the process itself with a nonzero status on unrecoverable
-    // failure: a live primary that accepts the connection but never
-    // acknowledges the payload (rebinding over it would orphan it), or a
-    // bind that fails with nobody else listening.
+    // Also returns false, with `failure` set, when it could do neither: a live
+    // primary that does not acknowledge the payload (rebinding over it would
+    // orphan it), or a bind that fails with nobody else listening. The caller
+    // has then to keep the link from getting lost.
     bool claim();
+
+    // Why claim() failed. Never holds the link.
+    QString failure;
+
+    // Appended to the socket name, for a second socket beside Lane's own.
+    QString socketSuffix;
+
+    // Shift as this process found it, forwarded with the invocation: the
+    // primary would read the key too late.
+    bool shiftHeld = false;
+    QString sender;
+    // Where this copy of Lane runs from, read at start: a package update
+    // replaces the file under a running process.
+    QString exePath;
+
+    // For the primary: what to tell the user when a plain start (no link) came
+    // from another copy of Lane. Empty otherwise, also for a sender too old to
+    // say where it is.
+    QString otherCopyNotice(const QJsonObject &payload) const;
 
     // Invoked on the primary instance for every payload a later `lane`
     // invocation forwards. Payload shape:
-    // {"args": [...], "activationToken": "..."}
+    // {"args": [...], "activationToken": "...", "shift": false, "sender": "", "exe": ""}
     std::function<void(const QJsonObject &)> onMessage;
 
 private:
+    bool fail(const QString &message);
     void handleNewConnection();
 
     QLocalServer *m_server = nullptr;

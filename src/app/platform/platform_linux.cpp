@@ -2,6 +2,7 @@
 #include "linux_handler_state.h"
 #include "app/Autostart.h"
 #include "app/DBusActivation.h"
+#include "core/discovery.h"
 
 #include <LayerShellQt/Window>
 #include <QClipboard>
@@ -200,8 +201,13 @@ public:
                        [answers, done, slot](bool ok, const QString &output) {
                 (*answers).*slot = {ok, output};
                 if (--answers->waiting == 0) {
-                    done(linuxDefaultHandlerState(answers->http.first, answers->http.second,
-                                                  answers->https.first, answers->https.second));
+                    auto state = linuxDefaultHandlerState(answers->http.first, answers->http.second,
+                                                          answers->https.first, answers->https.second);
+                    // xdg-mime answers with a file name; people know the app's name.
+                    if (state.currentHandler.endsWith(QLatin1String(".desktop"))) {
+                        state.currentHandler = desktopEntryName(defaultDiscoveryPaths().applicationDirs, state.currentHandler);
+                    }
+                    done(state);
                 }
             });
         };

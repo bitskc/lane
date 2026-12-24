@@ -1,0 +1,3 @@
+- [x] `explainLink()` used by `--explain` and `Controller::testLink`
+- [x] Field, result and screen reader announcement (Qt 6.8 and later)
+- [x] Test

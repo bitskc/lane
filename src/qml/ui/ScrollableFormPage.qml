@@ -12,6 +12,8 @@ QQC.Control {
     // Kirigami.Page parity: pages declare a title for the sidebar/header.
     property string title
     default property alias pageContent: column.data
+    // Items that stay put below the scrolling page.
+    property alias footer: footerColumn.data
     property real contentWidth: Theme.cardWidth
 
     // FormCardPage parity: report contentHeight so hosts can size.
@@ -19,9 +21,14 @@ QQC.Control {
 
     background: null
     readonly property alias flickable: internalFlickable
-    contentItem: Flickable {
+    contentItem: ColumnLayout {
+      spacing: 0
+
+      Flickable {
         id: internalFlickable
 
+        Layout.fillWidth: true
+        Layout.fillHeight: true
         clip: true
         contentWidth: width
         contentHeight: column.implicitHeight + Theme.largeSpacing * 2
@@ -67,5 +74,13 @@ QQC.Control {
             y: Theme.largeSpacing
             spacing: Theme.largeSpacing
         }
+      }
+
+      ColumnLayout {
+        id: footerColumn
+        Layout.fillWidth: true
+        Layout.fillHeight: false
+        spacing: 0
+      }
     }
 }

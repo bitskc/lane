@@ -1,6 +1,7 @@
 #include "config.h"
 
 #include "launcher.h"
+#include "router.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -9,9 +10,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonObject>
 #include <QSaveFile>
-#include <QSet>
 #include <QStandardPaths>
 #include <QUuid>
 
@@ -164,14 +165,16 @@ static bool targetFromJson(const QJsonObject &o, Target *out)
     return true;
 }
 
+// Generic: on Windows ConfigLocation also contains the application name, which
+// is not set yet when migrateLegacyConfig() runs. Elsewhere both are the same.
 QString defaultConfigPath()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/lane/config.json");
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/lane/config.json");
 }
 
 static QString legacyConfigPath()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/tern/config.json");
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/tern/config.json");
 }
 
 void migrateLegacyConfig(const QString &oldPath, const QString &newPath)
@@ -207,59 +210,48 @@ void migrateLegacyConfig()
     migrateLegacyConfig(legacyConfigPath(), defaultConfigPath());
 }
 
-Config loadConfig(const QString &path)
+// Top-level keys and their JSON types: b bool, n number, s string, S strings,
+// M object of strings, O objects.
+static const QHash<QString, char> &keyTypes()
+{
+    static const QHash<QString, char> types = {
+        {QStringLiteral("version"), 'n'},          {QStringLiteral("pickerPolicy"), 's'},
+        {QStringLiteral("closeOnFocusLoss"), 'b'}, {QStringLiteral("showUrl"), 'b'},
+        {QStringLiteral("toast"), 'b'},            {QStringLiteral("unwrapO365"), 'b'},
+        {QStringLiteral("unshorten"), 'b'},        {QStringLiteral("openUnwrapped"), 'b'},
+        {QStringLiteral("preferPwa"), 'b'},        {QStringLiteral("holdAutoOpen"), 'b'},
+        {QStringLiteral("holdMs"), 'n'},           {QStringLiteral("autostart"), 'b'},
+        {QStringLiteral("defaultTargetId"), 's'},  {QStringLiteral("hiddenTargetIds"), 'S'},
+        {QStringLiteral("hiddenBrowsers"), 'S'},   {QStringLiteral("targetOrder"), 'S'},
+        {QStringLiteral("targetAliases"), 'M'},    {QStringLiteral("remembered"), 'M'},
+        {QStringLiteral("rules"), 'O'},            {QStringLiteral("customTargets"), 'O'},
+        {QStringLiteral("substitutions"), 'O'},    {QStringLiteral("stripTrackingParams"), 'b'},
+        {QStringLiteral("activityRoutingEnabled"), 'b'}, {QStringLiteral("activityDefaults"), 'M'},
+        {QStringLiteral("watchdogEnabled"), 'b'},
+        {QStringLiteral("firstRunSteps"), 'S'},      {QStringLiteral("recentLinks"), 'b'},
+    };
+    return types;
+}
+
+static QStringList unknownKeys(const QJsonObject &o)
+{
+    QStringList unknown;
+    for (auto it = o.begin(); it != o.end(); ++it) {
+        if (!keyTypes().contains(it.key())) {
+            unknown << it.key();
+        }
+    }
+    return unknown;
+}
+
+static Config configFromJson(const QJsonObject &o)
 {
     Config c;
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) {
-        return c;
-    }
-    const QByteArray raw = f.readAll();
-    f.close();
-    const auto doc = QJsonDocument::fromJson(raw);
-    if (!doc.isObject()) {
-        const QString corruptPath = path + QStringLiteral(".corrupt-")
-            + QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMddTHHmmssZ"));
-        if (QFile::rename(path, corruptPath)) {
-            qWarning() << "Lane: config at" << path << "is not valid JSON; moved it aside to" << corruptPath;
-        } else {
-            qWarning() << "Lane: config at" << path << "is not valid JSON and could not be moved aside; using defaults";
-        }
-        return c;
-    }
-    const QJsonObject o = doc.object();
-
-    // Tolerant on purpose: an unrecognized key (a typo like "pickerPolcy",
-    // or a key from a newer/older Lane version) is ignored by the
-    // field-by-field reads below rather than rejecting the whole config,
-    // but a typo that quietly becomes a default is worth surfacing once
-    // per load, so unrecognized keys are warned about here.
-    {
-        static const QSet<QString> knownKeys = {
-            QStringLiteral("version"),           QStringLiteral("pickerPolicy"),     QStringLiteral("closeOnFocusLoss"),
-            QStringLiteral("showUrl"),           QStringLiteral("toast"),            QStringLiteral("unwrapO365"),
-            QStringLiteral("unshorten"),         QStringLiteral("openUnwrapped"),    QStringLiteral("preferPwa"),
-            QStringLiteral("holdAutoOpen"),      QStringLiteral("holdMs"),           QStringLiteral("autostart"),
-            QStringLiteral("defaultTargetId"),   QStringLiteral("hiddenTargetIds"),  QStringLiteral("targetOrder"),
-            QStringLiteral("targetAliases"),     QStringLiteral("remembered"),       QStringLiteral("rules"),
-            QStringLiteral("customTargets"),     QStringLiteral("substitutions"),    QStringLiteral("stripTrackingParams"),
-            QStringLiteral("activityRoutingEnabled"), QStringLiteral("activityDefaults"),
-            QStringLiteral("watchdogEnabled"),
-        };
-        QStringList unknown;
-        for (auto it = o.begin(); it != o.end(); ++it) {
-            if (!knownKeys.contains(it.key())) {
-                unknown << it.key();
-            }
-        }
-        if (!unknown.isEmpty()) {
-            qWarning() << "Lane: config at" << path << "has unrecognized key(s), ignoring:" << unknown;
-        }
-    }
     c.version = o[QStringLiteral("version")].toInt(1);
     c.pickerPolicy = pickerPolicyFromString(o[QStringLiteral("pickerPolicy")].toString());
     c.closeOnFocusLoss = o[QStringLiteral("closeOnFocusLoss")].toBool(true);
     c.showUrl = o[QStringLiteral("showUrl")].toBool(true);
+    c.recentLinks = o[QStringLiteral("recentLinks")].toBool(true);
     c.toast = o[QStringLiteral("toast")].toBool(true);
     c.unwrapO365 = o[QStringLiteral("unwrapO365")].toBool(true);
     c.unshorten = o[QStringLiteral("unshorten")].toBool(true);
@@ -281,6 +273,12 @@ Config loadConfig(const QString &path)
 
     for (const auto &v : o[QStringLiteral("hiddenTargetIds")].toArray()) {
         c.hiddenTargetIds << v.toString();
+    }
+    for (const auto &v : o[QStringLiteral("hiddenBrowsers")].toArray()) {
+        c.hiddenBrowsers << v.toString();
+    }
+    if (o.contains(QStringLiteral("firstRunSteps"))) {
+        c.firstRunSteps = o[QStringLiteral("firstRunSteps")].toVariant().toStringList();
     }
     for (const auto &v : o[QStringLiteral("targetOrder")].toArray()) {
         c.targetOrder << v.toString();
@@ -332,6 +330,235 @@ Config loadConfig(const QString &path)
     return c;
 }
 
+Config loadConfig(const QString &path)
+{
+    Config c;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        return c;
+    }
+    const QByteArray raw = f.readAll();
+    f.close();
+    const auto doc = QJsonDocument::fromJson(raw);
+    if (!doc.isObject()) {
+        const QString corruptPath = path + QStringLiteral(".corrupt-")
+            + QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMddTHHmmssZ"));
+        if (QFile::rename(path, corruptPath)) {
+            qWarning() << "Lane: config at" << path << "is not valid JSON; moved it aside to" << corruptPath;
+        } else {
+            qWarning() << "Lane: config at" << path << "is not valid JSON and could not be moved aside; using defaults";
+        }
+        return c;
+    }
+    const QJsonObject o = doc.object();
+    // Tolerant on purpose: an unrecognized key (a typo like "pickerPolcy",
+    // or a key from a newer/older Lane version) is ignored rather than
+    // rejecting the whole config, but a typo that quietly becomes a default
+    // is worth surfacing once per load.
+    const QStringList unknown = unknownKeys(o);
+    if (!unknown.isEmpty()) {
+        qWarning() << "Lane: config at" << path << "has unrecognized key(s), ignoring:" << unknown;
+    }
+    return configFromJson(o);
+}
+
+static bool hasType(const QJsonValue &v, char type)
+{
+    const auto all = [](const auto &items, auto check) {
+        for (const QJsonValue item : items) {
+            if (!check(item)) {
+                return false;
+            }
+        }
+        return true;
+    };
+    const auto isString = [](const QJsonValue &i) { return i.isString(); };
+    switch (type) {
+    case 'b':
+        return v.isBool();
+    case 'n':
+        return v.isDouble();
+    case 's':
+        return v.isString();
+    case 'S':
+        return v.isArray() && all(v.toArray(), isString);
+    case 'M':
+        return v.isObject() && all(v.toObject(), isString);
+    case 'O':
+        return v.isArray() && all(v.toArray(), [](const QJsonValue &i) { return i.isObject(); });
+    }
+    return false;
+}
+
+// The first value of the wrong type, as "key" or "key.field"; empty when fine.
+static QString wrongType(const QJsonObject &o)
+{
+    static const QHash<QString, char> entryTypes = {
+        {QStringLiteral("id"), 's'},      {QStringLiteral("pattern"), 's'},  {QStringLiteral("scope"), 's'},
+        {QStringLiteral("location"), 's'}, {QStringLiteral("targetId"), 's'}, {QStringLiteral("activity"), 's'},
+        {QStringLiteral("regex"), 'b'},   {QStringLiteral("enabled"), 'b'},  {QStringLiteral("name"), 's'},
+        {QStringLiteral("browserName"), 's'}, {QStringLiteral("exec"), 's'}, {QStringLiteral("icon"), 's'},
+        {QStringLiteral("kind"), 's'},    {QStringLiteral("args"), 'S'},     {QStringLiteral("find"), 's'},
+        {QStringLiteral("replace"), 's'},
+    };
+    for (auto it = o.begin(); it != o.end(); ++it) {
+        const char type = keyTypes().value(it.key(), 0);
+        if (!type) {
+            continue;
+        }
+        if (!hasType(it.value(), type)) {
+            return it.key();
+        }
+        if (type == 'O') {
+            for (const QJsonValue entry : it.value().toArray()) {
+                const QJsonObject fields = entry.toObject();
+                for (auto f = fields.begin(); f != fields.end(); ++f) {
+                    const char fieldType = entryTypes.value(f.key(), 0);
+                    if (fieldType && !hasType(f.value(), fieldType)) {
+                        return QString(it.key() + QLatin1Char('.') + f.key());
+                    }
+                }
+            }
+        }
+    }
+    return {};
+}
+
+ImportedConfig readConfigForImport(const QString &path)
+{
+    constexpr qint64 kMaxBytes = 1024 * 1024;
+    ImportedConfig result;
+    QFile f(path);
+    // isFile(): reading a pipe or device could block forever.
+    if (!QFileInfo(path).isFile() || !f.open(QIODevice::ReadOnly)) {
+        result.error = QStringLiteral("The file could not be read.");
+        return result;
+    }
+    const QByteArray raw = f.read(kMaxBytes + 1);
+    if (raw.size() > kMaxBytes) {
+        result.error = QStringLiteral("The file is larger than 1 MB, so it is not a Lane settings file.");
+        return result;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(raw);
+    const QJsonObject o = doc.object();
+    result.unknownKeys = unknownKeys(o);
+    if (!doc.isObject() || result.unknownKeys.size() == o.size()) {
+        result.error = QStringLiteral("The file is not a Lane settings file.");
+        return result;
+    }
+    const QString bad = wrongType(o);
+    if (!bad.isEmpty()) {
+        result.error = QStringLiteral("The value of \"%1\" has the wrong type.").arg(bad);
+        return result;
+    }
+    // Checked before the targets are resolved: merely looking at a network
+    // path makes Windows connect to that server.
+    for (const QJsonValue entry : o[QStringLiteral("customTargets")].toArray()) {
+        for (const QString &key : {QStringLiteral("exec"), QStringLiteral("icon")}) {
+            // Windows takes either slash, mixed too, and Qt turns them into "//".
+            QString value = entry.toObject()[key].toString();
+            if (value.replace(QLatin1Char('\\'), QLatin1Char('/')).startsWith(QLatin1String("//"))) {
+                result.error = QStringLiteral("A custom destination points at a network path.");
+                return result;
+            }
+        }
+    }
+    result.config = configFromJson(o);
+    return result;
+}
+
+// Nothing from the file may hide or reorder what the user is asked to confirm.
+QString visibleText(const QString &s)
+{
+    QString out;
+    for (const QChar c : s) {
+        const auto category = c.category();
+        if (category == QChar::Other_Control || category == QChar::Other_Format
+            || category == QChar::Separator_Line || category == QChar::Separator_Paragraph) {
+            out += QStringLiteral("\\u%1").arg(static_cast<uint>(c.unicode()), 4, 16, QLatin1Char('0'));
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+QString quotedArg(QString arg)
+{
+    if (!arg.isEmpty() && !arg.contains(QLatin1Char(' ')) && !arg.contains(QLatin1Char('"'))) {
+        return visibleText(arg);
+    }
+    arg.replace(QLatin1Char('"'), QLatin1String("\\\""));
+    return QString(QLatin1Char('"') + visibleText(arg) + QLatin1Char('"'));
+}
+
+QString describeImport(const ImportedConfig &imported, const QList<Target> &targets)
+{
+    const Config &c = imported.config;
+    QStringList lines{QStringLiteral("Rules: %1. Custom destinations: %2. Remembered sites: %3.")
+                          .arg(c.rules.size())
+                          .arg(c.customTargets.size())
+                          .arg(c.remembered.size())};
+    if (!c.customTargets.isEmpty()) {
+        lines << QString() << QStringLiteral("These destinations run programs. Only import them if you trust the file:");
+        for (const Target &t : c.customTargets) {
+            QStringList command{quotedArg(t.exec)};
+            for (const QString &arg : t.args) {
+                command << quotedArg(arg);
+            }
+            lines << QStringLiteral("%1: %2").arg(visibleText(t.name), command.join(QLatin1Char(' ')));
+        }
+    }
+    if (!c.substitutions.isEmpty()) {
+        lines << QString() << QStringLiteral("These rewrite links before they open:");
+        for (const Substitution &sub : c.substitutions) {
+            lines << QStringLiteral("%1 becomes %2%3").arg(visibleText(sub.find), visibleText(sub.replace),
+                                                          sub.regex ? QStringLiteral(" (regular expression)") : QString());
+        }
+    }
+    QStringList missing;
+    for (int i = 0; i < c.rules.size(); ++i) {
+        if (!findTarget(targets, c.rules.at(i).targetId)) {
+            missing << QStringLiteral("Rule %1: %2 opens in %3")
+                           .arg(QString::number(i + 1), visibleText(c.rules.at(i).pattern), visibleText(c.rules.at(i).targetId));
+        }
+    }
+    if (!missing.isEmpty()) {
+        lines << QString() << QStringLiteral("Not on this computer. These rules are kept and shown as missing:") << missing;
+    }
+    if (!c.refusedTargets.isEmpty()) {
+        lines << QString()
+              << QStringLiteral("Left out because they run a shell or script interpreter: %1.").arg(c.refusedTargets.size());
+    }
+    if (!imported.unknownKeys.isEmpty()) {
+        lines << QString() << QStringLiteral("Ignored, not a Lane setting: %1.").arg(visibleText(imported.unknownKeys.join(QStringLiteral(", "))));
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+bool replaceConfig(const QString &path, const Config &next, QString *backupPath, QString *error)
+{
+    backupPath->clear();
+    if (QFile::exists(path)) {
+        const QString stem = path + QStringLiteral(".backup-")
+            + QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMddTHHmmssZ"));
+        QString backup = stem;
+        for (int n = 2; QFile::exists(backup); ++n) {
+            backup = QString(stem + QLatin1Char('-') + QString::number(n));
+        }
+        if (!QFile::copy(path, backup)) {
+            *error = QStringLiteral("Lane could not back up the current settings, so nothing was changed.");
+            return false;
+        }
+        *backupPath = backup;
+    }
+    if (!saveConfig(path, next)) {
+        *error = QStringLiteral("Lane could not write its settings file, so nothing was changed.");
+        return false;
+    }
+    return true;
+}
+
 bool saveConfig(const QString &path, const Config &config)
 {
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -340,6 +567,7 @@ bool saveConfig(const QString &path, const Config &config)
     o[QStringLiteral("pickerPolicy")] = pickerPolicyToString(config.pickerPolicy);
     o[QStringLiteral("closeOnFocusLoss")] = config.closeOnFocusLoss;
     o[QStringLiteral("showUrl")] = config.showUrl;
+    o[QStringLiteral("recentLinks")] = config.recentLinks;
     o[QStringLiteral("toast")] = config.toast;
     o[QStringLiteral("unwrapO365")] = config.unwrapO365;
     o[QStringLiteral("unshorten")] = config.unshorten;
@@ -353,7 +581,11 @@ bool saveConfig(const QString &path, const Config &config)
     o[QStringLiteral("defaultTargetId")] = config.defaultTargetId;
     o[QStringLiteral("activityRoutingEnabled")] = config.activityRoutingEnabled;
     o[QStringLiteral("hiddenTargetIds")] = QJsonArray::fromStringList(config.hiddenTargetIds);
+    o[QStringLiteral("hiddenBrowsers")] = QJsonArray::fromStringList(config.hiddenBrowsers);
     o[QStringLiteral("targetOrder")] = QJsonArray::fromStringList(config.targetOrder);
+    if (config.firstRunSteps) {
+        o[QStringLiteral("firstRunSteps")] = QJsonArray::fromStringList(*config.firstRunSteps);
+    }
     QJsonObject aliases;
     for (auto it = config.targetAliases.begin(); it != config.targetAliases.end(); ++it) {
         aliases.insert(it.key(), it.value());

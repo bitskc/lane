@@ -1,0 +1,2 @@
+- [x] Segment check
+- [x] Tests

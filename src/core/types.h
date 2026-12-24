@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <QColor>
 #include <QJsonArray>
 #include <QString>
@@ -7,6 +8,8 @@
 #include <QUrl>
 #include <QList>
 #include <QMap>
+
+#include <optional>
 
 namespace Lane
 {
@@ -76,8 +79,18 @@ struct Target {
     int containerId = 0;
     QString containerName;
     QColor color;
+    // containers.json as it was when this container was read (see
+    // containersChanged()). Discovery only.
+    QString containersStamp;
     QString customName;
     bool hidden = false;
+    // The installed browser a "browser:" target came from (the desktop app
+    // id) and that app's icon. Set by discovery, never written to config.json.
+    QString browserId;
+    QString browserIcon;
+    // browserId is in hiddenBrowsers. `hidden` is set too; this one also
+    // takes the row out of the Settings lists.
+    bool browserHidden = false;
     bool isBrowserDefault = false;
     bool incognito = false;
     bool frameless = false;
@@ -86,6 +99,20 @@ struct Target {
     // Never persisted, never set on discovery output or on Controller's
     // m_targets, and never consulted by routing.
     bool suggested = false;
+
+    // The id this row had when its browser was a single entry. What was saved
+    // against it (hidden, name, position) still applies. Other aliasIds are
+    // merged duplicate containers, rows of their own, and do not count: turning
+    // one of those off did not turn off the one that was kept.
+    QString formerId() const
+    {
+        for (const QString &alias : aliasIds) {
+            if (alias.endsWith(QLatin1String(":default"))) {
+                return alias;
+            }
+        }
+        return {};
+    }
 
     QString displayName() const
     {
@@ -138,6 +165,9 @@ struct Click {
     QString originalUrl;
     QString matchUrl;
     QString openUrl;
+    // openUrl before link rewrites: what the picker lets you edit, so that
+    // running the edited address again does not rewrite it twice.
+    QString editUrl;
     QString host;
     QString path;
     QString processName;
@@ -157,6 +187,15 @@ struct Click {
     // stripTrackingParams is off, the URL had no query, or nothing
     // matched the banned-key set.
     QStringList removedTrackingParams;
+    // How openUrl differs from originalUrl, for the picker to say so. All stay
+    // unset when an O365 wrapper opens as it was.
+    bool expanded = false;
+    bool unwrapped = false;
+    int removedFromOpen = 0;
+    // Offered again after its destination failed to start; a second failure only notifies.
+    bool retried = false;
+    // Why it opens without asking, in words for the notification. Empty after a pick.
+    QString why;
 };
 
 struct Decision {
@@ -178,6 +217,7 @@ struct Config {
     PickerPolicy pickerPolicy = PickerPolicy::NoRule;
     bool closeOnFocusLoss = true;
     bool showUrl = true;
+    bool recentLinks = true; // the list itself is never saved
     bool toast = true;
     bool unwrapO365 = true;
     bool unshorten = true;
@@ -190,6 +230,9 @@ struct Config {
     bool autostart = false;
     QString defaultTargetId;
     QStringList hiddenTargetIds;
+    // Browsers turned off as a whole, by Target::browserId. Kept apart from
+    // hiddenTargetIds so turning one back on restores the per-row choices.
+    QStringList hiddenBrowsers;
     QList<Rule> rules;
     QStringList targetOrder;
     QMap<QString, QString> targetAliases;
@@ -198,6 +241,9 @@ struct Config {
     // customTargets entries refused at load. Never offered or launched, only
     // written back, so a stricter rule does not delete what the user wrote.
     QJsonArray refusedTargets;
+    // Manual steps of the first-run checklist already done. Present only while
+    // the checklist is showing, so a config that predates it never gets one.
+    std::optional<QStringList> firstRunSteps;
     // Off by default: Activity-scoped rules and activityDefaults only
     // take effect when the user opts in and a current Plasma Activity is
     // known (the Controller stamps Click::activityId/activityName only
@@ -225,6 +271,23 @@ inline QString kindName(Kind k)
         return QStringLiteral("browser");
     }
     return QStringLiteral("browser");
+}
+
+// Every typed word appears somewhere in one of the fields. Nothing typed matches.
+inline bool containsWords(const QString &typed, const QStringList &fields)
+{
+    const QStringList words = typed.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    return std::all_of(words.cbegin(), words.cend(), [&fields](const QString &word) {
+        return std::any_of(fields.cbegin(), fields.cend(), [&word](const QString &field) {
+            return field.contains(word, Qt::CaseInsensitive);
+        });
+    });
+}
+
+// What the picker and Browsers & apps search in a destination.
+inline QStringList searchFields(const Target &t)
+{
+    return {t.displayName(), t.subtitle, t.browserName, kindName(t.kind)};
 }
 
 inline QString engineName(Engine e)

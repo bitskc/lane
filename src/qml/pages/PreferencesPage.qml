@@ -1,4 +1,6 @@
 import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
 import app.lane.ui as LaneUi
 
 LaneUi.ScrollableFormPage {
@@ -7,7 +9,7 @@ LaneUi.ScrollableFormPage {
     readonly property var policyIds: ["no-rule", "always", "conflict", "never"]
     readonly property var policyLabels: [
         "Ask when Lane does not already know",
-        "Always ask",
+        "Ask also when rules disagree",
         "Ask only when rules disagree",
         "Never ask"
     ]
@@ -18,7 +20,7 @@ LaneUi.ScrollableFormPage {
     LaneUi.FormCard {
         LaneUi.FormComboBoxDelegate {
             text: "When to ask"
-            description: "The Velja-style default asks only when Lane does not already know."
+            description: "Rules, remembered sites and web apps open without asking."
             model: policyLabels
             currentIndex: Math.max(0, policyIds.indexOf(controller.pickerPolicy))
             onActivated: controller.pickerPolicy = policyIds[currentIndex]
@@ -64,8 +66,13 @@ LaneUi.ScrollableFormPage {
         }
     }
 
+    LaneUi.FormSectionText {
+        visible: controller.canReadShift
+        text: "Hold Shift while clicking a link to choose where it opens, even when a rule or a remembered choice would open it."
+    }
+
     LaneUi.FormHeader {
-        title: "Pipeline"
+        title: "Links"
     }
     LaneUi.FormCard {
         LaneUi.FormSwitchDelegate {
@@ -77,7 +84,7 @@ LaneUi.ScrollableFormPage {
         LaneUi.FormDelegateSeparator {}
         LaneUi.FormSwitchDelegate {
             text: "Expand short URLs"
-            description: "HEAD-request known shorteners only. Private and local addresses are never followed."
+            description: "Only known link shorteners are followed. Private and local addresses never are."
             checked: controller.unshorten
             onToggled: controller.unshorten = checked
         }
@@ -90,16 +97,28 @@ LaneUi.ScrollableFormPage {
         }
         LaneUi.FormDelegateSeparator {}
         LaneUi.FormSwitchDelegate {
-            text: "Show a notification after opening"
-            checked: controller.toastEnabled
-            onToggled: controller.toastEnabled = checked
+            text: "Enable per-Activity routing"
+            description: "Limit rules to a Plasma Activity and set a fallback for each one. Does nothing without Plasma Activities."
+            checked: controller.activityRoutingEnabled
+            onToggled: controller.activityRoutingEnabled = checked
         }
         LaneUi.FormDelegateSeparator {}
         LaneUi.FormSwitchDelegate {
-            text: "Enable per-Activity routing"
-            description: "Off by default. When on, rules can be limited to a Plasma Activity and activityDefaults can name a per-Activity fallback destination. Ignored on desktops without Plasma Activities."
-            checked: controller.activityRoutingEnabled
-            onToggled: controller.activityRoutingEnabled = checked
+            text: "Recent links in the tray menu"
+            description: "The last 10 links, kept in memory only. Links opened in a private window are left out. Turning this off clears the list."
+            checked: controller.recentLinks
+            onToggled: controller.recentLinks = checked
+        }
+    }
+
+    LaneUi.FormHeader {
+        title: "Notifications"
+    }
+    LaneUi.FormCard {
+        LaneUi.FormSwitchDelegate {
+            text: "Show a notification after opening"
+            checked: controller.toastEnabled
+            onToggled: controller.toastEnabled = checked
         }
         LaneUi.FormDelegateSeparator {}
         LaneUi.FormSwitchDelegate {
@@ -107,6 +126,61 @@ LaneUi.ScrollableFormPage {
             description: "Alert when another app or a browser update replaces Lane as the default handler, with one click to restore it."
             checked: controller.watchdogEnabled
             onToggled: controller.watchdogEnabled = checked
+        }
+    }
+
+    LaneUi.FormHeader {
+        title: "Backup"
+    }
+    LaneUi.FormCard {
+        LaneUi.FormButtonDelegate {
+            text: "Export settings"
+            description: "Save your rules, destinations and remembered sites to a file."
+            iconName: "document-save"
+            onClicked: controller.chooseConfigFile(true)
+        }
+        LaneUi.FormButtonDelegate {
+            text: "Import settings"
+            description: "Replace your settings with a Lane file, or add the rules of a Hurl file (%APPDATA%\\Hurl\\UserSettings.json). You see what it brings first."
+            iconName: "document-open"
+            onClicked: controller.chooseConfigFile(false)
+        }
+        LaneUi.FormSectionText {
+            objectName: "importSummary"
+            visible: controller.importSummary !== ""
+            text: controller.importSummary
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignLeft
+            onVisibleChanged: if (visible) cancelImportButton.forceActiveFocus(Qt.TabFocusReason)
+        }
+        RowLayout {
+            visible: controller.importSummary !== ""
+            Layout.alignment: Qt.AlignRight
+            Layout.margins: LaneUi.Theme.smallSpacing
+            spacing: LaneUi.Theme.smallSpacing
+            QQC.Button {
+                id: cancelImportButton
+                text: "Cancel"
+                Accessible.name: "Cancel import"
+                Accessible.description: controller.importSummary
+                onClicked: controller.cancelImport()
+            }
+            QQC.Button {
+                objectName: "confirmImport"
+                text: controller.importAddsRules ? "Add these rules" : "Replace my settings"
+                Accessible.description: controller.importSummary
+                onClicked: controller.confirmImport()
+            }
+        }
+        LaneUi.FormSectionText {
+            objectName: "configMessage"
+            visible: controller.configMessage !== ""
+            text: controller.configMessage
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            // Accessible.announce needs Qt 6.8.
+            onTextChanged: if (text !== "" && typeof Accessible.announce === "function") Accessible.announce(text)
         }
     }
 }

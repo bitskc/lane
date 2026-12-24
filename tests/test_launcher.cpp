@@ -7,6 +7,13 @@
 
 using namespace Lane;
 
+// For cases built on shell scripts, symbolic links or Flatpak.
+#ifdef Q_OS_WIN
+#define SKIP_ON_WINDOWS() QSKIP("needs a Unix system")
+#else
+#define SKIP_ON_WINDOWS() (void)0
+#endif
+
 // Writes a small executable script that dumps its own environment to
 // outPath. Invoked directly as target.exec (not via /bin/sh -c), so it is
 // not one of the interpreter basenames isBlockedInterpreter() refuses, and
@@ -32,6 +39,35 @@ class LauncherTest : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    void newWindowKeepsTheUrlLastAndWhole()
+    {
+        Target t;
+        t.id = QStringLiteral("browser:x");
+        t.kind = Kind::BrowserProfile;
+        const QString url = QStringLiteral("https://example.com/a b?x=1&y=--new-tab");
+        const QString flag = QStringLiteral("--new-window");
+
+        t.engine = Engine::Gecko;
+        t.args = {QStringLiteral("run"), QStringLiteral("app.zen_browser.zen"), QStringLiteral("--profile"),
+                  QStringLiteral("/p"), QStringLiteral("--new-tab"), QStringLiteral("$url")};
+        QCOMPARE(expandArgs(newWindowVariant(t), url),
+                 (QStringList{QStringLiteral("run"), QStringLiteral("app.zen_browser.zen"), QStringLiteral("--profile"),
+                              QStringLiteral("/p"), flag, url}));
+
+        t.engine = Engine::Chromium;
+        t.args = {QStringLiteral("--profile-directory=Default"), QStringLiteral("$url")};
+        QCOMPARE(expandArgs(newWindowVariant(t), url),
+                 (QStringList{QStringLiteral("--profile-directory=Default"), flag, url}));
+
+        t.kind = Kind::Container;
+        QVERIFY(newWindowVariant(t).id.isEmpty());
+        t.kind = Kind::BrowserProfile;
+        for (Engine engine : {Engine::Generic, Engine::Pwa, Engine::Action}) {
+            t.engine = engine;
+            QVERIFY(newWindowVariant(t).id.isEmpty());
+        }
+    }
+
     void expandsUrlPlaceholder()
     {
         Target t;
@@ -126,7 +162,11 @@ private Q_SLOTS:
         QVERIFY(!missingError.isEmpty());
 
         QString shellError;
+#ifdef Q_OS_WIN // where bash may be missing
+        QVERIFY(!parseCustomCommand(QStringLiteral("cmd.exe /c dir"), &t, &shellError));
+#else
         QVERIFY(!parseCustomCommand(QStringLiteral("bash -c 'rm -rf /'"), &t, &shellError));
+#endif
         QVERIFY(!shellError.isEmpty());
 
         QVERIFY(emptyError != missingError);
@@ -156,6 +196,7 @@ private Q_SLOTS:
 
     void launchTargetRejectsSymlinkToBlockedInterpreter()
     {
+        SKIP_ON_WINDOWS();
         // Proven bypass: exec's own basename is innocuous, but it is a
         // symlink to a blocked interpreter. isBlockedInterpreter() alone
         // (a plain basename check on t.exec) sails straight through this;
@@ -193,6 +234,7 @@ private Q_SLOTS:
     // would take.
     void launchTargetSetsActivationTokenForDetachedSpawn()
     {
+        SKIP_ON_WINDOWS();
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QString outPath = dir.filePath(QStringLiteral("env-with-token.txt"));
@@ -214,6 +256,7 @@ private Q_SLOTS:
     // not carrying a stray XDG_ACTIVATION_TOKEN from some earlier launch.
     void launchTargetLeavesEnvironmentUntouchedWithoutToken()
     {
+        SKIP_ON_WINDOWS();
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QString outPath = dir.filePath(QStringLiteral("env-without-token.txt"));
@@ -272,6 +315,7 @@ private Q_SLOTS:
 
     void launchTargetAllowsLegitFlatpakRun()
     {
+        SKIP_ON_WINDOWS();
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QString outPath = dir.filePath(QStringLiteral("flatpak-args.txt"));
@@ -318,6 +362,7 @@ private Q_SLOTS:
 
     void launchTargetFlatpakGlobalOptionsBeforeRun()
     {
+        SKIP_ON_WINDOWS();
         // `flatpak --user run app.id` and `flatpak --installation=x run`
         // are legitimate launches: global options precede the subcommand.
         // A non-run subcommand after global options is still blocked.
@@ -362,6 +407,7 @@ private Q_SLOTS:
 
     void launchTargetRejectsSymlinkToFlatpak()
     {
+        SKIP_ON_WINDOWS();
         // exec's own basename is innocuous ("browser"), but it is a
         // symlink to flatpak. resolveExecutable() deliberately does not
         // canonicalize, so without checking the canonical name the
@@ -388,6 +434,7 @@ private Q_SLOTS:
 
     void launchTargetFlatpakGateScopedToCommandOnly()
     {
+        SKIP_ON_WINDOWS();
         // The flatpak run-options gate only polices --command, which
         // replaces the sandboxed entry point outright. Sandbox-widening
         // options (--filesystem, --env, --socket, --device, ...) are not
@@ -436,6 +483,7 @@ private Q_SLOTS:
     // #76: --command may only name something inside the app.
     void launchTargetFlatpakCommandMustBeInsideTheApp()
     {
+        SKIP_ON_WINDOWS();
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QString flatpak = writeDumpEnvScript(dir, QStringLiteral("flatpak"),
@@ -483,6 +531,7 @@ private Q_SLOTS:
     // #135
     void linkForwardersAreNotCustomHandlers()
     {
+        SKIP_ON_WINDOWS();
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QString forwarder = writeDumpEnvScript(dir, QStringLiteral("xdg-open"), dir.filePath(QStringLiteral("o")));
@@ -505,6 +554,7 @@ private Q_SLOTS:
     // #52
     void launchTargetPassesDesktopEntryEnvironment()
     {
+        SKIP_ON_WINDOWS();
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QString outPath = dir.filePath(QStringLiteral("env.txt"));
@@ -532,6 +582,9 @@ private Q_SLOTS:
             QStringLiteral("wscript.exe"),
             QStringLiteral("cscript.exe"),
             QStringLiteral("mshta.exe"),
+            QStringLiteral("rundll32.exe"),
+            QStringLiteral("C:/Tools/Browser.CMD"), // cmd.exe would read the link
+            QStringLiteral("open.bat"),
         };
         for (const QString &path : blocked) {
             QVERIFY2(isBlockedInterpreter(path), qPrintable(path));

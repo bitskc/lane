@@ -1,0 +1,3 @@
+- [x] `readConfigForImport`, `describeImport`, `replaceConfig`
+- [x] Controller and Preferences page
+- [x] Tests

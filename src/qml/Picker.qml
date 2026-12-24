@@ -21,11 +21,43 @@ Window {
     // working and only the labels change (decision D4).
     readonly property bool mac: Qt.platform.os === "osx"
     readonly property string hintCopy: mac ? "⌘C" : "^C"
-    readonly property string hintAltP: mac ? "⌥P private" : "alt+p private"
+    readonly property string hintAltP: mac ? "⌥P" : "alt+p"
+    readonly property string hintAltN: mac ? "⌥N" : "alt+n"
     readonly property string hintAltE: mac ? "⌥E" : "alt+e"
     readonly property string hintAltA: mac ? "⌥A" : "alt+a"
+    readonly property string hintAltF: mac ? "⌥F" : "alt+f"
     readonly property string hintAltS: mac ? "⌥S" : "alt+s"
     readonly property string hintAltR: mac ? "⌥R" : "alt+r"
+    readonly property string hintAltO: mac ? "⌥O" : "alt+o"
+    readonly property string hintAltL: mac ? "⌥L" : "alt+l"
+    // The list of every action and its key, shown in place of the destinations.
+    property bool showKeys: false
+    // The key list cannot shrink, so on a short screen the two extra lines
+    // make room for it. They are back as soon as it closes.
+    readonly property bool tight: showKeys && height < keys.implicitHeight + LaneUi.Theme.px(300)
+    function toggleKeys() {
+        showKeys = !showKeys
+        filterField.forceActiveFocus()
+        // Focus stays on the filter, so say it. announce() is Qt 6.8 and later.
+        if (showKeys && filterField.Accessible.announce)
+            filterField.Accessible.announce("Actions and shortcuts shown. Tab to reach them, Escape to go back.")
+    }
+    // The address line is a text field while this is set. Everything that would
+    // act on the link as it was is disabled meanwhile.
+    property bool editing: false
+
+    function startEditing() {
+        showKeys = false
+        editing = true
+        editField.text = controller.editableUrl
+        editField.forceActiveFocus()
+        editField.selectAll()
+    }
+    function stopEditing() {
+        editing = false
+        controller.clearPickerNotice()
+        filterField.forceActiveFocus()
+    }
     // Hints read better in the system UI font than monospace on macOS.
     readonly property string hintFont: mac ? "" : "monospace"
     // Digits, Ctrl+C, comma and period are bound to the filter field's
@@ -50,6 +82,8 @@ Window {
     Connections {
         target: controller
         function onPickerOpened() {
+            root.editing = false
+            root.showKeys = false
             filterField.text = ""
             // The suggestion is a flag on a row now, not the pinned head:
             // select it so Enter still opens it even when the user's
@@ -59,12 +93,12 @@ Window {
         }
     }
 
-    // macOS focus loss closes the overlay (closeOnFocusLoss). A click on
-    // the dim already cancels; this covers clicks outside the app. macOS
-    // only: transient focus loss on Linux (notification steals, another
+    // On macOS and Windows focus loss closes the overlay (closeOnFocusLoss).
+    // A click on the dim already cancels; this covers clicks outside the app
+    // and Alt+Tab. Not on Linux: transient focus loss on Linux (notification steals, another
     // window claiming focus) must not cancel a mid-selection picker.
     onActiveChanged: {
-        if (visible && !active && mac && controller.closeOnFocusLoss && !controller.pickerWasWaiting()) controller.cancelPicker()
+        if (visible && !active && (mac || Qt.platform.os === "windows") && controller.closeOnFocusLoss && !controller.pickerWasWaiting()) controller.cancelPicker()
     }
 
     Shortcut { sequence: StandardKey.Quit; enabled: controller.quitShortcutEnabled; onActivated: controller.requestQuit() }
@@ -74,7 +108,11 @@ Window {
         // When the filter has text, Esc clears it first instead of
         // dismissing the overlay; a second Esc on an empty filter cancels.
         onActivated: {
-            if (filterField.text.length > 0) {
+            if (root.showKeys) {
+                root.toggleKeys()
+            } else if (root.editing) {
+                root.stopEditing()
+            } else if (filterField.text.length > 0) {
                 filterField.text = ""
             } else {
                 controller.cancelPicker()
@@ -95,8 +133,22 @@ Window {
         enabled: list.count === 0 && filterField.text.length === 0
         onActivated: controller.rediscover()
     }
-    Shortcut { sequence: "Return"; onActivated: if (list.count > 0) controller.pick(list.currentIndex) }
-    Shortcut { sequence: "Enter"; onActivated: if (list.count > 0) controller.pick(list.currentIndex) }
+    // Return and Enter press the button Tab has reached; anywhere else they open
+    // the selected row. A shortcut takes the key before the button sees it.
+    function confirm() {
+        const item = root.activeFocusItem
+        if (editing) {
+            if (controller.editLink(editField.text))
+                stopEditing()
+        } else if (item && item.visualFocus && item !== alwaysBox && item !== appBox)
+            item.clicked()
+        else if (showKeys)
+            toggleKeys() // never open a row that is not on screen
+        else if (list.count > 0)
+            controller.pick(list.currentIndex)
+    }
+    Shortcut { sequence: "Return"; onActivated: root.confirm() }
+    Shortcut { sequence: "Enter"; onActivated: root.confirm() }
     Shortcut {
         sequence: "Down"
         onActivated: {
@@ -111,13 +163,25 @@ Window {
             controller.clearPickerNotice()
         }
     }
+    Shortcut { sequence: "Alt+L"; onActivated: root.startEditing() }
     Shortcut { sequence: "Alt+A"; onActivated: controller.alwaysForHost = !controller.alwaysForHost }
+    Shortcut { sequence: "Alt+F"; enabled: !root.editing; onActivated: controller.alwaysForApp = !controller.alwaysForApp }
+    Shortcut {
+        sequence: "Alt+N"
+        enabled: !root.editing && list.currentIndex >= 0 && list.currentItem !== null
+        onActivated: controller.pickNewWindow(list.currentItem.targetId)
+    }
     Shortcut {
         sequence: "Alt+P"
-        enabled: list.currentIndex >= 0 && list.currentItem !== null
+        enabled: !root.editing && list.currentIndex >= 0 && list.currentItem !== null
         onActivated: controller.pickPrivate(list.currentItem.targetId)
     }
-    Shortcut { sequence: "Alt+E"; onActivated: controller.emailCurrent() }
+    Shortcut { sequence: "Alt+E"; enabled: !root.editing; onActivated: controller.emailCurrent() }
+    Shortcut {
+        sequence: "Alt+O"
+        enabled: !root.editing && controller.linkChanges.length > 0 && list.currentItem !== null
+        onActivated: controller.pickOriginal(list.currentItem.targetId)
+    }
 
     Rectangle {
         id: dim
@@ -191,12 +255,100 @@ Window {
                     }
                     QQC.Label {
                         width: parent.width
-                        visible: controller.showUrl && controller.currentPrettyUrl.length > 0
+                        visible: !root.editing && controller.showUrl && controller.currentPrettyUrl.length > 0
                         text: controller.currentPrettyUrl
                         opacity: 0.7
                         font.pixelSize: LaneUi.Theme.px(11)
                         elide: Text.ElideMiddle
                     }
+                    QQC.TextField {
+                        id: editField
+                        objectName: "linkEdit"
+                        width: parent.width
+                        visible: root.editing
+                        font.pixelSize: LaneUi.Theme.px(11)
+
+                        Accessible.role: Accessible.EditableText
+                        Accessible.name: "Link address"
+                        Accessible.description: "Enter applies the edited address, Escape restores it"
+                    }
+                }
+                QQC.AbstractButton {
+                    id: editButton
+                    objectName: "editLink"
+                    Layout.preferredWidth: editLabel.implicitWidth + 8
+                    Layout.preferredHeight: LaneUi.Theme.px(18)
+                    focusPolicy: Qt.TabFocus
+                    visible: !root.editing
+                    onClicked: root.startEditing()
+
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Edit link"
+                    Accessible.description: "Change the address before opening it, shortcut "
+                                            + (root.mac ? "Option L" : "Alt L")
+
+                    background: Rectangle {
+                        radius: 4
+                        color: "transparent"
+                        border.width: editButton.visualFocus ? 2 : 0
+                        border.color: root.palette.highlight
+                    }
+                    contentItem: QQC.Label {
+                        id: editLabel
+                        text: "Edit"
+                        font.pixelSize: LaneUi.Theme.px(11)
+                        font.underline: editButton.hovered
+                        opacity: 0.7
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                }
+            }
+
+            RowLayout {
+                width: parent.width
+                spacing: 8
+                enabled: !root.editing
+                visible: controller.linkChanges.length > 0
+
+                QQC.Label {
+                    objectName: "linkChanges"
+                    Layout.fillWidth: true
+                    text: controller.linkChanges
+                    font.pixelSize: LaneUi.Theme.px(11)
+                    opacity: 0.7
+                    wrapMode: Text.WordWrap
+                }
+                QQC.AbstractButton {
+                    id: originalButton
+                    objectName: "openOriginal"
+                    Layout.preferredWidth: originalLabel.implicitWidth + 8
+                    Layout.preferredHeight: LaneUi.Theme.px(18)
+                    focusPolicy: Qt.TabFocus
+                    enabled: list.currentItem !== null
+                    onClicked: controller.pickOriginal(list.currentItem.targetId)
+
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Open original link"
+                    Accessible.description: "Open the link as it was clicked in the selected destination, shortcut "
+                                            + (root.mac ? "Option O" : "Alt O")
+
+                    background: Rectangle {
+                        radius: 4
+                        color: "transparent"
+                        border.width: originalButton.visualFocus ? 2 : 0
+                        border.color: root.palette.highlight
+                    }
+                    contentItem: QQC.Label {
+                        id: originalLabel
+                        text: "Open original"
+                        font.pixelSize: LaneUi.Theme.px(11)
+                        font.underline: originalButton.hovered
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
             }
 
@@ -222,6 +374,7 @@ Window {
                     anchors.rightMargin: 10
                     background: Item {}
                     onTextChanged: {
+                        root.showKeys = false
                         controller.pickerModel.setFilter(text)
                         // While filtering, select the first surviving row;
                         // when the filter is cleared, put the selection back
@@ -259,12 +412,20 @@ Window {
                             event.accepted = true
                             return
                         }
+                        if (filterField.text.length === 0 && event.text === "?") {
+                            root.toggleKeys()
+                            event.accepted = true
+                            return
+                        }
                         if (filterField.text.length > 0 || event.modifiers !== Qt.NoModifier) {
                             return
                         }
                         if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
                             const row = event.key - Qt.Key_1
-                            if (row < root.maxRows) {
+                            if (root.showKeys) {
+                                root.toggleKeys() // the row is not on screen
+                                event.accepted = true
+                            } else if (row < root.maxRows) {
                                 controller.pick(row)
                                 event.accepted = true
                             }
@@ -290,22 +451,22 @@ Window {
 
                     Accessible.role: Accessible.EditableText
                     Accessible.name: "Filter destinations"
-                    Accessible.description: "Type to filter the list of destinations; number keys 1 through " + root.maxRows + " open a row directly when empty"
+                    Accessible.description: "Type to filter the list of destinations; number keys open a row directly when empty, and question mark lists the actions"
                 }
             }
 
             Item {
                 width: parent.width
-                height: list.count === 0 ? root.rowHeight * 2
+                height: Math.max(root.showKeys ? keys.implicitHeight : 0, list.count === 0 ? root.rowHeight * 2
                                          // Large text must not push the card off the
                                          // screen; the list scrolls instead.
                                          : Math.min(Math.min(root.maxRows, list.count) * root.rowHeight,
-                                                    Math.max(root.rowHeight, root.height - LaneUi.Theme.px(260)))
+                                                    Math.max(root.rowHeight, root.height - LaneUi.Theme.px(260))))
 
                 Item {
                     id: emptyState
                     anchors.fill: parent
-                    visible: list.count === 0
+                    visible: list.count === 0 && !root.showKeys
 
                     // "Zero targets" means the picker list itself is empty
                     // with no filter typed. controller.targetCount is not
@@ -365,13 +526,21 @@ Window {
                     id: list
                     objectName: "pickerList"
                     anchors.fill: parent
-                    visible: count > 0
+                    enabled: !root.editing
+                    opacity: enabled ? 1 : 0.5
+                    visible: count > 0 && !root.showKeys
                     model: controller.pickerModel
                     clip: true
                     spacing: 0
                     currentIndex: 0
                     boundsBehavior: Flickable.StopAtBounds
                     highlightMoveDuration: 80
+                    // More than fits: without this nothing says rows are hidden.
+                    QQC.ScrollBar.vertical: QQC.ScrollBar {
+                        policy: list.contentHeight > list.height ? QQC.ScrollBar.AlwaysOn : QQC.ScrollBar.AlwaysOff
+                        focusPolicy: Qt.NoFocus
+                        Accessible.ignored: true
+                    }
                     // The notice clears on keyboard selection change (the
                     // Up/Down shortcut and Keys handlers above) and on filter
                     // text change, not here: the row MouseArea moves
@@ -394,7 +563,11 @@ Window {
                         required property string kind
                         required property string colorName
 
-                        width: ListView.view.width
+                        // A second line that only repeats the name says nothing.
+                        readonly property string detail: kind === "pwa" ? "App"
+                            : kind === "action" ? "Action" : (subtitle === name ? "" : subtitle)
+
+                        width: ListView.view.width - (list.contentHeight > list.height ? 10 : 0)
                         height: root.rowHeight
                         radius: 10
                         color: ListView.isCurrentItem
@@ -402,8 +575,9 @@ Window {
                                : "transparent"
 
                         Accessible.role: Accessible.ListItem
-                        Accessible.name: name + (shortcut.length > 0 && root.fieldHintsActive ? ", shortcut " + shortcut : "")
-                        Accessible.description: kind === "pwa" ? "App" : (kind === "action" ? "Action" : subtitle)
+                        // Two browsers can each have a "Personal", so the name says which.
+                        Accessible.name: name + (detail.length > 0 ? ", " + detail : "") + (shortcut.length > 0 && root.fieldHintsActive ? ", shortcut " + shortcut : "")
+                        Accessible.description: suggested ? "Suggested" : ""
 
                         MouseArea {
                             anchors.fill: parent
@@ -450,9 +624,11 @@ Window {
                                 }
                                 QQC.Label {
                                     width: parent.width
-                                    text: kind === "pwa" ? "App" : (kind === "action" ? "Action" : subtitle)
+                                    visible: text.length > 0
+                                    text: row.detail
                                     font.pixelSize: LaneUi.Theme.px(11)
-                                    opacity: 0.7
+                                    // Full strength on the tinted row: 0.7 there is under 4.5:1.
+                                    opacity: row.ListView.isCurrentItem ? 1 : 0.7
                                     elide: Text.ElideRight
                                 }
                             }
@@ -488,10 +664,135 @@ Window {
                                     text: shortcut
                                     font.pixelSize: LaneUi.Theme.px(10)
                                     font.weight: Font.DemiBold
-                                    opacity: 0.75
                                 }
                             }
                         }
+                    }
+                }
+
+                // Every action with its key. Each is a button, so the mouse and
+                // a screen reader reach the ones with no other control.
+                GridLayout {
+                    id: keys
+                    objectName: "pickerKeys"
+                    width: parent.width
+                    visible: root.showKeys
+                    columns: 2
+                    columnSpacing: 8
+                    rowSpacing: 2
+
+                    component Action: QQC.AbstractButton {
+                        id: action
+                        property string key
+                        property var run
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1 // equal columns
+                        implicitHeight: LaneUi.Theme.px(28)
+                        focusPolicy: Qt.TabFocus
+                        onClicked: {
+                            root.toggleKeys()
+                            run()
+                        }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: text
+                        Accessible.description: "Shortcut " + key
+                        background: Rectangle {
+                            radius: 4
+                            color: action.hovered ? Qt.rgba(root.palette.windowText.r, root.palette.windowText.g, root.palette.windowText.b, 0.06) : "transparent"
+                            border.width: action.visualFocus ? 2 : 0
+                            border.color: root.palette.highlight
+                        }
+                        contentItem: RowLayout {
+                            spacing: 6
+                            opacity: action.enabled ? 1 : 0.4
+                            QQC.Label {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 4
+                                text: action.text
+                                font.pixelSize: LaneUi.Theme.px(11)
+                                elide: Text.ElideRight
+                            }
+                            QQC.Label {
+                                Layout.rightMargin: 4
+                                text: action.key
+                                font.pixelSize: LaneUi.Theme.px(10)
+                                font.family: root.hintFont
+                                opacity: 0.7
+                            }
+                        }
+                    }
+
+                    Action {
+                        objectName: "keyPrivate"
+                        text: "Private window"
+                        key: root.hintAltP
+                        enabled: list.currentItem !== null
+                        run: () => controller.pickPrivate(list.currentItem.targetId)
+                    }
+                    Action {
+                        text: "New window"
+                        key: root.hintAltN
+                        enabled: list.currentItem !== null
+                        run: () => controller.pickNewWindow(list.currentItem.targetId)
+                    }
+                    Action {
+                        text: "Always for this site"
+                        key: root.hintAltA
+                        enabled: controller.alwaysBlocked === ""
+                        run: () => controller.alwaysForHost = !controller.alwaysForHost
+                    }
+                    Action {
+                        objectName: "keyApp"
+                        visible: controller.senderName.length > 0
+                        text: "Always for this app"
+                        key: root.hintAltF
+                        run: () => controller.alwaysForApp = !controller.alwaysForApp
+                    }
+                    Action {
+                        text: "Copy link"
+                        key: root.hintCopy
+                        run: () => controller.copyCurrent()
+                    }
+                    Action {
+                        text: "Email link"
+                        key: root.hintAltE
+                        run: () => controller.emailCurrent()
+                    }
+                    Action {
+                        text: "Edit link"
+                        key: root.hintAltL
+                        run: () => root.startEditing()
+                    }
+                    Action {
+                        text: "Open original"
+                        key: root.hintAltO
+                        enabled: controller.linkChanges.length > 0 && list.currentItem !== null
+                        run: () => controller.pickOriginal(list.currentItem.targetId)
+                    }
+                    Action {
+                        text: "Widen destination"
+                        key: "."
+                        enabled: controller.alwaysBlocked === "" && controller.destinationIndex > 0
+                        run: () => controller.destinationIndex = controller.destinationIndex - 1
+                    }
+                    Action {
+                        text: "Narrow destination"
+                        key: ","
+                        enabled: controller.alwaysBlocked === "" && controller.destinationIndex < controller.destinationLadder.length - 1
+                        run: () => controller.destinationIndex = controller.destinationIndex + 1
+                    }
+                    QQC.Label {
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        objectName: "keysNote"
+                        readonly property int rows: Math.min(list.count, root.maxRows)
+                        text: rows === 0 ? "Type to filter."
+                              : rows === 1 ? "Type to filter. 1 or Enter opens the row."
+                              : "Type to filter. 1 to " + rows + " open a row, Enter opens the selected one."
+                        font.pixelSize: LaneUi.Theme.px(10)
+                        wrapMode: Text.WordWrap
+                        opacity: 0.7
                     }
                 }
             }
@@ -519,67 +820,155 @@ Window {
             ColumnLayout {
                 width: parent.width
                 spacing: 6
+                enabled: !root.editing
 
+                // Only when a stored "Always" applies to this link.
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
-                    QQC.CheckBox {
-                        id: alwaysBox
-                        objectName: "alwaysBox"
-                        checked: controller.alwaysForHost
-                        onToggled: controller.alwaysForHost = checked
-                        text: {
-                            const key = controller.currentDestinationKey
-                            const target = list.currentItem ? list.currentItem.name : ""
-                            if (key.length === 0)
-                                return "Always for this site"
-                            return target.length > 0
-                                   ? "Always for " + key + " in " + target
-                                   : "Always for " + key
-                        }
-                        font.pixelSize: LaneUi.Theme.px(12)
-                        // fillWidth lets the label elide instead of pushing
-                        // the ladder group past the card edge when the
-                        // destination key and target name are both long.
+                    visible: controller.storedChoice !== "" && !emptyState.zeroTargets && !root.tight
+
+                    QQC.Label {
+                        objectName: "storedNote"
                         Layout.fillWidth: true
+                        text: "Always opens in " + controller.storedChoice
+                        font.pixelSize: LaneUi.Theme.px(11)
+                        opacity: 0.7
+                        elide: Text.ElideRight
                     }
-                    RowLayout {
-                        spacing: 2
-                        QQC.ToolButton {
-                            text: "‹"
-                            enabled: controller.destinationIndex > 0
-                            onClicked: controller.destinationIndex = controller.destinationIndex - 1
-                            flat: true
-                            Layout.preferredWidth: 24
-                            Layout.preferredHeight: 24
+                    QQC.AbstractButton {
+                        id: forgetButton
+                        objectName: "forgetChoice"
+                        Layout.preferredWidth: forgetLabel.implicitWidth + 8
+                        Layout.preferredHeight: LaneUi.Theme.px(18)
+                        focusPolicy: Qt.TabFocus
+                        onClicked: {
+                            controller.forgetChoice()
+                            filterField.forceActiveFocus()
+                        }
 
-                            Accessible.role: Accessible.Button
-                            Accessible.name: "Widen destination"
-                        }
-                        QQC.Label {
-                            text: controller.currentDestinationKey
-                            font.pixelSize: LaneUi.Theme.px(10)
-                            opacity: 0.7
-                            elide: Text.ElideRight
-                            Layout.preferredWidth: 120
-                        }
-                        QQC.ToolButton {
-                            text: "›"
-                            enabled: controller.destinationIndex < controller.destinationLadder.length - 1
-                            onClicked: controller.destinationIndex = controller.destinationIndex + 1
-                            flat: true
-                            Layout.preferredWidth: 24
-                            Layout.preferredHeight: 24
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Forget that this always opens in " + controller.storedChoice
 
-                            Accessible.role: Accessible.Button
-                            Accessible.name: "Narrow destination"
+                        background: Rectangle {
+                            radius: 4
+                            color: "transparent"
+                            border.width: forgetButton.visualFocus ? 2 : 0
+                            border.color: root.palette.highlight
                         }
+                        contentItem: QQC.Label {
+                            id: forgetLabel
+                            text: "Forget"
+                            font.pixelSize: LaneUi.Theme.px(11)
+                            font.underline: forgetButton.hovered
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
                     }
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 8
+                    visible: !emptyState.zeroTargets
+                    QQC.CheckBox {
+                        id: alwaysBox
+                        objectName: "alwaysBox"
+                        LaneUi.Outline { control: alwaysBox }
+                        checked: controller.alwaysForHost
+                        enabled: controller.alwaysBlocked === ""
+                        onToggled: controller.alwaysForHost = checked
+                        text: controller.alwaysBlocked !== "" ? controller.alwaysBlocked
+                              : controller.currentDestinationKey.length > 0
+                              ? "Always for " + controller.currentDestinationKey : "Always for this site"
+                        Accessible.name: enabled && list.currentItem ? text + " in " + list.currentItem.name : text
+                        // Without these a screen reader ticks the box and nothing is saved.
+                        Accessible.onToggleAction: click()
+                        Accessible.onPressAction: click()
+                        font.pixelSize: LaneUi.Theme.px(12)
+                        Layout.fillWidth: true
+                        // Cut in the middle, so both ends of a long address stay.
+                        contentItem: QQC.Label {
+                            text: alwaysBox.text
+                            font: alwaysBox.font
+                            leftPadding: alwaysBox.indicator.width + alwaysBox.spacing
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideMiddle
+                        }
+                    }
+                    Row {
+                        visible: controller.destinationLadder.length > 1 && controller.alwaysBlocked === ""
+                        QQC.ToolButton {
+                            id: widenButton
+                            flat: true
+                            enabled: controller.destinationIndex > 0
+                            onClicked: controller.destinationIndex = controller.destinationIndex - 1
+                            implicitWidth: implicitHeight
+                            implicitHeight: LaneUi.Theme.px(24)
+                            contentItem: QQC.Label {
+                                text: "‹"
+                                font.pixelSize: LaneUi.Theme.px(15)
+                                opacity: widenButton.enabled ? 1 : 0.35
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Widen destination"
+                            QQC.ToolTip.visible: hovered
+                            QQC.ToolTip.text: "Widen destination (.)"
+                        }
+                        QQC.ToolButton {
+                            id: narrowButton
+                            flat: true
+                            enabled: controller.destinationIndex < controller.destinationLadder.length - 1
+                            onClicked: controller.destinationIndex = controller.destinationIndex + 1
+                            implicitWidth: implicitHeight
+                            implicitHeight: LaneUi.Theme.px(24)
+                            contentItem: QQC.Label {
+                                text: "›"
+                                font.pixelSize: LaneUi.Theme.px(15)
+                                opacity: narrowButton.enabled ? 1 : 0.35
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Narrow destination"
+                            QQC.ToolTip.visible: hovered
+                            QQC.ToolTip.text: "Narrow destination (,)"
+                        }
+                    }
+                }
+
+                // Only once it is on (Alt+F or the "?" list), so the picker
+                // stays at one Always line until it is asked for.
+                QQC.CheckBox {
+                    id: appBox
+                    objectName: "appBox"
+                    visible: !emptyState.zeroTargets && controller.alwaysForApp && !root.tight
+                    checked: controller.alwaysForApp
+                    onToggled: {
+                        controller.alwaysForApp = checked
+                        filterField.forceActiveFocus() // the line goes away
+                    }
+                    text: "Always for links from " + controller.senderName
+                    Accessible.name: list.currentItem ? text + " in " + list.currentItem.name : text
+                    Accessible.onToggleAction: click()
+                    Accessible.onPressAction: click()
+                    font.pixelSize: LaneUi.Theme.px(12)
+                    Layout.fillWidth: true
+                    contentItem: QQC.Label {
+                        text: appBox.text
+                        textFormat: Text.PlainText
+                        font: appBox.font
+                        leftPadding: appBox.indicator.width + appBox.spacing
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideMiddle
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
                     QQC.AbstractButton {
                         id: copyHint
                         objectName: "copyHint"
@@ -603,27 +992,17 @@ Window {
                                 id: copyRow
                                 anchors.centerIn: parent
                                 spacing: 4
-                                opacity: copyHint.hovered || copyHint.visualFocus ? 1 : 0.7
+                                opacity: copyHint.hovered || copyHint.visualFocus ? 1 : 0.8
                                 LaneUi.LaneIcon {
                                     iconName: "edit-copy"
                                     Layout.preferredWidth: LaneUi.Theme.px(12)
                                     Layout.preferredHeight: LaneUi.Theme.px(12)
                                 }
-                                QQC.Label {
-                                    objectName: "hintCopyLabel"
-                                    text: root.hintCopy
-                                    // Ctrl+C is handled by the filter field, so its
-                                    // hint must not linger once focus moves on. The
-                                    // chip itself stays: it is a real button.
-                                    visible: root.copyHintActive
-                                    font.pixelSize: LaneUi.Theme.px(10)
-                                    font.family: root.hintFont
-                                }
                             }
                         }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         QQC.ToolTip.visible: hovered
-                        QQC.ToolTip.text: "Copy link"
+                        QQC.ToolTip.text: "Copy link (" + root.hintCopy + ")"
                     }
                     QQC.AbstractButton {
                         id: emailHint
@@ -648,70 +1027,56 @@ Window {
                                 id: emailRow
                                 anchors.centerIn: parent
                                 spacing: 4
-                                opacity: emailHint.hovered || emailHint.visualFocus ? 1 : 0.7
+                                opacity: emailHint.hovered || emailHint.visualFocus ? 1 : 0.8
                                 LaneUi.LaneIcon {
                                     iconName: "mail-sent"
                                     Layout.preferredWidth: LaneUi.Theme.px(12)
                                     Layout.preferredHeight: LaneUi.Theme.px(12)
                                 }
-                                QQC.Label {
-                                    text: root.hintAltE
-                                    font.pixelSize: LaneUi.Theme.px(10)
-                                    font.family: root.hintFont
-                                }
                             }
                         }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         QQC.ToolTip.visible: hovered
-                        QQC.ToolTip.text: "Email link"
-                    }
-                    QQC.Label {
-                        text: "esc"
-                        font.pixelSize: LaneUi.Theme.px(10)
-                        font.family: root.hintFont
-                        opacity: 0.7
-                    }
-                    QQC.Label {
-                        text: root.hintAltP
-                        font.pixelSize: LaneUi.Theme.px(10)
-                        font.family: root.hintFont
-                        opacity: 0.7
-
-                        Accessible.role: Accessible.StaticText
-                        Accessible.name: root.mac ? "Open in private window, shortcut Option P" : "Open in private window, shortcut Alt P"
-                    }
-                    QQC.Label {
-                        // Labels the Alt+A shortcut on the Always checkbox
-                        // in the row above.
-                        text: root.hintAltA + " always"
-                        font.pixelSize: LaneUi.Theme.px(10)
-                        font.family: root.hintFont
-                        opacity: 0.7
-
-                        Accessible.role: Accessible.StaticText
-                        Accessible.name: root.mac ? "Toggle always open in this destination, shortcut Option A" : "Toggle always open in this destination, shortcut Alt A"
+                        QQC.ToolTip.text: "Email link (" + root.hintAltE + ")"
                     }
                     Item { Layout.fillWidth: true }
-                    // Ladder keys: "," narrows the destination (adds a path
-                    // segment), "." widens it (back toward the bare host) --
-                    // see the Keys.onPressed handler above.
-                    QQC.Label {
-                        objectName: "widenHintLabel"
-                        text: ". widen"
-                        font.pixelSize: LaneUi.Theme.px(10)
-                        font.family: root.hintFont
-                        opacity: 0.7
-                        // Comma and period are filter-field keys too (above),
-                        // so these hints must not linger after Tab.
-                        visible: root.fieldHintsActive
+                    QQC.AbstractButton {
+                        id: keysButton
+                        objectName: "keysButton"
+                        visible: !emptyState.zeroTargets
+                        implicitWidth: keysLabel.implicitWidth + 8
+                        implicitHeight: LaneUi.Theme.px(18)
+                        focusPolicy: Qt.TabFocus
+                        onClicked: root.toggleKeys()
+
+                        Accessible.role: Accessible.Button
+                        Accessible.name: root.showKeys ? "Hide actions and shortcuts" : "All actions and shortcuts"
+                        Accessible.description: "Shortcut question mark"
+
+                        background: Rectangle {
+                            radius: 4
+                            color: "transparent"
+                            border.width: keysButton.visualFocus ? 2 : 0
+                            border.color: root.palette.highlight
+                        }
+                        contentItem: QQC.Label {
+                            id: keysLabel
+                            objectName: "keysHintLabel"
+                            // "?" is a filter-field key: only name it while it works.
+                            text: (root.fieldHintsActive ? "? " : "") + (root.showKeys ? "hide" : "more")
+                            font.pixelSize: LaneUi.Theme.px(10)
+                            font.family: root.hintFont
+                            opacity: 0.8
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
                     }
                     QQC.Label {
-                        objectName: "narrowHintLabel"
-                        text: ", narrow"
+                        text: root.showKeys ? "esc back" : "esc close"
                         font.pixelSize: LaneUi.Theme.px(10)
                         font.family: root.hintFont
-                        opacity: 0.7
-                        visible: root.fieldHintsActive
+                        opacity: 0.8
                     }
                 }
             }

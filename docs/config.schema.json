@@ -32,6 +32,11 @@
             "default": true,
             "description": "Show the full URL in the picker"
         },
+        "recentLinks": {
+            "type": "boolean",
+            "default": true,
+            "description": "List the last 10 links in the tray menu. The list is held in memory only and never saved"
+        },
         "toast": {
             "type": "boolean",
             "default": true,
@@ -108,6 +113,20 @@
             },
             "description": "Target IDs hidden from the picker"
         },
+        "firstRunSteps": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Steps done in the first-run checklist. Present only while the checklist shows on the Overview page; delete it to dismiss the list"
+        },
+        "hiddenBrowsers": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Browsers turned off as a whole, by desktop app id"
+        },
         "remembered": {
             "type": "object",
             "description": "Destination key to target ID. Keys are host or host/path (e.g. github.com/bitskc).",
@@ -148,7 +167,7 @@
                             "process"
                         ],
                         "default": "url",
-                        "description": "Where to match the pattern. Use url (default). title and process are kept for compatibility with older configs but cannot match on Wayland because active caller identity is unavailable."
+                        "description": "Where to match the pattern. Use url (default). process matches the program a link came from (Windows only, for example slack.exe); where that is not certain the rule does not match. title is kept for older configs and never matches."
                     },
                     "regex": {
                         "type": "boolean",

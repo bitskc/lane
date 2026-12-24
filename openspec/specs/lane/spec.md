@@ -16,6 +16,10 @@ Lane SHALL discover Gecko and Chromium profiles from XDG desktop files plus `pro
 - **WHEN** a Chromium browser (Brave, Chrome, Edge, Vivaldi, Opera) has profiles in `Local State`
 - **THEN** Lane lists each profile as a destination
 
+#### Scenario: Desktop entry sets variables
+- **WHEN** a browser's entry is `Exec=env MOZ_X11=1 firefox %u`
+- **THEN** Lane launches `firefox` with `MOZ_X11=1` added to its environment
+
 ### Requirement: Discover PWAs
 Lane SHALL discover firefoxpwa sites; the desktop `Name=` SHALL win over the manifest name.
 
@@ -24,14 +28,18 @@ Lane SHALL discover firefoxpwa sites; the desktop `Name=` SHALL win over the man
 - **THEN** Lane uses the desktop `Name=`
 
 ### Requirement: Discover containers
-Firefox/Zen containers (contextual identities) SHALL be destinations where `containers.json` exists and a protocol-handler extension is present.
+Firefox/Zen containers (contextual identities) SHALL be destinations where `containers.json` exists and a protocol-handler extension is present. Containers of one profile whose names are exactly equal SHALL be one destination, the first in file order.
 
 #### Scenario: Container target
 - **WHEN** a profile has containers and a protocol-handler extension
 - **THEN** Lane lists each container as a destination and launches it via `ext+container:` argv
 
+#### Scenario: Names that differ in case
+- **WHEN** a profile has the built-in "Work" and a user-made "work"
+- **THEN** both are destinations
+
 ### Requirement: Route links
-Lane SHALL route in order: explicit rules, path-scoped remembered destination, unique PWA scope, picker policy, default target.
+Lane SHALL route in order: explicit rules, path-scoped remembered destination, unique PWA scope, picker policy, default target. A saved target id that discovery merged into another target SHALL resolve to that target everywhere a target id is stored.
 
 #### Scenario: Rule wins
 - **WHEN** a URL matches an explicit rule
@@ -40,6 +48,14 @@ Lane SHALL route in order: explicit rules, path-scoped remembered destination, u
 #### Scenario: Path-scoped memory
 - **WHEN** the user remembers a destination for `github.com/bitskc`
 - **THEN** Lane opens `github.com/bitskc/*` there, and other `github.com` paths still ask
+
+#### Scenario: Merged duplicate container
+- **WHEN** a rule, remembered destination or default names a container that was merged into another container of the same name
+- **THEN** Lane opens the container that was kept, and the entry is not reported as broken
+
+#### Scenario: Empty link
+- **WHEN** Lane is asked to open an empty URL
+- **THEN** it does nothing and shows no picker
 
 ### Requirement: Hold HUD on silent opens
 Silent opens (remembered, PWA, default) SHALL show a hold HUD for `holdMs` unless `holdAutoOpen` is off, rendered with Qt Quick Controls.
@@ -53,7 +69,7 @@ Silent opens (remembered, PWA, default) SHALL show a hold HUD for `holdMs` unles
 - **THEN** Lane opens immediately with no hold HUD
 
 ### Requirement: Picker overlay
-The picker SHALL be a Wayland layer-shell overlay sized to the active screen, with exclusive keyboard and a 440px card. Type SHALL filter; 1-8 SHALL pick when the filter is empty; Enter, Esc, Alt+A, and Alt+P SHALL confirm, cancel, remember, and open in a private window. The overlay SHALL render using Qt Quick Controls with no Kirigami runtime dependency.
+The picker SHALL be a Wayland layer-shell overlay sized to the active screen, with exclusive keyboard and a 440px card that grows with the system font size. Type SHALL filter; 1-8 SHALL pick when the filter is empty; Enter, Esc, Alt+A, and Alt+P SHALL confirm, cancel, remember, and open in a private window. The overlay SHALL render using Qt Quick Controls with no Kirigami runtime dependency.
 
 #### Scenario: Number pick
 - **WHEN** the filter is empty and the user presses 1 through 8
@@ -72,6 +88,18 @@ The picker SHALL be a Wayland layer-shell overlay sized to the active screen, wi
 - **WHEN** the picker shows on a Wayland compositor with layer-shell
 - **THEN** it takes exclusive keyboard focus and dismisses on Esc
 
+#### Scenario: Link arrives while the picker is open
+- **WHEN** the picker is showing with a filter typed and another link is clicked
+- **THEN** the filter is empty and the row suggested for the new link is selected
+
+#### Scenario: Footer actions by keyboard
+- **WHEN** the user presses Tab until Copy link or Email link has focus and presses Space
+- **THEN** that action runs
+
+#### Scenario: Large text
+- **WHEN** the system font is larger than the platform's standard size
+- **THEN** picker and hold bar text grow with it and the list scrolls rather than leaving the screen
+
 ### Requirement: Private profiles stay out of the picker
 Private/incognito/Tor profiles SHALL stay available to rules but SHALL NOT clutter the picker.
 
@@ -87,11 +115,15 @@ Lane SHALL NOT take the default browser except through the settings button.
 - **THEN** Lane registers as the default for http and https only
 
 ### Requirement: CLI without daemon
-`lane --list` and `lane --explain URL` SHALL work without the unique daemon.
+`lane --list` and `lane --explain URL` SHALL work without the unique daemon. `--explain` SHALL resolve the link the same way a click does and print both the URL used for matching and the URL that would open. Several URLs on one command line SHALL each be opened, in order.
 
 #### Scenario: Explain
 - **WHEN** the user runs `lane --explain https://example.com`
 - **THEN** Lane prints the routing decision and exits
+
+#### Scenario: Several URLs
+- **WHEN** the user runs `lane https://a.example https://b.example` and both need the picker
+- **THEN** the picker for `b.example` opens after the one for `a.example` is closed
 
 ### Requirement: Rediscover and configure
 `lane --rediscover` SHALL rescan targets in the running daemon; `lane --configure` SHALL open settings.
@@ -115,7 +147,7 @@ Lane SHALL migrate `~/.config/tern` config to `~/.config/lane` on first run.
 - **THEN** Lane copies the config and uses it
 
 ### Requirement: Security
-Lane SHALL open only http and https; custom handlers SHALL run as argv, never through a shell. Lane SHALL judge a URL by a strict parse that never repairs malformed input into a different origin, SHALL classify a host as private or local on its canonical form, SHALL read a link document only when it is a regular file, and SHALL expand a URL placeholder only where the placeholder is a whole token.
+Lane SHALL open only http and https; custom handlers SHALL run as argv, never through a shell. Lane SHALL judge a URL by a strict parse that never repairs malformed input into a different origin, SHALL classify a host as private or local on its canonical form, SHALL read a link document only when it is a regular file, and SHALL expand a URL placeholder only where the placeholder is a whole token. A Flatpak `--command` value SHALL be a bare name or a path under `/app`, never an interpreter, and the reference SHALL NOT be a runtime. A custom handler SHALL NOT be a program that only forwards links to the default browser.
 
 #### Scenario: Refuse file URL
 - **WHEN** Lane receives a `file:` or `javascript:` URL
@@ -167,13 +199,33 @@ Lane SHALL open only http and https; custom handlers SHALL run as argv, never th
 - **WHEN** a custom argument is `--user-data-dir=%user`
 - **THEN** it is passed unchanged, while `%u` and `--url=%u` expand to the URL
 
+#### Scenario: Flatpak command outside the app
+- **WHEN** a target runs `flatpak run --command=/tmp/evil com.brave.Browser`
+- **THEN** Lane refuses to launch it, while `--command=brave` still launches
+
+#### Scenario: Handler that forwards to the default browser
+- **WHEN** the user adds `xdg-open $url` as a custom handler
+- **THEN** Lane rejects it and says why
+- **AND** a hand-edited one is not launched while Lane is the default browser
+
+#### Scenario: Versioned interpreter
+- **WHEN** a custom handler's executable is `python3.12`
+- **THEN** Lane rejects it
+
+#### Scenario: Refused handler already in the configuration
+- **WHEN** config.json holds a custom handler Lane refuses, and Lane saves its settings
+- **THEN** the handler is never offered or launched, and its entry is still in config.json
+
 ### Requirement: Strip tracking parameters
-When tracking parameter stripping is enabled (`stripTrackingParams: true`), Lane SHALL remove well-known surveillance and campaign query parameters from HTTP and HTTPS URLs before matching rules or routing to a destination. Non-tracking query parameters SHALL remain unmodified in their exact byte order and encoding. The rest of the URL (scheme, host, path, fragment) SHALL NOT be re-encoded or altered.
+When tracking parameter stripping is enabled (`stripTrackingParams: true`), Lane SHALL remove well-known surveillance and campaign query parameters from HTTP and HTTPS URLs before matching rules or routing to a destination. Non-tracking query parameters SHALL remain unmodified in their exact byte order and encoding. The rest of the URL (scheme, host, path, fragment) SHALL NOT be re-encoded or altered. Parameters are separated by `&` only; `;` is data.
+
+Lane SHALL remove identity keys, which landing pages read to recognise the reader, from `matchUrl` only and SHALL keep them in `openUrl`. Every other listed key is removed from both.
 
 The stripping rule SHALL match:
 1. Any query parameter whose percent-decoded key starts with `utm_` (case-insensitive).
-2. Known global tracker keys (case-insensitive): `fbclid`, `gclid`, `gbraid`, `wbraid`, `msclkid`, `twclid`, `mc_eid`, `mc_cid`, `mkt_tok`, `_ga`, `_gl`, `dclid`, `yclid`, `ttclid`, `li_fat_id`, `_hsenc`, `_hsmi`, `oly_enc_id`, `oly_anon_id`, `vero_id`, `rb_clickid`, `s_cid`, `wickedid`, `igshid`; plus any key with prefix `hsa_` (case-insensitive). `ref` is NOT a tracker and is never stripped.
+2. Known global tracker keys (case-insensitive): `fbclid`, `gclid`, `gbraid`, `wbraid`, `msclkid`, `twclid`, `_ga`, `_gl`, `dclid`, `yclid`, `ttclid`, `li_fat_id`, `rb_clickid`, `s_cid`, `wickedid`, `igshid`; plus any key with prefix `hsa_` (case-insensitive). `ref` is NOT a tracker and is never stripped.
 3. Host-scoped tracker keys: `si` SHALL be stripped only when the host is `youtube.com`, `youtu.be`, `music.youtube.com`, or `open.spotify.com`.
+4. Identity keys (case-insensitive, `matchUrl` only): `mkt_tok`, `mc_eid`, `mc_cid`, `_hsenc`, `_hsmi`, `oly_enc_id`, `oly_anon_id`, `vero_id`.
 
 #### Scenario: Campaign tracking parameters stripped
 - **WHEN** Lane processes a URL containing `https://example.com/article?utm_source=twitter&id=42&fbclid=xyz`
@@ -205,7 +257,13 @@ The stripping rule SHALL match:
 - **AND** `openUnwrapped` is `false`
 - **THEN** trackers are stripped from `matchUrl` for rule evaluation, but `openUrl` remains the original O365 wrapper
 
----
+#### Scenario: Identity key survives in the opened URL
+- **WHEN** Lane processes `https://example.com/lp?mkt_tok=abc&utm_source=x`
+- **THEN** `matchUrl` is `https://example.com/lp` and `openUrl` is `https://example.com/lp?mkt_tok=abc`
+
+#### Scenario: Semicolon is data
+- **WHEN** Lane processes `https://example.com/?q=foo;utm_source=bar`
+- **THEN** the URL is left unmodified
 
 ### Requirement: Open in private window shortcut
 While the picker overlay is displayed and a target is selected, pressing `Alt+P` SHALL resolve that target's exact private counterpart and launch it without saving to remembered destinations. If the target has no private counterpart, Lane SHALL fail closed.
@@ -309,6 +367,11 @@ Lane SHALL show a tray icon on platforms with a status-icon mechanism; activatin
 - **WHEN** the user opens the status-item menu on macOS
 - **THEN** it offers "Settings", "Rediscover browsers" and "Quit Lane"
 
+#### Scenario: Clipboard entry follows the clipboard
+- **WHEN** the user copies a URL in another app and then opens the tray menu
+- **THEN** "Open clipboard URL" is enabled
+- **AND** Lane does not read the clipboard before the user opens the menu or asks for the clipboard URL
+
 ### Requirement: Application metadata
 Lane SHALL set its application name, version, organization, and desktop-file identity directly on the application object without KDE metadata classes. The displayed version SHALL equal the CMake project version and the Overview page SHALL continue to show the PolyForm Noncommercial license notice.
 
@@ -354,6 +417,10 @@ The settings window SHALL present the same page model (Overview, Browsers & apps
 - **WHEN** two rename edits finish in the same millisecond
 - **THEN** both renames persist
 
+#### Scenario: Keyboard reorder
+- **WHEN** the user focuses a row's drag handle in Browsers & apps and presses Up or Down
+- **THEN** the row moves one place, keeps focus, and the new order is saved
+
 ### Requirement: Platform styling without KDE QML runtime
 The UI SHALL use the Fusion Qt Quick Controls style for its widgets and SHALL take its colors, fonts, and icons from the platform theme; it SHALL NOT require any KDE QML module at runtime.
 
@@ -365,12 +432,28 @@ The UI SHALL use the Fusion Qt Quick Controls style for its widgets and SHALL ta
 - **WHEN** Lane runs on any host without Kirigami installed
 - **THEN** the UI renders fully usable with zero `org.kde` imports resolved at runtime
 
+#### Scenario: Icon missing from the theme
+- **WHEN** the system icon theme has no icon by the requested name
+- **THEN** Lane draws its own symbol in the text color instead of a blank gap
+
+#### Scenario: Semantic text contrast
+- **WHEN** a warning or error text is shown on a light or dark window background
+- **THEN** its contrast is at least 4.5:1
+
 ### Requirement: Single in-flight click
-Lane SHALL resolve one click at a time. While a link is being resolved, Lane SHALL queue later opens, SHALL ignore pointer and keyboard input, and SHALL defer `--rediscover` and `--settings` until that click is applied. A D-Bus `Open` carrying several URIs SHALL give each URI the activation token it arrived with. When Lane is quitting, it SHALL NOT route, launch or drain queued links.
+Lane SHALL resolve one click at a time. The daemon SHALL expand short links without blocking its event loop. While a link is being expanded, Lane SHALL queue later opens and SHALL defer `--rediscover` and `--settings` until that click is applied. A queued link SHALL NOT replace a picker the earlier click left up, nor launch ahead of it. An older picker keeps acting on its own link until the "Expanding link" card replaces it, because the newest click wins. A D-Bus `Open` carrying several URIs SHALL give each URI the activation token it arrived with. When Lane is quitting, it SHALL NOT route, launch or drain queued links.
+
+#### Scenario: Second link during expansion
+- **WHEN** another link is clicked while a short link is being expanded
+- **THEN** the first is routed when its answer arrives, and the second after it
+
+#### Scenario: Second link while the first ends in the picker
+- **WHEN** a second link is queued and the first leaves the picker up
+- **THEN** the second opens after that picker closes
 
 #### Scenario: Input during unshorten
-- **WHEN** a shortened link is being resolved and the user presses Return on a still-visible picker
-- **THEN** the previous picker does not launch and the new click is the one routed
+- **WHEN** the user presses Return on an older picker before the "Expanding link" card replaces it
+- **THEN** the previous link opens, as shown, and the new link is still routed when its answer arrives
 
 #### Scenario: Quit during unshorten
 - **WHEN** Lane is asked to quit while it is resolving a link
@@ -426,7 +509,7 @@ Lane SHALL open Settings for first-run onboarding at most once. An explicit Sett
 - **THEN** the later launch does not open Settings again
 
 ### Requirement: QML load failure is recoverable
-When a Lane window's QML fails to load, Lane SHALL discard the failed engine so the next request to show that window retries.
+When a Lane window's QML fails to load, Lane SHALL discard the failed engine so the next request to show that window retries, and SHALL notify the user.
 
 #### Scenario: Retry after failure
 - **WHEN** the picker QML fails to load once and is then fixed
@@ -440,19 +523,19 @@ State read by Qt's image-loader thread SHALL be published as a complete value an
 - **THEN** no icon request observes a partially built path table
 
 ### Requirement: macOS key hints match the real shortcuts
-On macOS the picker footer, empty-state hints and the accessible names and descriptions of the picker controls SHALL show the macOS key names for the shortcuts that actually fire, taken from one per-platform table that also drives the shortcuts, so hint and shortcut cannot drift. Linux strings SHALL be unchanged. Escape SHALL still clear a non-empty field before cancelling, and digit keys, Return and arrows SHALL behave as on Linux.
+On macOS the picker key list, tooltips, empty-state hints and the accessible names and descriptions of the picker controls SHALL show the macOS key names for the shortcuts that actually fire, taken from one per-platform table that also drives the shortcuts, so hint and shortcut cannot drift. Linux strings SHALL be unchanged. Escape SHALL still clear a non-empty field before cancelling, and digit keys, Return and arrows SHALL behave as on Linux.
 
 #### Scenario: Copy shortcut
 - **WHEN** the picker has focus on macOS and the user presses Command+C
-- **THEN** the current URL is copied and the footer and accessible description name Command+C, not Control+C
+- **THEN** the current URL is copied and the key list and accessible description name Command+C, not Control+C
 
 #### Scenario: Letter shortcuts with a focused text field
-- **WHEN** the filter field has focus and the user presses each macOS letter shortcut shown in the footer
+- **WHEN** the filter field has focus and the user presses each macOS letter shortcut shown in the key list
 - **THEN** its action fires and no stray character appears in the field
 
 #### Scenario: Accessible names follow the table
 - **WHEN** an accessibility client reads the email or private-window control on macOS
-- **THEN** the shortcut it announces is the same one shown in the footer
+- **THEN** the shortcut it announces is the same one shown in the key list
 
 #### Scenario: Escape ladder
 - **WHEN** the filter field is non-empty and the user presses Escape twice
@@ -518,3 +601,386 @@ On macOS the picker, Hold and Settings SHALL follow the system light or dark app
 #### Scenario: Pointer on the second display
 - **WHERE** a second display is attached and the pointer is on it when a link opens the picker
 - **THEN** the picker appears on that display
+
+### Requirement: Rules page tells the truth about unusable references
+The Rules page SHALL show when a rule or remembered destination cannot take effect, and SHALL NOT display a different value in place of one it does not recognise.
+
+#### Scenario: Hidden destination
+- **WHEN** a rule or remembered destination points at a target the user hid
+- **THEN** the page says the target is hidden, and "Clear broken entries" does not remove it
+
+#### Scenario: Unknown Activity
+- **WHEN** a rule names an Activity that no running Activity has as id or name
+- **THEN** the page shows that value as unknown, not "Any activity"
+
+### Requirement: Clipboard host detection
+Lane SHALL treat scheme-less clipboard text as a link only when its host is a public IPv4 address or ends in a TLD-shaped label, and SHALL refuse a bare name ending in a common file extension.
+
+#### Scenario: File name
+- **WHEN** the clipboard holds `invoice.zip`, `main.cpp` or `v1.2`
+- **THEN** Lane does not offer to open it
+
+#### Scenario: Deliberate address
+- **WHEN** the clipboard holds `example.zip/x`
+- **THEN** Lane opens `https://example.zip/x`
+
+### Requirement: Rule order is priority
+Lane SHALL use the first rule in the saved order that matches a link and has a usable target. When the picker policy is `conflict` or `always` and matching rules name different targets, Lane SHALL show the picker instead. Settings SHALL let the user move a rule up or down by keyboard and mouse and SHALL save the order. A rule with an empty pattern SHALL match nothing.
+
+#### Scenario: First match
+- **WHEN** two rules match a link, name different targets, and the picker policy is `no-rule`
+- **THEN** Lane opens the link in the target of the upper rule
+
+#### Scenario: Move a rule
+- **WHEN** the user presses Move down on a rule
+- **THEN** the rule and focus move together and the new order is saved
+
+#### Scenario: New rule
+- **WHEN** the user presses Add rule
+- **THEN** an empty rule appears with its pattern field focused, and it matches no link
+
+### Requirement: Excluding a browser
+Lane SHALL let the user turn off an installed browser as a whole. Every target of that browser, including ones discovered later, SHALL behave as a hidden target and SHALL be left out of the Destinations and Private windows lists. Per-target hidden choices SHALL NOT change.
+
+#### Scenario: Turn a browser off
+- **WHEN** the user switches Firefox off in the Browsers section
+- **THEN** none of its profiles, containers or private windows appear in the picker or the lists, and Firefox stays in the Browsers section
+
+#### Scenario: Turn it back on
+- **WHEN** the user switches it on again
+- **THEN** its targets return with the hidden choices they had before
+
+#### Scenario: The fallback target belongs to it
+- **WHEN** the chosen fallback target is in a turned-off browser
+- **THEN** Settings states that it is not used and names the target used instead
+
+### Requirement: Test a link in Settings
+The Rules page SHALL show where an entered link would go and why, deciding it the same way as `lane --explain`, and SHALL NOT open anything or make a network request while doing so.
+
+#### Scenario: Rule
+- **WHEN** the user enters a link that a rule matches
+- **THEN** the page names the destination and the rule
+
+#### Scenario: Refused link
+- **WHEN** the user enters a link Lane would not open
+- **THEN** the page says it is refused
+
+#### Scenario: Short link
+- **WHEN** the user enters a short link and expansion is on
+- **THEN** the page says a real click expands it first, without expanding it
+
+### Requirement: Short link expansion is visible and cancellable
+When expanding a short link takes longer than about 150 ms, Lane SHALL show an "Expanding link" card, and Esc SHALL cancel the expansion and open the picker for the short link itself. Rules SHALL apply to the expanded link. A redirect answer that arrives after cancel or quit SHALL be ignored.
+
+#### Scenario: Fast answer
+- **WHEN** the shortener answers within 150 ms
+- **THEN** no card is shown
+
+#### Scenario: Cancel
+- **WHEN** the card is showing and the user presses Esc
+- **THEN** the picker opens for the short link, and a later answer changes nothing
+
+### Requirement: The picker reports link changes
+When the URL the picker will open differs from the clicked one because Lane removed tracking parameters, unwrapped an Outlook link or expanded a short link, the picker SHALL show one line saying which, and SHALL offer "Open original" (Alt+O), which opens the clicked link in the selected destination under the same safety checks. Otherwise it SHALL show neither.
+
+#### Scenario: Cleaned link
+- **WHEN** the picker shows a link Lane removed two tracking parameters from
+- **THEN** it says "Removed 2 tracking parameters", and Alt+O opens the link with them
+
+#### Scenario: Wrapper opened as it is
+- **WHEN** an Outlook link is unwrapped for matching only
+- **THEN** the picker shows no change line
+
+### Requirement: Bulk editing destinations
+Browsers & apps SHALL offer a select mode on Destinations in which the user can show, hide and move several destinations at once. Moved destinations SHALL form one block that keeps their relative order. The selection SHALL survive the list refreshing, and SHALL drop destinations that no longer exist.
+
+#### Scenario: Move several to the top
+- **WHEN** the user selects several rows and chooses Move to top
+- **THEN** they become the first rows in their current relative order
+
+#### Scenario: Drag a selection
+- **WHEN** the user drags the handle of a selected row
+- **THEN** every selected row moves to the drop position
+
+#### Scenario: Range while filtered
+- **WHEN** a search filter is active and the user Shift+clicks a second row
+- **THEN** only the shown rows between the two are selected
+
+#### Scenario: Leaving
+- **WHEN** the user presses Escape or Done
+- **THEN** select mode ends and the selection is cleared
+
+### Requirement: Shift asks for the picker
+On macOS and Windows, a web link that arrives while Shift is held SHALL show the picker, whatever rules, remembered choices, the default target or the pause before opening would do. The key SHALL be read by the process the click reached first. Where the OS cannot report it, Lane SHALL NOT mention it in Settings.
+
+#### Scenario: Rule overridden once
+- **WHEN** a link that matches a rule arrives with Shift held
+- **THEN** the picker is shown and nothing is launched
+
+#### Scenario: Forwarded between processes
+- **WHEN** a second Lane process started with Shift held forwards its link
+- **THEN** the running Lane treats the link as held with Shift
+
+#### Scenario: Unsafe link
+- **WHEN** an unsafe link arrives with Shift held
+- **THEN** the picker still shows the blocked warning
+
+### Requirement: Recent links
+The tray menu SHALL list the last 10 links that reached Lane, newest first and without repeats, and choosing one SHALL show the picker for it. The list SHALL be held in memory only, SHALL NOT be written to disk, config or logs, and labels SHALL NOT contain user info or a query string. The menu SHALL offer "Clear", and Preferences SHALL be able to turn the list off, which empties it. A blocked link SHALL NOT be listed. A link opened in a private window, by any route, SHALL be removed from the list.
+
+#### Scenario: Reopen a link
+- **WHEN** the user chooses a recent link
+- **THEN** the picker opens for that link
+
+#### Scenario: Opened privately
+- **WHEN** a listed link is opened in a private window
+- **THEN** it is no longer listed
+
+#### Scenario: Secrets left out of the label
+- **WHEN** a link with a query string is listed
+- **THEN** its label shows the host and path only
+
+#### Scenario: Turned off
+- **WHEN** the user turns recent links off
+- **THEN** the list is emptied and the menu entry is hidden
+
+### Requirement: Edit the link in the picker
+The picker SHALL let the user edit the link (Alt+L). The field SHALL hold the address as it was before link rewrites, so that applying it never rewrites it twice while a newly typed address is still rewritten. While an edited short link is being expanded the picker SHALL be hidden. Enter SHALL run the edited address through the same pipeline as a clicked link and show the picker for the result without opening it. Esc SHALL restore the previous link. An address that is not a safe http or https URL SHALL be refused with a visible reason. While editing, controls that would open or share the previous link SHALL be disabled.
+
+#### Scenario: Edited address
+- **WHEN** the user applies an edited address with a tracking parameter
+- **THEN** the picker shows it cleaned and nothing is launched
+
+#### Scenario: Refused address
+- **WHEN** the user applies a file or javascript address
+- **THEN** the picker says why and keeps the previous link
+
+#### Scenario: Escape
+- **WHEN** the user presses Esc while editing
+- **THEN** the field closes and the picker stays open with the previous link
+
+### Requirement: Discover snap browser profiles
+Lane SHALL read the profiles of the Firefox and Chromium snaps from
+`~/snap/<name>/common/`, and SHALL keep them separate from native and Flatpak
+installs of the same browser.
+
+#### Scenario: Snap beside a native install
+- **WHEN** both a deb Firefox and the Firefox snap have profiles
+- **THEN** each desktop entry lists only its own profiles
+- **AND** a saved `browser:firefox_firefox:default` id opens the snap's default profile
+
+### Requirement: Discover profiles of more Chromium browsers
+Lane SHALL list the profiles of Helium, Yandex Browser and the Beta, Dev and
+Canary channels of Chrome and Edge from each one's own user data directory, and
+of Opera GX on macOS.
+
+#### Scenario: Chrome Beta beside stable Chrome
+- **WHEN** both are installed
+- **THEN** each lists only its own profiles
+
+### Requirement: Export and import settings
+Settings SHALL export the config file format to a file the user picks and SHALL import such a file. Import SHALL refuse a file over 1 MB, one that is not a JSON object with Lane keys, or one with a value of the wrong type. Before changing anything it SHALL show the number of rules, custom destinations and remembered sites, every custom command line and link rewrite, and the rules whose destination is missing, and SHALL wait for confirmation. It SHALL keep the old file as a timestamped backup, write atomically, and SHALL NOT change the default browser or start at login.
+
+#### Scenario: Cancel
+- **WHEN** the user cancels after seeing the summary
+- **THEN** nothing changes
+
+#### Scenario: Refused file
+- **WHEN** the file cannot be used
+- **THEN** the page says why and the settings are as before
+
+#### Scenario: Confirm
+- **WHEN** the user confirms
+- **THEN** the imported settings apply at once and the old file is kept beside the new one
+
+### Requirement: Open in a new window
+Pressing Alt+N (Option+N on macOS) in the picker SHALL open the link in a new window of the highlighted Gecko or Chromium profile, with the URL as one argument, and SHALL honour "Always for this site". For any other destination, containers included, the picker SHALL stay open and say the option is unavailable.
+
+#### Scenario: Profile
+- **WHEN** the user highlights a browser profile and presses Alt+N
+- **THEN** the browser is asked for a new window with that profile
+
+#### Scenario: Unsupported
+- **WHEN** the user presses Alt+N on a container, web app or custom app
+- **THEN** nothing opens and the picker says why
+
+### Requirement: Picker key list
+The picker SHALL keep its footer to the Copy and Email buttons, a button that opens the key list, and the Escape hint. Pressing "?" with an empty filter field, or that button, SHALL show in place of the destinations every picker action with its shortcut, each operable by mouse, keyboard and screen reader. While the list is shown, number keys and Return in the filter field SHALL NOT open a destination, and Escape SHALL return to the destinations.
+
+#### Scenario: Open and close
+- **WHEN** the filter is empty and the user presses "?" and then Escape
+- **THEN** the key list appears and then the destinations return with the picker still open
+
+#### Scenario: No invisible pick
+- **WHEN** the key list is shown and the user presses 1
+- **THEN** the destinations return and nothing is opened
+
+#### Scenario: Private window by mouse
+- **WHEN** the user opens the key list and clicks "Private window"
+- **THEN** it acts on the selected destination as Alt+P does
+
+### Requirement: Checkboxes and switches answer a screen reader
+A screen reader's toggle or press action on a checkbox or switch SHALL change the setting it shows, as a click does.
+
+#### Scenario: Press the Always checkbox
+- **WHEN** an accessibility client presses "Always for" in the picker
+- **THEN** the box is ticked and the choice will be remembered
+
+### Requirement: Failed hand-off keeps the link
+When a Lane process cannot hand its command to the running instance and cannot
+become the running instance, it SHALL show a window that names the problem,
+shows any link it was given and offers to copy it. It SHALL NOT open a browser,
+SHALL NOT end another process and SHALL NOT log the link. Failures that follow
+while the window is open SHALL add their links to it. A start with --daemon
+SHALL show nothing.
+
+#### Scenario: Running instance does not answer
+- **WHEN** a link is opened and the running Lane does not acknowledge it
+- **THEN** a window shows the link with a button that copies it
+
+#### Scenario: More clicks while the window is open
+- **WHEN** another link fails the same way
+- **THEN** it appears in the same window
+
+#### Scenario: Background start
+- **WHEN** lane --daemon cannot reach the running instance
+- **THEN** it exits without a window
+
+### Requirement: Rules by sending app
+On Windows a program rule SHALL match the file name of the app that opened the link. Lane SHALL treat the sender as unknown when it cannot be certain: the parent is a shell, a broker, a shared web view or Lane itself, its process id was reused, or it cannot be read. An unknown sender SHALL match no program rule. The sender SHALL NOT be written to logs or disk. The Rules page SHALL offer program rules only where the sender can be seen, and `lane --explain` SHALL accept a sender with `--from`.
+
+#### Scenario: Link from an app
+- **WHEN** a program rule names `slack` and Slack opens a link
+- **THEN** the link opens in the rule's destination
+
+#### Scenario: Handed on by the shell
+- **WHEN** the parent of the started process is `explorer.exe`
+- **THEN** no program rule matches
+
+### Requirement: Address and domain patterns
+For plain patterns in Domain or Path scope, a host followed by "/" (an http or https scheme is allowed) SHALL match that host or a subdomain with that path or one below it, at segment boundaries. A Domain pattern with an inner dot SHALL match only whole host labels. The Rules page SHALL say when a regular expression is invalid. Clicks, --explain and Test a link SHALL use the same matcher.
+
+#### Scenario: Owner path
+- **WHEN** the pattern is github.com/bitskc
+- **THEN** https://github.com/bitskc/lane matches and https://github.com/bitskc-other does not
+
+#### Scenario: Short domain
+- **WHEN** a Domain pattern is x.com
+- **THEN** dropbox.com does not match
+
+### Requirement: Installed and removed browsers
+Lane SHALL rescan by itself after a program is installed or removed, without polling, and SHALL NOT rescan while the picker is open or a link is being routed.
+
+#### Scenario: A browser is installed while the picker is open
+- **WHEN** a browser is installed while the picker is open
+- **THEN** the list stays as it is until the picker closes, and then includes the new browser
+
+#### Scenario: A browser is removed
+- **WHEN** a browser is uninstalled while Lane is running
+- **THEN** it leaves the list without the user choosing Rediscover
+
+### Requirement: Rules that can never apply are pointed out
+The Rules page SHALL say when an enabled rule can never apply because an enabled rule above it with a usable destination matches everything it does, and SHALL say nothing when that is not certain. Where the picker policy asks about disagreeing rules, a rule with a different destination from the one above still counts and SHALL NOT be noted.
+
+#### Scenario: Broad above narrow
+- **WHEN** "example.com" is above "docs.example.com" with another destination and the policy does not ask
+- **THEN** the lower rule names the upper one and offers to move above it
+
+#### Scenario: Asking policy
+- **WHEN** the same two rules are used with the "conflict" or "always" policy
+- **THEN** there is no note
+
+### Requirement: Failed launch offers the link again
+When a destination fails to start, Lane SHALL rescan destinations and show the
+picker for the same link, without the failed destination, saying which one did
+not open. It SHALL NOT open any destination until the user chooses one, SHALL
+wait while another link has the picker or hold bar, and SHALL do this once per
+link: a second failure only notifies. After a failed private open the link
+SHALL NOT enter recent links.
+
+#### Scenario: Browser is gone
+- **WHEN** a rule, a remembered choice or the user picks a destination that does not start
+- **THEN** the picker shows that link and says it could not open there
+
+#### Scenario: Private open fails
+- **WHEN** a private window fails to start
+- **THEN** the picker returns, nothing opens and the link is not listed in recent links
+
+### Requirement: Offered destination when the path names no owner
+When the first path segment is all digits, one or two characters, or a locale such as en-us, the picker SHALL offer the host alone as the destination to remember, except on github.com, gitlab.com, bitbucket.org and codeberg.org.
+
+#### Scenario: Section letter
+- **WHEN** the link is reddit.com/r/kde
+- **THEN** the offered destination is reddit.com
+
+#### Scenario: Short owner on a code host
+- **WHEN** the link is github.com/ab/repo
+- **THEN** the offered destination is github.com/ab
+
+### Requirement: Choose again after a silent open
+When a link opens without the picker because of a saved choice, a rule, a web
+app or the fallback, the launch notification SHALL say why and SHALL offer
+"Choose again", which shows the picker for that link. Where notifications have
+no buttons, clicking the message SHALL do it. Lane SHALL keep only the newest
+such link, in memory only, and SHALL drop it once used. A private open SHALL
+NOT offer the action or state a reason. With notifications off nothing SHALL be
+kept.
+
+#### Scenario: Wrong browser from a saved choice
+- **WHEN** a link opens because of a saved choice and the user chooses "Choose again"
+- **THEN** the picker shows that link and nothing opens until a destination is picked
+
+#### Scenario: Older notification
+- **WHEN** a newer link has opened silently since
+- **THEN** the older notification's action does nothing
+
+### Requirement: Always for links from an app
+When the sender of a link is known, the picker SHALL offer, in its key list and as Alt+F, to always open links from that app in the chosen destination, and SHALL show a checkbox line for it only while it is on. Choosing it SHALL add a program rule that goes above broader program rules and below link rules already listed, shown on the Rules page, and SHALL notify the user naming the app and destination without claiming it overrides higher rules. It SHALL NOT be checked together with "Always for" the site. A private-window pick or an action SHALL NOT add a rule.
+
+#### Scenario: Next link from the app
+- **WHEN** the user ticks it and picks a browser
+- **THEN** the next link from that app opens there without the picker
+
+### Requirement: Always is offered only where it works
+For a local or private address, and for a link a rule decides, the picker SHALL disable "Always", say why, and SHALL NOT let the shortcut tick it. Picking a destination SHALL still open the link once.
+
+#### Scenario: Local address
+- **WHEN** the picker shows for `http://localhost:3000/`
+- **THEN** the box reads "Not remembered for local addresses" and Alt+A does nothing
+
+#### Scenario: A rule matches
+- **WHEN** the picker is forced for a link a rule matches
+- **THEN** the box reads "A rule already decides this link" and the picked destination opens once
+
+### Requirement: A stored choice can be seen and changed
+When a remembered destination applies to the link in the picker, the picker SHALL name it and offer to forget it, and picking with "Always" ticked SHALL replace it. Otherwise the picker SHALL NOT show the line. Settings SHALL let each remembered entry be sent to another destination or forgotten.
+
+#### Scenario: Replace
+- **WHEN** `example.com` is remembered and the user ticks "Always" and picks another destination for `example.com/a/b`
+- **THEN** the `example.com` entry points at the new destination and no narrower entry is added
+
+#### Scenario: Forget
+- **WHEN** the user presses Forget
+- **THEN** the entry is removed and the picker stays open
+
+### Requirement: Suggested follows routing
+The suggested row SHALL be the destination of a matching rule, else the remembered destination, else a matching web app.
+
+#### Scenario: Remembered beats a web app
+- **WHEN** a site has both a remembered destination and a web app
+- **THEN** the remembered destination is suggested
+
+### Requirement: Containers edited in the browser
+Lane SHALL offer a profile's containers as they are at the time of the click, SHALL keep their ids across renames, and SHALL NOT open a container that was deleted.
+
+#### Scenario: Renamed while Lane is running
+- **WHEN** a container is renamed in the browser and a link goes to it
+- **THEN** it is opened by its new name, and what was saved for it still applies
+
+#### Scenario: Deleted while the picker is open
+- **WHEN** a deleted container is picked
+- **THEN** nothing is created and the picker returns for the same link
+
+#### Scenario: The file cannot be read
+- **WHEN** containers.json is missing or half written
+- **THEN** the containers last read stay listed

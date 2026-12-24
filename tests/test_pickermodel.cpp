@@ -72,6 +72,24 @@ private Q_SLOTS:
         QCOMPARE(m.targetAt(0).id, QStringLiteral("pwa:gh"));
         QCOMPARE(m.suggestedIndex(), 0);
     }
+    void everyTypedWordMustAppearSomewhere()
+    {
+        Target bank = makeTarget(QStringLiteral("browser:zen:def:bank"), Kind::Container, QStringLiteral("Banking"));
+        bank.browserName = QStringLiteral("Zen");
+        PickerModel m;
+        m.reset({bank, makeTarget(QStringLiteral("browser:ff:work"), Kind::BrowserProfile, QStringLiteral("Firefox"))});
+
+        m.setFilter(QStringLiteral("zen bank"));
+        QCOMPARE(m.rowCount(), 1);
+        QCOMPARE(m.targetAt(0).id, QStringLiteral("browser:zen:def:bank"));
+        m.setFilter(QStringLiteral(" BANK  zen "));
+        QCOMPARE(m.rowCount(), 1);
+        m.setFilter(QStringLiteral("zen work"));
+        QCOMPARE(m.rowCount(), 0);
+        m.setFilter(QStringLiteral("   "));
+        QCOMPARE(m.rowCount(), 2);
+    }
+
     void filteredOutSuggestionClearsIndex()
     {
         PickerModel m;

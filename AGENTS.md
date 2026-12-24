@@ -32,7 +32,10 @@ and stays resident. It is not a lightweight one-shot CLI that exits after
 the reload.
 Flatpak-packaged browsers (Zen, Firefox, Brave, and others) are discovered
 too; their profile data lives under `~/.var/app/<app-id>/` instead of the
-native paths. To restart the whole process instead:
+native paths. The Firefox and Chromium snaps keep theirs under
+`~/snap/<name>/common/`. Firefox profile groups come from
+`Profile Groups/<StoreID>.sqlite` beside `profiles.ini`, opened read-only;
+without it, only what `profiles.ini` names is listed. To restart the whole process instead:
 
 ```bash
 pkill -f "lane --daemon"
@@ -49,6 +52,7 @@ Top-level keys:
   "pickerPolicy": "no-rule",
   "closeOnFocusLoss": true,
   "showUrl": true,
+  "recentLinks": true,
   "toast": true,
   "unwrapO365": true,
   "unshorten": true,
@@ -62,6 +66,7 @@ Top-level keys:
   "activityRoutingEnabled": false,
   "defaultTargetId": "",
   "hiddenTargetIds": [],
+  "hiddenBrowsers": [],
   "targetOrder": [],
   "targetAliases": {},
   "remembered": {},
@@ -92,6 +97,8 @@ and shows the picker. Rules skip the hold and open immediately.
 ### rules
 
 Array of rule objects. Rules are checked in order. First match wins.
+With `pickerPolicy` `"conflict"` or `"always"`, matching rules that point
+to different targets open the picker instead.
 
 ```json
 {
@@ -109,11 +116,18 @@ Array of rule objects. Rules are checked in order. First match wins.
 rule is limited to. Only in effect while `activityRoutingEnabled` is
 true; an empty or missing value applies the rule in every Activity.
 
-- `scope`: `"any"`, `"domain"`, or `"path"`. Path scope matches the full
-  URL path, not just the host.
-- `location`: `"url"` (the only value that can match; `"title"` and
-  `"process"` are parsed for compatibility but cannot match on Wayland
-  because the active caller identity is not available).
+- `scope`: `"any"`, `"domain"`, or `"path"`: the whole URL, the host, or
+  the path and query. Plain patterns match any piece of that, with two
+  exceptions in `domain` and `path` scope:
+  - A pattern with a host before a `/` (or a pasted `https://` address)
+    matches that host or its subdomains, plus the path from there on, whole
+    segments only: `github.com/bitskc` matches `/bitskc/lane`, not
+    `/bitskc-other`.
+  - A `domain` pattern with a dot matches whole labels: `x.com` matches
+    `api.x.com`, not `dropbox.com`.
+- `location`: `"url"` (default), or `"process"` to match the program a link
+  came from (Windows only, for example `slack.exe`; an uncertain sender
+  matches nothing). `"title"` is parsed for compatibility and never matches.
 - `regex`: if true, `pattern` is a regular expression. Keep regex
   patterns anchored and length-capped. Avoid patterns that can match
   arbitrarily long strings.
@@ -210,6 +224,22 @@ inside an `ext+container:name=...&url=...` query value rather than
 passed on its own. You don't need to do anything with this when
 writing a rule; just set `targetId` to the container's ID.
 
+### firstRunSteps
+
+Written only for a new install, while the first-run checklist is on the
+Overview page. Do not add it to an existing config. Removing it dismisses the
+checklist.
+
+### hiddenBrowsers
+
+Array of browsers that are turned off as a whole. Every profile,
+container and private window of a listed browser is hidden, including
+ones created later. Each entry is the desktop file name without
+`.desktop` (`firefox`, `org.mozilla.firefox`), `macapp:<bundle id>`
+on macOS or `winapp:<registered name>` on Windows. It is the part of a `browser:` target id after `browser:` and
+before the profile. `hiddenTargetIds` is left alone, so turning the
+browser back on restores the earlier per-target choices.
+
 ### targetOrder
 
 Array of target IDs in display order. The picker shows one flat list in
@@ -245,6 +275,7 @@ lane --help                    # print usage and exit
 lane --config-path             # print the config file path and exit
 lane --list                    # print targets: id, name, exec, kind
 lane --explain https://example.com   # print the routing decision for a URL
+lane --explain --from slack.exe https://example.com   # as if that app sent it
 lane --settings                # open settings
 lane --configure               # alias for --settings
 lane --rediscover              # reload config/rescan via running daemon (starts full process if none)

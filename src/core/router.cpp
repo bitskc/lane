@@ -142,6 +142,44 @@ static QList<const Target *> pwaMatches(const Click &click, const QList<Target> 
     return out;
 }
 
+// The policies under which matching rules that disagree get the picker.
+static bool asksOnConflict(PickerPolicy policy)
+{
+    return policy == PickerPolicy::Conflict || policy == PickerPolicy::Always;
+}
+
+int shadowingRule(const QList<Target> &targets, const Config &config, int row)
+{
+    if (row < 0 || row >= config.rules.size()) {
+        return -1;
+    }
+    const Rule &lower = config.rules.at(row);
+    const Target *target = findTarget(targets, lower.targetId);
+    if (!lower.enabled || !target || target->hidden) {
+        return -1;
+    }
+    for (int i = 0; i < row; ++i) {
+        const Rule &upper = config.rules.at(i);
+        const Target *t = findTarget(targets, upper.targetId);
+        if (!upper.enabled || !t || t->hidden || !ruleCovers(upper, lower)) {
+            continue;
+        }
+        // Another Activity rules it out. So does "any Activity" above a scoped
+        // rule while routing is on: matchingRules() prefers the scoped one.
+        const QString above = upper.activity.trimmed();
+        if (above.compare(lower.activity.trimmed(), Qt::CaseInsensitive) != 0
+            && (!above.isEmpty() || config.activityRoutingEnabled)) {
+            continue;
+        }
+        // Where Lane asks, a rule pointing elsewhere still brings up the picker.
+        if (asksOnConflict(config.pickerPolicy) && t != target) {
+            continue;
+        }
+        return i;
+    }
+    return -1;
+}
+
 static QList<QPair<const Rule *, const Target *>> matchingRules(const Click &click, const QList<Target> &targets, const Config &config)
 {
     QList<QPair<const Rule *, const Target *>> out;
@@ -176,18 +214,21 @@ static QList<QPair<const Rule *, const Target *>> matchingRules(const Click &cli
 QList<Target> rankForPicker(const Click &click, const QList<Target> &targets, const Config &config)
 {
     // The suggestion is what route() would auto-open if the picker were
-    // not in the way -- a web app whose scope covers the clicked site,
-    // else the remembered target for this host. It earns the "Suggested"
+    // not in the way -- a rule, else the remembered target, else a web app
+    // whose scope covers the clicked site. It earns the "Suggested"
     // badge and the initial selection, but it does NOT float to row 0:
     // row order is the user's list from Settings (config.targetOrder)
     // followed by unlisted targets in discovery order, so a matching PWA
     // can sit below a browser the user dragged above it.
     QString suggestedId;
+    const auto rules = matchingRules(click, targets, config);
     const auto pwas = pwaMatches(click, targets);
-    if (!pwas.isEmpty()) {
-        suggestedId = pwas.front()->id;
+    if (!rules.isEmpty()) {
+        suggestedId = rules.front().second->id;
     } else if (const Target *t = firstLiveRemembered(targets, config, click.matchUrl)) {
         suggestedId = t->id;
+    } else if (!pwas.isEmpty()) {
+        suggestedId = pwas.front()->id;
     }
 
     QList<Target> ranked;
@@ -208,10 +249,10 @@ QList<Target> rankForPicker(const Click &click, const QList<Target> &targets, co
     };
 
     for (const auto &id : config.targetOrder) {
-        // Exact ids only: Settings sorts by the target's own id, and an
-        // alias entry must not give the picker a different order.
+        // Settings sorts by the target's own id, or else its former one. Any
+        // other alias entry must not give the picker a different order.
         const Target *t = findTarget(targets, id);
-        if (t && t->id == id) {
+        if (t && (t->id == id || (t->formerId() == id && !config.targetOrder.contains(t->id)))) {
             push(*t);
         }
     }
@@ -227,49 +268,29 @@ Decision route(Click click, const QList<Target> &targets, const Config &config)
     d.pickerTargets = rankForPicker(click, targets, config);
 
     const QString open = click.openUrl.isEmpty() ? click.matchUrl : click.openUrl;
-    if (click.forcePicker) {
-        d.action = Decision::Action::Pick;
-        d.reason = QStringLiteral("forced");
-        return d;
-    }
     if (!open.isEmpty() && !isSafeOpenUrl(open)) {
         d.action = Decision::Action::Pick;
         d.reason = QStringLiteral("blocked");
         return d;
     }
-
-    const auto rules = matchingRules(click, targets, config);
-    if (rules.size() == 1) {
-        d.action = Decision::Action::Launch;
-        d.target = *rules.front().second;
-        d.ruleId = rules.front().first->id;
-        d.reason = QStringLiteral("rule");
+    if (click.forcePicker) {
+        d.action = Decision::Action::Pick;
+        d.reason = QStringLiteral("forced");
         return d;
     }
-    if (rules.size() > 1) {
-        const QString firstId = rules.front().second->id;
-        bool conflict = false;
-        for (const auto &r : rules) {
-            if (r.second->id != firstId) {
-                conflict = true;
-                break;
-            }
-        }
-        if (!conflict) {
-            d.action = Decision::Action::Launch;
-            d.target = *rules.front().second;
-            d.ruleId = rules.front().first->id;
-            d.reason = QStringLiteral("rule");
-            return d;
-        }
-        if (config.pickerPolicy != PickerPolicy::Never) {
+
+    const auto rules = matchingRules(click, targets, config);
+    if (!rules.isEmpty()) {
+        // The first matching rule wins. Only the two policies that ask for
+        // the picker here get it when matching rules disagree.
+        const bool conflict = std::any_of(rules.begin(), rules.end(), [&rules](const auto &r) {
+            return r.second->id != rules.front().second->id;
+        });
+        if (asksOnConflict(config.pickerPolicy) && conflict) {
             d.action = Decision::Action::Pick;
             d.reason = QStringLiteral("conflict");
             return d;
         }
-        // pickerPolicy is Never: the user asked to never see the picker, so
-        // a genuine conflict still honors the first matching rule rather
-        // than falling through past it.
         d.action = Decision::Action::Launch;
         d.target = *rules.front().second;
         d.ruleId = rules.front().first->id;
@@ -327,6 +348,18 @@ Decision route(Click click, const QList<Target> &targets, const Config &config)
     d.action = Decision::Action::Pick;
     d.reason = QStringLiteral("empty");
     return d;
+}
+
+Explanation explainLink(const QString &url, const QList<Target> &targets, const Config &config,
+                        const UnshortenFn &unshorten, const QString &activityId, const QString &activityName, const QString &sender)
+{
+    Explanation e;
+    e.click = runPipeline(url, config, unshorten);
+    e.click.activityId = activityId;
+    e.click.activityName = activityName;
+    e.click.processName = sender;
+    e.decision = route(e.click, targets, config);
+    return e;
 }
 
 } // namespace Lane

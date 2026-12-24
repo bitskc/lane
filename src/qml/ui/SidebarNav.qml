@@ -48,7 +48,7 @@ ListView {
         required property string iconName
 
         width: nav.width
-        height: 36
+        height: Theme.px(36)
         highlighted: navItem.ListView.isCurrentItem
         onClicked: nav.activate(navItem.index)
 
@@ -73,14 +73,14 @@ ListView {
             spacing: 8
             LaneIcon {
                 iconName: navItem.iconName
-                Layout.preferredWidth: 16
-                Layout.preferredHeight: 16
+                Layout.preferredWidth: Theme.px(16)
+                Layout.preferredHeight: Theme.px(16)
                 Layout.leftMargin: 8
                 Layout.alignment: Qt.AlignVCenter
             }
             QQC.Label {
                 text: navItem.label
-                font.pixelSize: 13
+                font.pixelSize: Theme.px(13)
                 font.weight: navItem.highlighted ? Font.DemiBold : Font.Normal
                 Layout.fillWidth: true
                 Layout.rightMargin: 8

@@ -3,6 +3,7 @@
 #include "urlutil.h"
 
 #include <algorithm>
+#include <atomic>
 #include <initializer_list>
 
 #include <QDir>
@@ -18,6 +19,10 @@
 #include <QMutex>
 #include <QStandardPaths>
 #include <QSet>
+#include <QSqlDatabase>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QUrl>
 #include <QDebug>
 #include <QRegularExpression>
 #include <QVariant>
@@ -503,6 +508,14 @@ bool isBetterDesktopApp(const DesktopApp &candidate, const DesktopApp &current, 
     return candidate.id.compare(current.id, Qt::CaseInsensitive) < 0;
 }
 
+// "firefox" for /snap/bin/firefox, empty for anything that is not a snap.
+// Arch and Fedora mount snaps under /var/lib/snapd/snap instead of /snap.
+QString snapName(const QString &program)
+{
+    static const QRegularExpression bin(QStringLiteral("^(?:/var/lib/snapd)?/snap/bin/([^/.]+)[^/]*$"));
+    return bin.match(program).captured(1);
+}
+
 struct Fingerprint {
     Engine engine = Engine::Generic;
     QString dataDir;
@@ -512,7 +525,13 @@ struct Fingerprint {
 Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
 {
     Fingerprint fp;
-    const QString exec = firstToken(app.execLine).toLower();
+    const bool winRoots = !paths.localAppData.isEmpty();
+    QString exec = firstToken(app.execLine).toLower();
+    if (winRoots) {
+        // Browsers often live in the user's folder there, and a user called
+        // Zendaya does not make Chrome a Zen.
+        exec = QFileInfo(exec).fileName();
+    }
     const QString name = app.name.toLower();
     const QString id = app.id.toLower();
     const QString blob = exec + QLatin1Char(' ') + name + QLatin1Char(' ') + id + QLatin1Char(' ') + app.wmClass.toLower();
@@ -590,48 +609,92 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
         const char *macBrand = nullptr;
         std::initializer_list<RootCandidate> linux;
         std::initializer_list<const char *> mac; // relative to applicationSupport
+        const char *win;                         // relative to AppData
         const char *flatpakRel = "";             // ~/.var/app/<id>/<flatpakRel>, gecko only
+        const char *snapRel = nullptr;           // ~/snap/<name>/common/<snapRel>
     };
     static const RootRule rootRules[] = {
         {{"zen"}, nullptr, Engine::Gecko, "Zen", nullptr,
-         {{RootBase::ConfigHome, "zen"}, {RootBase::Home, ".zen"}}, {"zen", "Zen"}, ".zen"},
+         {{RootBase::ConfigHome, "zen"}, {RootBase::Home, ".zen"}}, {"zen", "Zen"}, "Roaming/zen", ".zen"},
         {{"librewolf"}, nullptr, Engine::Gecko, "LibreWolf", nullptr,
          {{RootBase::ConfigHome, "librewolf"}, {RootBase::Home, ".librewolf"}}, {"LibreWolf"},
-         ".librewolf"},
+         "Roaming/librewolf", ".librewolf"},
         {{"floorp"}, nullptr, Engine::Gecko, "Floorp", nullptr,
-         {{RootBase::Home, ".floorp"}, {RootBase::ConfigHome, "floorp"}}, {"Floorp"}, ".floorp"},
+         {{RootBase::Home, ".floorp"}, {RootBase::ConfigHome, "floorp"}}, {"Floorp"}, "Roaming/Floorp", ".floorp"},
         {{"waterfox"}, nullptr, Engine::Gecko, "Waterfox", nullptr,
-         {{RootBase::Home, ".waterfox"}}, {"Waterfox"}, ".waterfox"},
+         {{RootBase::Home, ".waterfox"}}, {"Waterfox"}, "Roaming/Waterfox", ".waterfox"},
         {{"firefox"}, "pwa", Engine::Gecko, "Firefox", nullptr,
          {{RootBase::ConfigHome, "mozilla/firefox"}, {RootBase::Home, ".mozilla/firefox"}},
-         {"Firefox"}, ".mozilla/firefox"},
+         {"Firefox"}, "Roaming/Mozilla/Firefox", ".mozilla/firefox", ".mozilla/firefox"},
         {{"brave", "browser.beta"}, nullptr, Engine::Chromium, "Brave", "Brave Beta",
-         {{RootBase::ConfigHome, "BraveSoftware/Brave-Browser"}}, {"BraveSoftware/Brave-Browser-Beta"}},
+         {{RootBase::ConfigHome, "BraveSoftware/Brave-Browser"}}, {"BraveSoftware/Brave-Browser-Beta"},
+         "Local/BraveSoftware/Brave-Browser-Beta/User Data"},
         {{"brave"}, nullptr, Engine::Chromium, "Brave", nullptr,
-         {{RootBase::ConfigHome, "BraveSoftware/Brave-Browser"}}, {"BraveSoftware/Brave-Browser"}},
+         {{RootBase::ConfigHome, "BraveSoftware/Brave-Browser"}}, {"BraveSoftware/Brave-Browser"},
+         "Local/BraveSoftware/Brave-Browser/User Data"},
+        // Preview channels each have their own store, and their names also match
+        // the stable needles below.
+        {{"google-chrome-beta"}, nullptr, Engine::Chromium, "Chrome Beta", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-beta"}}, {"Google/Chrome Beta"}, "Local/Google/Chrome Beta/User Data"},
+        {{"google chrome beta"}, nullptr, Engine::Chromium, "Chrome Beta", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-beta"}}, {"Google/Chrome Beta"}, "Local/Google/Chrome Beta/User Data"},
+        {{"google-chrome-unstable"}, nullptr, Engine::Chromium, "Chrome Dev", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-unstable"}}, {"Google/Chrome Dev"}, "Local/Google/Chrome Dev/User Data"},
+        {{"google chrome dev"}, nullptr, Engine::Chromium, "Chrome Dev", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-unstable"}}, {"Google/Chrome Dev"}, "Local/Google/Chrome Dev/User Data"},
+        {{"google-chrome-canary"}, nullptr, Engine::Chromium, "Chrome Canary", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-canary"}}, {"Google/Chrome Canary"}, "Local/Google/Chrome SxS/User Data"},
+        {{"google chrome canary"}, nullptr, Engine::Chromium, "Chrome Canary", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-canary"}}, {"Google/Chrome Canary"}, "Local/Google/Chrome SxS/User Data"},
+        {{"microsoft-edge-beta"}, nullptr, Engine::Chromium, "Edge Beta", nullptr,
+         {{RootBase::ConfigHome, "microsoft-edge-beta"}}, {"Microsoft Edge Beta"}, "Local/Microsoft/Edge Beta/User Data"},
+        {{"microsoft edge beta"}, nullptr, Engine::Chromium, "Edge Beta", nullptr,
+         {{RootBase::ConfigHome, "microsoft-edge-beta"}}, {"Microsoft Edge Beta"}, "Local/Microsoft/Edge Beta/User Data"},
+        {{"microsoft-edge-dev"}, nullptr, Engine::Chromium, "Edge Dev", nullptr,
+         {{RootBase::ConfigHome, "microsoft-edge-dev"}}, {"Microsoft Edge Dev"}, "Local/Microsoft/Edge Dev/User Data"},
+        {{"microsoft edge dev"}, nullptr, Engine::Chromium, "Edge Dev", nullptr,
+         {{RootBase::ConfigHome, "microsoft-edge-dev"}}, {"Microsoft Edge Dev"}, "Local/Microsoft/Edge Dev/User Data"},
+        {{"microsoft edge canary"}, nullptr, Engine::Chromium, "Edge Canary", nullptr,
+         {}, {"Microsoft Edge Canary"}, "Local/Microsoft/Edge SxS/User Data"},
         {{"google-chrome"}, nullptr, Engine::Chromium, "Chrome", nullptr,
-         {{RootBase::ConfigHome, "google-chrome"}}, {"Google/Chrome"}},
+         {{RootBase::ConfigHome, "google-chrome"}}, {"Google/Chrome"}, "Local/Google/Chrome/User Data"},
         {{"google chrome"}, nullptr, Engine::Chromium, "Chrome", nullptr,
-         {{RootBase::ConfigHome, "google-chrome"}}, {"Google/Chrome"}},
+         {{RootBase::ConfigHome, "google-chrome"}}, {"Google/Chrome"}, "Local/Google/Chrome/User Data"},
         {{"chromium"}, nullptr, Engine::Chromium, "Chromium", nullptr,
-         {{RootBase::ConfigHome, "chromium"}}, {"Chromium"}},
+         {{RootBase::ConfigHome, "chromium"}}, {"Chromium"}, "Local/Chromium/User Data", "", "chromium"},
         {{"microsoft-edge"}, nullptr, Engine::Chromium, "Edge", nullptr,
-         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}},
+         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}, "Local/Microsoft/Edge/User Data"},
         {{"microsoft edge"}, nullptr, Engine::Chromium, "Edge", nullptr,
-         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}},
+         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}, "Local/Microsoft/Edge/User Data"},
         {{"msedge"}, nullptr, Engine::Chromium, "Edge", nullptr,
-         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}},
+         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}, "Local/Microsoft/Edge/User Data"},
         {{"vivaldi"}, nullptr, Engine::Chromium, "Vivaldi", nullptr,
-         {{RootBase::ConfigHome, "vivaldi"}}, {"Vivaldi"}},
+         {{RootBase::ConfigHome, "vivaldi"}}, {"Vivaldi"}, "Local/Vivaldi/User Data"},
+        // Opera GX's folder on Windows is not confirmed, so it gets no profiles there.
+        {{"opera gx"}, nullptr, Engine::Chromium, "Opera GX", nullptr,
+         {}, {"com.operasoftware.OperaGX"}, ""},
         {{"opera"}, nullptr, Engine::Chromium, "Opera", nullptr,
-         {{RootBase::ConfigHome, "opera"}}, {"com.operasoftware.Opera"}},
+         {{RootBase::ConfigHome, "opera"}}, {"com.operasoftware.Opera"},
+         "Roaming/Opera Software/Opera Stable"},
         {{"thorium"}, nullptr, Engine::Chromium, "Thorium", nullptr,
-         {{RootBase::ConfigHome, "thorium"}}, {"Thorium"}},
+         {{RootBase::ConfigHome, "thorium"}}, {"Thorium"}, "Local/Thorium/User Data"},
+        {{"helium"}, nullptr, Engine::Chromium, "Helium", nullptr,
+         {{RootBase::ConfigHome, "net.imput.helium"}}, {"net.imput.helium"}, "Local/imput/Helium/User Data"},
+        {{"yandex"}, "yandex-browser-beta", Engine::Chromium, "Yandex", nullptr,
+         {{RootBase::ConfigHome, "yandex-browser"}}, {"Yandex/YandexBrowser"}, "Local/Yandex/YandexBrowser/User Data"},
     };
 
     const bool macRoots = !paths.applicationSupport.isEmpty();
+    auto winRoot = [&](const RootRule &r) -> QString {
+        const QString rel = QLatin1String(r.win);
+        return (rel.startsWith(QLatin1String("Local/")) ? paths.localAppData : paths.roamingAppData)
+            + rel.mid(rel.indexOf(QLatin1Char('/')));
+    };
     auto candidatesFor = [&](const RootRule &r) {
         QStringList out;
+        if (winRoots) {
+            return QStringList{winRoot(r)};
+        }
         if (macRoots) {
             for (const char *rel : r.mac) {
                 out << paths.applicationSupport + QLatin1Char('/') + QLatin1String(rel);
@@ -687,18 +750,41 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
                 break;
             }
         }
-        if (!matched || (r.antiNeedle && blob.contains(QLatin1String(r.antiNeedle)))) {
+        // A row with no Linux root is for macOS and Windows.
+        if (!matched || (!macRoots && !winRoots && !r.linux.size()) || (r.antiNeedle && blob.contains(QLatin1String(r.antiNeedle)))) {
             continue;
+        }
+        // Beta, Dev and Canary keep their profiles in folders of their own,
+        // where the names from the stable one would create empty profiles, so
+        // only a row for that channel may claim one. An empty Windows root
+        // means the folder is not confirmed.
+        static const QRegularExpression preview(QStringLiteral("\\b(beta|dev|developer|nightly|canary|sxs|gx)\\b"));
+        if (winRoots
+            && (!*r.win
+                || (r.engine == Engine::Chromium && name.contains(preview)
+                    && !QString::fromLatin1(r.brand).toLower().contains(preview)))) {
+            break;
         }
         const QString brand =
             QString::fromLatin1(macRoots && r.macBrand ? r.macBrand : r.brand);
-        if (r.engine == Engine::Gecko) {
+        const QString snap = snapName(execPrefix(app.execLine).program);
+        if (r.snapRel && !snap.isEmpty()) {
+            // Only the snap's own store: falling back to a native one would
+            // list the deb's profiles under the snap.
+            fp.engine = r.engine;
+            fp.brand = brand;
+            fp.dataDir = paths.home + QStringLiteral("/snap/") + snap + QStringLiteral("/common/")
+                + QLatin1String(r.snapRel);
+        } else if (r.engine == Engine::Gecko) {
             gecko(brand, candidatesFor(r), QLatin1String(r.flatpakRel));
         } else if (r.engine == Engine::Chromium) {
             const QString relDir = macRoots && r.mac.size()
                 ? QLatin1String(*r.mac.begin())
-                : QLatin1String(r.linux.begin()->rel);
+                : QLatin1String(r.linux.size() ? r.linux.begin()->rel : "");
             chromium(brand, relDir);
+            if (winRoots) {
+                fp.dataDir = winRoot(r);
+            }
         } else {
             fp.engine = Engine::Generic;
             fp.brand = brand;
@@ -792,6 +878,49 @@ QString containerL10nName(const QString &l10nId)
     return names.value(l10nId);
 }
 
+// Time and size only: this runs on every click.
+QString containersStamp(const QString &profileDir)
+{
+    const QFileInfo info(profileDir + QStringLiteral("/containers.json"));
+    return QString::number(info.lastModified().toMSecsSinceEpoch()) + QLatin1Char(':') + QString::number(info.size());
+}
+
+// The identities of a profile. A browser may be rewriting the file, or have
+// left it half written, so the last list that could be read is kept.
+QJsonArray containerIdentities(const QString &profileDir)
+{
+    static QMutex mutex;
+    static QHash<QString, QJsonArray> lastGood;
+    const QMutexLocker lock(&mutex);
+    QFile f(profileDir + QStringLiteral("/containers.json"));
+    if (f.open(QIODevice::ReadOnly)) {
+        const QJsonValue identities = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("identities"));
+        if (identities.isArray()) {
+            lastGood.insert(profileDir, identities.toArray());
+        }
+    }
+    return lastGood.value(profileDir);
+}
+
+// The name a container is opened by, or nothing for one that is not the user's.
+QString containerIdentityName(const QJsonObject &id)
+{
+    if (!id.value(QStringLiteral("public")).toBool()) {
+        return {};
+    }
+    QString name = id.value(QStringLiteral("name")).toString().trimmed();
+    if (name.isEmpty()) {
+        name = containerL10nName(id.value(QStringLiteral("l10nId")).toString());
+    }
+    return name.startsWith(QLatin1String("userContextIdInternal")) ? QString() : name;
+}
+
+QString containerLinkArg(const QString &name)
+{
+    return QStringLiteral("ext+container:name=") + QString::fromUtf8(QUrl::toPercentEncoding(name))
+        + QStringLiteral("&url=$urlEncoded");
+}
+
 enum class ContainerHandlerStatus { Present, Absent, Unknown };
 
 // A profile's containers.json lists every contextual identity Firefox/Zen
@@ -830,12 +959,12 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
     if (profile.profileDir.isEmpty()) {
         return out;
     }
-    QFile f(profile.profileDir + QStringLiteral("/containers.json"));
-    if (!f.open(QIODevice::ReadOnly)) {
+    // Stamped before reading, so a write in between is seen as a change.
+    const QString stamp = containersStamp(profile.profileDir);
+    const QJsonArray identities = containerIdentities(profile.profileDir);
+    if (identities.isEmpty()) {
         return out;
     }
-    const auto doc = QJsonDocument::fromJson(f.readAll());
-    const auto identities = doc.object().value(QStringLiteral("identities")).toArray();
 
     const auto handlerStatus = containerHandlerStatus(profile.profileDir);
     if (handlerStatus == ContainerHandlerStatus::Absent) {
@@ -870,18 +999,12 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
     QStringList droppedDupes;
     for (const auto &v : identities) {
         const auto id = v.toObject();
-        if (!id.value(QStringLiteral("public")).toBool()) {
-            continue;
-        }
         const int userContextId = id.value(QStringLiteral("userContextId")).toInt();
         if (seenIds.contains(userContextId)) {
             continue;
         }
-        QString name = id.value(QStringLiteral("name")).toString().trimmed();
+        const QString name = containerIdentityName(id);
         if (name.isEmpty()) {
-            name = containerL10nName(id.value(QStringLiteral("l10nId")).toString());
-        }
-        if (name.isEmpty() || name.startsWith(QLatin1String("userContextIdInternal"))) {
             continue;
         }
         const QString targetId = profile.id + QStringLiteral(":container:") + QString::number(userContextId);
@@ -902,12 +1025,11 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
         t.subtitle = browserName + QStringLiteral(" · ") + name;
         t.exec = profile.exec;
         t.environment = profile.environment;
-        const QString encodedName = QString::fromUtf8(QUrl::toPercentEncoding(name));
         t.args = argPrefix + QStringList{
             QStringLiteral("--profile"),
             launchProfileDir,
             QStringLiteral("--new-tab"),
-            QStringLiteral("ext+container:name=") + encodedName + QStringLiteral("&url=$urlEncoded"),
+            containerLinkArg(name),
         };
         t.icon = profile.icon;
         t.bundleId = profile.bundleId;
@@ -916,6 +1038,7 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
         t.profileDir = profile.profileDir;
         t.containerId = userContextId;
         t.containerName = name;
+        t.containersStamp = stamp;
         t.color = containerColor(id.value(QStringLiteral("color")).toString());
         out.append(t);
     }
@@ -923,6 +1046,59 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
         qInfo() << "Lane:" << profile.displayName() << "has duplicate container names in containers.json;"
                 << "keeping the first of each and hiding" << droppedDupes;
     }
+    return out;
+}
+
+struct GroupProfile {
+    QString path; // absolute
+    QString name;
+};
+
+// The profiles of one group made by Firefox's own profile manager, which
+// profiles.ini lists only one of. Empty when the database cannot be read, and
+// discovery then shows what profiles.ini says. Never writes to it.
+QList<GroupProfile> profileGroup(const QString &dataDir, const QString &storeId)
+{
+    // The id is part of a file name, and comes from a file Lane does not own.
+    static const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9-]+$"));
+    const QString file = dataDir + QStringLiteral("/Profile Groups/") + storeId + QStringLiteral(".sqlite");
+    if (!safeId.match(storeId).hasMatch() || !QFile::exists(file)) {
+        return {};
+    }
+    // A running Firefox has both side files, and only reading through them
+    // shows its latest changes. Without both, "immutable" stops SQLite from
+    // creating or locking anything.
+    const bool live = QFile::exists(file + QStringLiteral("-wal")) && QFile::exists(file + QStringLiteral("-shm"));
+    QUrl uri = QUrl::fromLocalFile(file);
+    uri.setQuery(live ? QStringLiteral("mode=ro") : QStringLiteral("immutable=1"));
+
+    static std::atomic<int> serial{0};
+    const QString connection = QStringLiteral("lane-profile-group-") + QString::number(++serial);
+    const QString root = QDir::cleanPath(dataDir);
+    QList<GroupProfile> out;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_URI;QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=100"));
+        db.setDatabaseName(uri.toString(QUrl::FullyEncoded));
+        bool ok = db.open();
+        if (ok) {
+            QSqlQuery query(db);
+            ok = query.exec(QStringLiteral("SELECT path, name FROM Profiles ORDER BY id"));
+            while (ok && query.next()) {
+                const QString rel = QDir::fromNativeSeparators(query.value(0).toString());
+                const QString path = QDir::cleanPath(root + QLatin1Char('/') + rel);
+                if (QDir::isRelativePath(rel) && path.startsWith(root + QLatin1Char('/'))) {
+                    out.append({path, query.value(1).toString().trimmed()});
+                }
+            }
+            ok = ok && !query.lastError().isValid();
+        }
+        if (!ok) {
+            qWarning() << "Lane: cannot read" << file << "- listing only what profiles.ini names";
+            out.clear();
+        }
+    }
+    QSqlDatabase::removeDatabase(connection);
     return out;
 }
 
@@ -1002,8 +1178,45 @@ QList<Target> geckoProfiles(const DesktopApp &app, const Fingerprint &fp, const 
         QString name;
         QString path;
         bool isDefault = false;
+        bool fromGroup = false; // name is the one Firefox's profile manager shows
     };
     QList<Row> rows;
+
+    // Read each profile group once. profiles.ini names only the profile of a
+    // group that was last in use, so its path changes as the user switches.
+    QHash<QString, QList<GroupProfile>> profileGroups; // ini section -> members
+    QHash<QString, QString> groupNames;                // path -> name
+    QSet<QString> storeIds;
+    for (const auto &g : groups) {
+        const QString storeId = g.startsWith(QLatin1String("Profile")) ? ini.value(g + QStringLiteral("/StoreID")).toString() : QString();
+        if (storeId.isEmpty() || storeIds.contains(storeId)) {
+            continue;
+        }
+        storeIds.insert(storeId);
+        const auto members = profileGroup(fp.dataDir, storeId);
+        for (const auto &m : members) {
+            groupNames.insert(m.path, m.name);
+        }
+        profileGroups.insert(g, members);
+    }
+
+    QSet<QString> keys; // ids are made from the folder name, so one row per name
+    auto addRow = [&](Row r) {
+        // Skip rows that are gone from disk, and rows that were never actually
+        // launched (no prefs.js yet).
+        const QString key = QFileInfo(r.path).fileName();
+        if (keys.contains(key) || !QDir(r.path).exists() || !QFile::exists(r.path + QStringLiteral("/prefs.js"))) {
+            return;
+        }
+        const QString groupName = groupNames.value(QDir::cleanPath(r.path));
+        if (!groupName.isEmpty()) {
+            r.name = groupName;
+            r.fromGroup = true;
+        }
+        keys.insert(key);
+        rows.append(r);
+    };
+
     for (const auto &g : groups) {
         if (!g.startsWith(QLatin1String("Profile"))) {
             continue;
@@ -1015,21 +1228,21 @@ QList<Target> geckoProfiles(const DesktopApp &app, const Fingerprint &fp, const 
         r.isDefault = ini.value(QStringLiteral("Default")).toInt() == 1;
         const bool relative = ini.value(QStringLiteral("IsRelative"), 1).toInt() == 1;
         ini.endGroup();
+        const QString iniPath = relative && !r.path.isEmpty() ? fp.dataDir + QLatin1Char('/') + r.path : r.path;
+        // The whole group goes where its entry is, in the database's order, so
+        // the list does not move when the user switches profile. The junk
+        // filters are not for these: the user made and named each one.
+        for (const auto &m : profileGroups.value(g)) {
+            addRow({m.name, m.path, r.isDefault && m.path == QDir::cleanPath(iniPath)});
+        }
         if (r.path.isEmpty() || junkProfilePath(r.path) || junkProfileName(r.name)) {
             continue;
         }
-        if (relative) {
-            r.path = fp.dataDir + QLatin1Char('/') + r.path;
-        }
+        r.path = iniPath;
         if (junkProfilePath(r.path)) {
             continue;
         }
-        // Skip rows profiles.ini still lists but that are gone from disk, and
-        // rows that were never actually launched (no prefs.js yet).
-        if (!QDir(r.path).exists() || !QFile::exists(r.path + QStringLiteral("/prefs.js"))) {
-            continue;
-        }
-        rows.append(r);
+        addRow(r);
     }
 
     for (const auto &r : rows) {
@@ -1045,7 +1258,7 @@ QList<Target> geckoProfiles(const DesktopApp &app, const Fingerprint &fp, const 
         t.id = QStringLiteral("browser:") + app.id + QLatin1Char(':') + key;
         t.kind = Kind::BrowserProfile;
         t.engine = Engine::Gecko;
-        t.name = geckoProfileLabel(r.name, key, isInstallDefault);
+        t.name = r.fromGroup ? r.name : geckoProfileLabel(r.name, key, isInstallDefault);
         t.browserName = fp.brand.isEmpty() ? app.name : fp.brand;
         t.subtitle = t.browserName + QStringLiteral(" · ") + t.name;
         t.exec = prefix.program;
@@ -1069,6 +1282,14 @@ QList<Target> geckoProfiles(const DesktopApp &app, const Fingerprint &fp, const 
             + QStringList{QStringLiteral("--profile"), launchProfileDir(r.path), QStringLiteral("--private-window"), QStringLiteral("$url")};
         priv.incognito = true;
         out.append(priv);
+    }
+    // Before Lane read ~/snap, a snap was a single ":default" entry. Keep
+    // rules saved against it working.
+    if (!snapName(prefix.program).isEmpty() && !out.isEmpty()) {
+        auto def = std::find_if(out.begin(), out.end(), [](const Target &t) {
+            return t.kind == Kind::BrowserProfile && t.isBrowserDefault && !t.incognito;
+        });
+        (def == out.end() ? out.begin() : def)->aliasIds << QStringLiteral("browser:") + app.id + QStringLiteral(":default");
     }
     return out;
 }
@@ -1136,7 +1357,9 @@ QList<Target> chromiumProfiles(const DesktopApp &app, const Fingerprint &fp)
         // verified on the port machine); its private flag is --inprivate.
         // Linux Edge keeps --incognito: the flag check is keyed on
         // bundleId, which only .app targets carry.
-        const QString privateFlag = app.bundleId == QLatin1String("com.microsoft.edgemac")
+        // Windows Edge documents --inprivate.
+        const QString privateFlag = app.bundleId.startsWith(QLatin1String("com.microsoft.edgemac"))
+                || (app.id.startsWith(QLatin1String("winapp:")) && fp.brand.startsWith(QLatin1String("Edge")))
             ? QStringLiteral("--inprivate")
             : QStringLiteral("--incognito");
         inc.args = argPrefix
@@ -1206,7 +1429,13 @@ QList<Target> discoverPwas(const DiscoveryPaths &paths)
     }
     const auto doc = QJsonDocument::fromJson(f.readAll());
     const auto sites = doc.object().value(QStringLiteral("sites")).toObject();
-    const QString exe = QStandardPaths::findExecutable(QStringLiteral("firefoxpwa"));
+    QString exe = QStandardPaths::findExecutable(QStringLiteral("firefoxpwa"));
+#ifdef Q_OS_WIN
+    if (exe.isEmpty()) { // its installer leaves PATH alone
+        exe = QStandardPaths::findExecutable(QStringLiteral("firefoxpwa"),
+                                             {qEnvironmentVariable("ProgramFiles") + QStringLiteral("/FirefoxPWA")});
+    }
+#endif
     for (auto it = sites.begin(); it != sites.end(); ++it) {
         const auto site = it.value().toObject();
         const auto manifest = site.value(QStringLiteral("manifest")).toObject();
@@ -1490,6 +1719,40 @@ QList<DesktopApp> scanMacBundles(const QStringList &dirs)
     return apps;
 }
 
+// Reads the browsers Windows lists under Default apps. Each key holds a name
+// and the command that starts the browser.
+QList<DesktopApp> scanWindowsBrowsers(const QStringList &registryKeys)
+{
+    QList<DesktopApp> apps;
+    for (const QString &key : registryKeys) {
+        const QSettings clients(key, QSettings::NativeFormat);
+        const QStringList ids = clients.childGroups();
+        for (const QString &id : ids) {
+            const QString command = clients.value(id + QStringLiteral("/shell/open/command/Default")).toString().trimmed();
+            // "C:\Program Files\...\x.exe" or, unquoted, up to the first .exe.
+            static const QRegularExpression program(QStringLiteral("^(?:\"([^\"]+)\"|(.+?\\.exe)\\b)"),
+                                                    QRegularExpression::CaseInsensitiveOption);
+            const auto match = program.match(command);
+            const QString exe = QDir::fromNativeSeparators(match.captured(1) + match.captured(2));
+            const QString file = QFileInfo(exe).fileName().toLower();
+            // Internet Explorer is still listed, but only opens Edge.
+            if (!QFileInfo(exe).isFile() || file == QLatin1String("lane.exe") || file == QLatin1String("iexplore.exe")) {
+                continue;
+            }
+            DesktopApp app;
+            app.id = QStringLiteral("winapp:") + id;
+            app.name = clients.value(id + QStringLiteral("/Default")).toString();
+            if (app.name.isEmpty()) {
+                app.name = id;
+            }
+            app.icon = QStringLiteral("exe:") + exe;
+            app.execLine = QLatin1Char('"') + exe + QLatin1Char('"');
+            apps.append(app);
+        }
+    }
+    return apps;
+}
+
 QList<Target> actionTargets()
 {
     Target copy;
@@ -1516,6 +1779,8 @@ QList<Target> actionTargets()
     // no leftover Linux argv.
     mail.exec = QStringLiteral("/usr/bin/open");
     mail.args = {QStringLiteral("$url")};
+#elif defined(Q_OS_WIN)
+    mail.exec = QStringLiteral("mailto:"); // launchTarget() has its own route
 #else
     mail.exec = QStringLiteral("xdg-email");
     mail.args = {QStringLiteral("--body"), QStringLiteral("$url")};
@@ -1569,6 +1834,36 @@ QByteArray readStdoutBounded(QProcess &proc, qsizetype maxBytes, int timeoutMs)
     return out;
 }
 
+bool containersChanged(const QList<Target> &targets)
+{
+    return std::any_of(targets.begin(), targets.end(), [](const Target &t) {
+        return !t.containersStamp.isEmpty() && t.containersStamp != containersStamp(t.profileDir);
+    });
+}
+
+bool refreshContainer(Target &target)
+{
+    if (target.kind != Kind::Container || target.containersStamp.isEmpty()) {
+        return true;
+    }
+    const QJsonArray identities = containerIdentities(target.profileDir);
+    for (const auto &v : identities) {
+        const auto id = v.toObject();
+        const QString name = containerIdentityName(id);
+        if (name.isEmpty() || id.value(QStringLiteral("userContextId")).toInt() != target.containerId) {
+            continue;
+        }
+        target.name = target.containerName = name;
+        for (QString &arg : target.args) {
+            if (arg.startsWith(QLatin1String("ext+container:"))) {
+                arg = containerLinkArg(name);
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
 QString macBundlePathForId(const QString &bundleId)
 {
     const QMutexLocker lock(&g_macBundlePathsMutex);
@@ -1581,6 +1876,18 @@ DiscoveryPaths defaultDiscoveryPaths()
     p.home = QDir::homePath();
     p.configHome = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
     p.dataHome = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+#ifdef Q_OS_WIN
+    if (QStandardPaths::isTestModeEnabled()) {
+        return p; // the registry cannot be faked, and a test must not open links in a real browser
+    }
+    // The user's own installs first. HKLM covers 32-bit programs as well.
+    p.browserKeys = {QStringLiteral("HKEY_CURRENT_USER\\Software\\Clients\\StartMenuInternet"),
+                     QStringLiteral("HKEY_LOCAL_MACHINE\\Software\\Clients\\StartMenuInternet")};
+    p.localAppData = QDir::fromNativeSeparators(qEnvironmentVariable("LOCALAPPDATA"));
+    p.roamingAppData = QDir::fromNativeSeparators(qEnvironmentVariable("APPDATA"));
+    p.dataHome = p.roamingAppData; // firefoxpwa
+    return p;
+#endif
     p.applicationDirs = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
 #ifdef Q_OS_MACOS
     // ~/Library/Application Support is also GenericDataLocation's
@@ -1605,6 +1912,8 @@ DiscoveryPaths defaultDiscoveryPaths()
         QStringLiteral("/var/lib/flatpak/exports/share/applications"),
     };
     p.applicationDirs << flatpakExportDirs;
+    // snapd's desktop files, for sessions whose XDG_DATA_DIRS lacks them.
+    p.applicationDirs << QStringLiteral("/var/lib/snapd/desktop/applications");
 
     // If flatpak itself is installed AND at least one export dir exists
     // (so some flatpak app is installed) but neither export dir handed
@@ -1632,6 +1941,7 @@ QList<Target> discoverTargets(const DiscoveryPaths &paths)
     QList<Target> out;
     auto apps = scanDesktopFiles(paths.applicationDirs);
     apps += scanMacBundles(paths.bundleDirs);
+    apps += scanWindowsBrowsers(paths.browserKeys);
 
     // Two desktop files can point at the same browser install and profile
     // store (e.g. an AUR "zen-bin" package shipping zen.desktop while a
@@ -1670,11 +1980,37 @@ QList<Target> discoverTargets(const DiscoveryPaths &paths)
             found = genericBrowser(group.app, group.fp);
             break;
         }
+        // Here rather than in the walkers, so no browser row can be missed.
+        for (auto &t : found) {
+            t.browserId = group.app.id;
+            t.browserIcon = group.app.icon;
+        }
         out.append(found);
     }
     out.append(discoverPwas(paths));
     out.append(actionTargets());
     return out;
+}
+
+QString desktopEntryName(const QStringList &dirs, const QString &desktopId)
+{
+    for (const QString &dir : dirs) {
+        QFile f(QDir(dir).filePath(desktopId));
+        if (!f.open(QIODevice::ReadOnly)) {
+            continue;
+        }
+        bool inEntry = false;
+        while (!f.atEnd()) {
+            const QString line = QString::fromUtf8(f.readLine()).trimmed();
+            if (line.startsWith(QLatin1Char('['))) {
+                inEntry = line == QLatin1String("[Desktop Entry]");
+            } else if (inEntry && line.startsWith(QLatin1String("Name="))) {
+                return line.mid(5);
+            }
+        }
+        break; // the first directory that has the file wins
+    }
+    return desktopId.endsWith(QLatin1String(".desktop")) ? desktopId.chopped(8) : desktopId;
 }
 
 QList<Target> applyConfigToTargets(QList<Target> targets, const Config &config)
@@ -1704,11 +2040,12 @@ QList<Target> applyConfigToTargets(QList<Target> targets, const Config &config)
     // config onto m_targets directly), so un-hiding a target has to
     // actually clear a previously-set true, not just leave it stuck.
     for (auto &t : targets) {
-        t.hidden = hidden.contains(t.id);
+        t.browserHidden = !t.browserId.isEmpty() && config.hiddenBrowsers.contains(t.browserId);
+        t.hidden = t.browserHidden || hidden.contains(t.id) || hidden.contains(t.formerId());
     }
 
     for (auto &t : targets) {
-        t.customName = config.targetAliases.value(t.id);
+        t.customName = config.targetAliases.value(t.id, config.targetAliases.value(t.formerId()));
     }
 
     if (!config.targetOrder.isEmpty()) {
@@ -1717,8 +2054,8 @@ QList<Target> applyConfigToTargets(QList<Target> targets, const Config &config)
             orderIndex.insert(config.targetOrder.at(i), i);
         }
         std::stable_sort(targets.begin(), targets.end(), [&orderIndex](const Target &a, const Target &b) {
-            const int ia = orderIndex.value(a.id, -1);
-            const int ib = orderIndex.value(b.id, -1);
+            const int ia = orderIndex.value(a.id, orderIndex.value(a.formerId(), -1));
+            const int ib = orderIndex.value(b.id, orderIndex.value(b.formerId(), -1));
             if (ia == -1 && ib == -1) {
                 return false;
             }
@@ -1735,7 +2072,7 @@ QList<Target> applyConfigToTargets(QList<Target> targets, const Config &config)
     return targets;
 }
 
-QStringList moveIdAmongSiblings(const QList<Target> &targets, const QString &id, int newIndex)
+QStringList moveIdsAmongSiblings(const QList<Target> &targets, const QStringList &ids, int newIndex)
 {
     QStringList fullOrder;
     fullOrder.reserve(targets.size());
@@ -1748,22 +2085,28 @@ QStringList moveIdAmongSiblings(const QList<Target> &targets, const QString &id,
     // container can sit above a browser and a web app below a custom app.
     // Incognito targets (their own collapsible section, never in the
     // picker) and Action targets (footer/shortcut bound, not rows) are
-    // landmarks that keep their slots while everyone else moves past.
+    // landmarks that keep their slots while everyone else moves past. So
+    // are the rows of a turned-off browser, which the list does not show.
     QList<int> siblingSlots;
     QStringList siblingIds;
     for (int i = 0; i < targets.size(); ++i) {
-        if (!targets.at(i).incognito && targets.at(i).kind != Kind::Action) {
+        if (!targets.at(i).incognito && !targets.at(i).browserHidden && targets.at(i).kind != Kind::Action) {
             siblingSlots.append(i);
             siblingIds << targets.at(i).id;
         }
     }
 
-    const int oldPos = siblingIds.indexOf(id);
-    if (oldPos < 0) {
+    QStringList block;
+    QStringList rest;
+    for (const auto &id : std::as_const(siblingIds)) {
+        (ids.contains(id) ? block : rest) << id;
+    }
+    if (block.isEmpty()) {
         return fullOrder;
     }
 
-    siblingIds.move(oldPos, qBound(0, newIndex, siblingIds.size() - 1));
+    const qsizetype at = std::clamp<qsizetype>(newIndex, 0, rest.size());
+    siblingIds = rest.mid(0, at) + block + rest.mid(at);
 
     for (int i = 0; i < siblingSlots.size(); ++i) {
         fullOrder[siblingSlots.at(i)] = siblingIds.at(i);

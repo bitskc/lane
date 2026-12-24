@@ -261,6 +261,11 @@ public:
         Q_UNUSED(iconName);
         Q_UNUSED(actionId);
 
+        // Without a bundle (a bare test binary) currentNotificationCenter aborts.
+        if (![[NSBundle mainBundle] bundleIdentifier]) {
+            return;
+        }
+
         UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
         static LaneNotificationDelegate *delegate = [LaneNotificationDelegate new];
         center.delegate = delegate;
@@ -482,6 +487,9 @@ public:
         Q_UNUSED(timeoutMs);
         done(QString());
     }
+
+    bool canReadShift() const override { return true; }
+    bool shiftHeld() const override { return ([NSEvent modifierFlags] & NSEventModifierFlagShift) != 0; }
 
     bool prefersReducedMotion() const override
     {

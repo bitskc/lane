@@ -10,6 +10,25 @@ class RuleModelTest : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    void appRuleReplacesItsOwnAndGoesAboveBroaderOnes()
+    {
+        RuleModel m;
+        m.addRule(QStringLiteral("a.example"), QStringLiteral("t1"));
+        m.addAppRule(QStringLiteral("slack.exe"), QStringLiteral("t1"));
+        QCOMPARE(m.rules().size(), 2);
+        m.addAppRule(QStringLiteral("Slack.exe"), QStringLiteral("t2"));
+        QCOMPARE(m.rules().size(), 2);
+        QCOMPARE(m.rules().last().targetId, QStringLiteral("t2"));
+        QVERIFY(m.rules().last().location == MatchLocation::ProcessName);
+
+        // A broader program rule above would win for ever.
+        m.setPattern(1, QStringLiteral("exe"));
+        m.addAppRule(QStringLiteral("slack.exe"), QStringLiteral("t3"));
+        QCOMPARE(m.rules().size(), 3);
+        QCOMPARE(m.rules().at(1).targetId, QStringLiteral("t3"));
+        QCOMPARE(m.rules().at(2).pattern, QStringLiteral("exe"));
+    }
+
     void editsReachTheRules()
     {
         RuleModel m;
@@ -44,6 +63,35 @@ private Q_SLOTS:
         QCOMPARE(m.rowCount(), 1);
         QCOMPARE(m.rules().at(0).id, r.id);
         QCOMPARE(changed.count(), 9);
+    }
+
+    void moveKeepsEveryRuleAndItsOrder()
+    {
+        RuleModel m;
+        QAbstractItemModelTester tester(&m, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        for (const char *p : {"a", "b", "c"}) {
+            m.addRule(QString::fromLatin1(p), QStringLiteral("t"));
+        }
+        const auto order = [&m] {
+            QString s;
+            for (const Rule &r : m.rules()) {
+                s += r.pattern;
+            }
+            return s;
+        };
+        QSignalSpy changed(&m, &RuleModel::rulesChanged);
+        QSignalSpy moved(&m, &QAbstractItemModel::rowsMoved);
+        m.move(0, 2);
+        QCOMPARE(order(), QStringLiteral("bca"));
+        m.move(2, 1);
+        QCOMPARE(order(), QStringLiteral("bac"));
+        QCOMPARE(moved.count(), 2);
+        QCOMPARE(changed.count(), 2);
+        m.move(0, -1);
+        m.move(2, 3);
+        m.move(1, 1);
+        QCOMPARE(order(), QStringLiteral("bac"));
+        QCOMPARE(changed.count(), 2);
     }
 
     void rowsOutOfRangeChangeNothing()

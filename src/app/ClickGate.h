@@ -10,10 +10,10 @@ namespace Lane
 // The ordering rules for one in-flight click, with no Qt event loop, window
 // or platform object in it, so they can be tested without a Controller.
 //
-// Controller::openUrl runs a nested event loop while a shortened link is
-// resolved. During that loop another link can arrive, and so can
-// --rediscover, --settings or a quit. This type decides what each of those
-// does. Controller owns one and only performs the side effects it names.
+// A short link is expanded asynchronously before Controller can route it. In
+// that time another link can arrive, and so can --rediscover, --settings or a
+// quit. This type decides what each of those does. Controller owns one and
+// only performs the side effects it names.
 class ClickGate
 {
 public:
@@ -26,6 +26,7 @@ public:
         QString url;
         bool forcePicker = false;
         QString activationToken;
+        QString sender; // app the link came from, empty when unknown
     };
 
     enum class Entry {
@@ -81,6 +82,9 @@ public:
 
     // The next queued link, if any and not quitting.
     bool takeNext(Pending *out);
+
+    // The user asked to quit what is pending: forget the queued links.
+    void clearPending() { m_pending.clear(); }
 
     // aboutToQuit. Drops everything that was waiting.
     void quit();

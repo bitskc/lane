@@ -45,6 +45,18 @@
     <binary>lane</binary>
   </provides>
   <releases>
+    <release version="0.4.0" date="2026-12-24">
+      <description>
+        <p>Windows support, and much more control over where links open.</p>
+        <ul>
+          <li>Lane runs on Windows, and can route by the app a link came from there</li>
+          <li>Turn off a whole browser, and select, move and hide many destinations at once</li>
+          <li>Reorder rules, test a link, and import rules from Hurl</li>
+          <li>A quieter picker with recent links, link editing and word search</li>
+          <li>Fixes for lost links and for renamed or deleted Firefox and Zen containers</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-09-28">
       <description>
         <p>Flatpak browser support and a picker that stays honest.</p>

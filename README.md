@@ -2,7 +2,7 @@
 
 Lane is a link router. It becomes your default browser, then sends each
 click to the right browser profile, web app, or custom handler. It runs
-on KDE Plasma (Linux) and macOS.
+on KDE Plasma (Linux), macOS and Windows.
 
 If you run Zen for personal stuff, Firefox for work, and a GitHub PWA
 for repos, Lane sorts that out without you thinking about it.
@@ -29,14 +29,18 @@ What changed between versions is in [CHANGELOG.md](CHANGELOG.md). Run
 ## What it does
 
 Lane discovers Gecko profiles (Firefox, Zen, LibreWolf, Floorp, Waterfox)
-and Chromium profiles (Brave, Chrome, Edge, Vivaldi, Opera), plus
-`firefoxpwa` sites. Flatpak-installed browsers are discovered too; their
+and Chromium profiles (Brave, Chrome, Edge, Vivaldi, Opera, Helium,
+Yandex), plus `firefoxpwa` sites. Flatpak-installed browsers are discovered too; their
 profiles live under `~/.var/app/<app-id>/`. Desktop `Name=` wins over the
 PWA manifest name.
 
 Zen and Firefox containers (contextual identities) show up as
 destinations too, wherever `containers.json` exists and the browser
 has a protocol-handler extension installed to act on them.
+
+Profiles made with Firefox's own profile manager are read from the
+database under `Profile Groups/`, which Lane opens read-only. This needs
+Qt's SQLite driver; Debian and Ubuntu package it as `libqt6sql6-sqlite`.
 
 Decision order: rules first, then remembered destination, then unique
 PWA if you prefer PWAs, then picker policy, then default.
@@ -80,14 +84,67 @@ know where you want it yet, so the picker overlay appears.
 1. Press 1 through 8 to pick a target by number. Or type to filter the
    list, then press Enter to confirm.
 2. Press Esc to cancel and do nothing.
+   Alt+N (Option+N on macOS) opens a browser profile in a new window.
 3. To remember this choice, press Alt+A or check "Always for
    github.com/bitskc". Next time you open a link to that destination,
    Lane skips the picker and opens it there directly.
+   The box is greyed out, with the reason, where it would do nothing: local
+   addresses and links a rule already decides.
+   When a choice is already stored for the link, the picker says "Always opens
+   in ..." with a "Forget" button, and ticking the box replaces it.
 4. The checkbox remembers the path, not just the host. Checking "Always
    for github.com/bitskc" remembers `github.com/bitskc` by default, not
    all of `github.com`. Press comma to narrow the path further, for
    example down to a specific repo. Press period to widen it back out.
-   The chevrons in the footer do the same thing with the mouse.
+   The chevrons beside the checkbox do the same thing with the mouse.
+5. When Lane changed the link (removed tracking parameters, unwrapped an
+   Outlook link or expanded a short link), a line under the address says so.
+   Press Alt+O or click "Open original" to open the link as you clicked it
+   in the selected destination.
+
+Every picker shortcut (on macOS, Option replaces Alt and Command replaces Ctrl).
+Press ? on an empty filter, or click "more", to see this list in the picker and
+run any of it with the mouse.
+
+| Key | Action |
+| --- | --- |
+| 1 to 8 | Open that row (empty filter) |
+| Up, Down, Enter | Move and open |
+| Alt+P | Open in a private window |
+| Alt+N | Open a browser profile in a new window |
+| Alt+A | Always for this site |
+| Alt+F | Always for links from this app (Windows, when the app is known) |
+| Comma, period | Narrow or widen what "Always" remembers |
+| Ctrl+C | Copy the link |
+| Alt+E | Email the link |
+| Alt+L | Edit the link |
+| Alt+O | Open the original link |
+| Alt+S, Alt+R | Settings, rescan (when no browsers are listed) |
+| ? | Show or hide this list |
+| Esc | Close the list, clear the filter, then cancel |
+
+On macOS and Windows, hold Shift while you click a link to get the picker even
+when a rule, a remembered choice or the default target would open it. Keep
+Shift down until the picker appears. Some apps use Shift-click for something
+else (a browser opens its own new window, an editor extends the selection), so
+the link never reaches Lane there. Linux cannot do this: Wayland does not let
+a background app see which keys are down.
+
+### Open a recent link again
+
+"Recent links" in the tray menu lists the last 10 links, newest first.
+Choosing one shows the picker for it. The list shows the address without user
+name or query string, is kept in memory only and is gone when Lane quits.
+"Clear" empties it, and Preferences can turn it off. Blocked links are not
+listed, and a link opened in a private window is left out or removed.
+
+### Edit a link before opening it
+
+Press Alt+L (Option+L on macOS) or click "Edit" to turn the address into a
+text field. Enter applies the new address, which goes through the same
+cleaning, expanding and safety checks as a clicked link, and the picker shows
+it. Esc restores the old one. Only http and https addresses without a user
+name or password are accepted.
 
 ### Stop a silent open
 
@@ -113,7 +170,8 @@ To add a rule in the UI:
 1. Open Settings and go to the Rules page in the sidebar.
 2. Click "Add rule".
 3. Set "When the link matches" to `github.com/bitskc`.
-4. Set "Look at" to "Path".
+4. Set "Look at" to "Path". This also covers everything below it, such as
+   `github.com/bitskc/lane`, but not `github.com/bitskc-other`.
 5. Set "Open in" to your work profile.
 6. Make sure "Enabled" is on.
 
@@ -123,10 +181,10 @@ hold.
 To add a rule by hand:
 
 1. Run `lane --list` to get the target ID for your work profile.
-2. Run `lane --explain https://github.com/bitskc/lane` to confirm the
-   URL matches your pattern.
-3. Edit `~/.config/lane/config.json` and add a rule object to the
+2. Edit `~/.config/lane/config.json` and add a rule object to the
    `rules` array with the pattern, scope `"path"`, and the target ID.
+3. Run `lane --explain https://github.com/bitskc/lane` to confirm the
+   URL matches your pattern: the `reason` line says `rule`.
 4. Run `lane --rediscover` so the running daemon reloads the file. Or
    restart the daemon if you prefer a clean process:
 
@@ -154,6 +212,13 @@ reload the file and rescan targets in the running daemon (via D-Bus when
 one is already up; otherwise it starts the full background process).
 Restarting the daemon (`pkill -f "lane --daemon"` then `lane --daemon &`)
 still works if you want a clean process.
+Export and Import under Preferences save these settings to a file and load
+them back. Import shows what the file brings before it replaces anything,
+and keeps the old file as `config.json.backup-<time>`.
+
+Coming from [Hurl](https://github.com/U-C-S/Hurl)? Give Import its
+`%APPDATA%\Hurl\UserSettings.json`: its rules are added after yours, and
+anything that cannot be carried over is listed.
 
 ## CLI
 
@@ -166,6 +231,7 @@ lane https://example.com          # route a URL
 lane -p https://example.com       # force the picker
 lane --pick https://example.com   # force the picker
 lane --explain https://claude.ai  # print the routing decision
+lane --explain --from slack.exe https://claude.ai  # as if Slack sent it (Windows rules)
 lane --config-path                # print the config file path
 lane --list                       # print discovered targets
 lane --settings                   # open settings
@@ -278,6 +344,42 @@ new entry.
 
 Launch Lane from the app menu, then click "Use Lane as default browser".
 Turn on "Start Lane when I log in" so the first click is instant.
+
+## Windows
+
+Unpack `lane-<version>-windows-x86_64.zip` to a folder you will keep, such as
+`%LOCALAPPDATA%\Programs\Lane`, and start `bin\lane.exe`. The program is not
+signed, so SmartScreen warns the first time. Click "Use Lane as default
+browser"; Windows Settings opens, where you choose Lane for HTTP and HTTPS.
+Turn on "Start Lane when I log in" so the first click is instant. If you move
+the folder, click the button and turn on "Start Lane when I log in" again.
+
+To update:
+
+1. Quit Lane from its tray icon.
+2. Unzip the new version.
+3. If the folder changed, click "Use Lane as default browser" and turn on
+   "Start Lane when I log in" again.
+
+A rule can look at the app a link came from: on the Rules page set "Match" to
+"The app it came from" and enter its program name, for example `slack.exe`.
+Windows names the app only when the app itself opened the link; when Explorer
+or another system program passed it on, or for web views such as the new
+Outlook, no such rule matches. When the app is known, the picker can also be
+told to always open links from it: press Alt+F, or pick it in the "?" list.
+That adds the rule for you; link rules higher on the Rules page still come
+first. Window title rules do not work. The configuration is in
+`%LOCALAPPDATA%\lane\config.json`.
+
+To build it, install Visual Studio with the C++ workload and Qt 6 for MSVC:
+
+```powershell
+cmake -S . -B build -A x64 "-DCMAKE_PREFIX_PATH=C:\Qt\6.8.3\msvc2022_64"
+cmake --build build --config Release
+$env:PATH = "C:\Qt\6.8.3\msvc2022_64\bin;$env:PATH"
+ctest --test-dir build -C Release --output-on-failure
+cpack --config build/CPackConfig.cmake -G ZIP -C Release -B dist
+```
 
 ## Build (macOS)
 
