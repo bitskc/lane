@@ -137,6 +137,27 @@ private Q_SLOTS:
         QVERIFY(savedConfig().hiddenBrowsers.isEmpty());
     }
 
+    // The second "Dev" container is merged into the first; its id is still
+    // saved in some configs. Changing the kept row leaves no trace of it.
+    void changesReplaceFormerIds()
+    {
+        const QString former = kFirefox + QStringLiteral(":container:2");
+        Config saved;
+        saved.hiddenTargetIds = {kContainer, former};
+        saved.targetAliases.insert(former, QStringLiteral("Old name"));
+        saved.defaultTargetId = former;
+        QVERIFY(saveConfig(defaultConfigPath(), saved));
+
+        Controller c;
+        QCOMPARE(c.defaultTargetId(), kContainer);
+        c.hideTarget(kContainer, false);
+        QVERIFY(savedConfig().hiddenTargetIds.isEmpty());
+        QVERIFY(c.targetIds().contains(kContainer));
+        c.renameTarget(kContainer, QString());
+        QVERIFY(savedConfig().targetAliases.isEmpty());
+        QVERIFY(!c.targetNames().contains(QStringLiteral("Old name")));
+    }
+
     void browserSwitchTurnsTheBrowserOff()
     {
         Controller c;
@@ -286,7 +307,8 @@ int main(int argc, char **argv)
     writeFile(gecko + QStringLiteral("profiles.ini"), "[Profile0]\nName=Work\nIsRelative=1\nPath=abc.Work\n");
     writeFile(gecko + QStringLiteral("abc.Work/prefs.js"), "\n");
     writeFile(gecko + QStringLiteral("abc.Work/containers.json"),
-              R"({"identities":[{"userContextId":1,"public":true,"name":"Dev","color":"blue"}]})");
+              R"({"identities":[{"userContextId":1,"public":true,"name":"Dev","color":"blue"},)"
+              R"({"userContextId":2,"public":true,"name":"Dev","color":"blue"}]})");
 
     QApplication app(argc, argv);
     TargetsPageTest test;

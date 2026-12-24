@@ -1974,11 +1974,11 @@ QList<Target> applyConfigToTargets(QList<Target> targets, const Config &config)
     // actually clear a previously-set true, not just leave it stuck.
     for (auto &t : targets) {
         t.browserHidden = !t.browserId.isEmpty() && config.hiddenBrowsers.contains(t.browserId);
-        t.hidden = t.browserHidden || hidden.contains(t.id);
+        t.hidden = t.browserHidden || hidden.contains(t.id) || hidden.contains(t.formerId());
     }
 
     for (auto &t : targets) {
-        t.customName = config.targetAliases.value(t.id);
+        t.customName = config.targetAliases.value(t.id, config.targetAliases.value(t.formerId()));
     }
 
     if (!config.targetOrder.isEmpty()) {
@@ -1987,8 +1987,8 @@ QList<Target> applyConfigToTargets(QList<Target> targets, const Config &config)
             orderIndex.insert(config.targetOrder.at(i), i);
         }
         std::stable_sort(targets.begin(), targets.end(), [&orderIndex](const Target &a, const Target &b) {
-            const int ia = orderIndex.value(a.id, -1);
-            const int ib = orderIndex.value(b.id, -1);
+            const int ia = orderIndex.value(a.id, orderIndex.value(a.formerId(), -1));
+            const int ib = orderIndex.value(b.id, orderIndex.value(b.formerId(), -1));
             if (ia == -1 && ib == -1) {
                 return false;
             }

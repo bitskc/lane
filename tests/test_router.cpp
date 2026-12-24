@@ -435,6 +435,18 @@ private Q_SLOTS:
         QCOMPARE(defaultTarget(targets, byDefault)->id, dev.id);
     }
 
+    void pickerOrderFollowsFormerIds()
+    {
+        Target profile = makeBrowser(QStringLiteral("browser:firefox_firefox:abc"), QStringLiteral("Me"), true);
+        profile.aliasIds = {QStringLiteral("browser:firefox_firefox:default")};
+        const QList<Target> targets{makeBrowser(QStringLiteral("browser:zen:def"), QStringLiteral("Default")), profile};
+        Config cfg;
+        cfg.targetOrder = {profile.aliasIds.first(), targets.first().id};
+        Click c;
+        c.matchUrl = QStringLiteral("https://example.com/");
+        QCOMPARE(rankForPicker(c, targets, cfg).first().id, profile.id);
+    }
+
     void pickerExcludesCopyActionEvenWhenPinnedInTargetOrder()
     {
         QList<Target> targets{makeBrowser(QStringLiteral("browser:zen:def"), QStringLiteral("Default"), true),

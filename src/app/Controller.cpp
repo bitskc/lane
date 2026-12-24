@@ -1252,6 +1252,12 @@ void Controller::hideTargets(const QStringList &ids, bool hidden)
 {
     for (const QString &id : ids) {
         m_config.hiddenTargetIds.removeAll(id);
+        // Or a choice saved against an old id would outlive this one.
+        if (const Target *t = findTarget(m_targets, id)) {
+            for (const QString &alias : t->aliasIds) {
+                m_config.hiddenTargetIds.removeAll(alias);
+            }
+        }
         if (hidden) {
             m_config.hiddenTargetIds.append(id);
         }
@@ -1413,6 +1419,11 @@ void Controller::removeCustomTarget(const QString &id)
 void Controller::renameTarget(const QString &id, const QString &name)
 {
     const QString trimmed = name.trimmed();
+    if (const Target *t = findTarget(m_targets, id)) {
+        for (const QString &alias : t->aliasIds) {
+            m_config.targetAliases.remove(alias);
+        }
+    }
     if (trimmed.isEmpty()) {
         m_config.targetAliases.remove(id);
     } else {
