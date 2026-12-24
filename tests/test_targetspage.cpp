@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -62,6 +63,39 @@ Config savedConfig()
     return loadConfig(defaultConfigPath());
 }
 
+// Settings on Browsers & apps, with every item laid out.
+QQuickWindow *showTargetsPage(Controller &c)
+{
+    c.openSettings();
+    auto *window = qobject_cast<QQuickWindow *>(c.settingsWindow());
+    auto *nav = window ? window->findChild<QObject *>(QStringLiteral("settingsNav")) : nullptr;
+    if (!nav) {
+        return nullptr;
+    }
+    window->resize(920, 900);
+    nav->setProperty("currentIndex", 1);
+    return window;
+}
+
+QQuickItem *item(QQuickWindow *window, const QString &name)
+{
+    // The footer and the page are both under the window's content item.
+    return findItem(window->contentItem(), name);
+}
+
+QPoint centre(QQuickItem *i)
+{
+    return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint();
+}
+
+void click(QQuickWindow *window, const QString &name, Qt::KeyboardModifiers modifiers = {})
+{
+    QQuickItem *i = nullptr;
+    QTRY_VERIFY2((i = item(window, name)) && i->isVisible() && i->isEnabled() && i->height() > 0, qPrintable(name));
+    QTest::qWait(30); // let the layout settle before aiming at it
+    QTest::mouseClick(window, Qt::LeftButton, modifiers, centre(i));
+}
+
 } // namespace
 
 class TargetsPageTest : public QObject
@@ -70,6 +104,7 @@ class TargetsPageTest : public QObject
 private Q_SLOTS:
     void init()
     {
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("Binding loop")));
         QFile::remove(defaultConfigPath());
     }
 
@@ -116,6 +151,74 @@ private Q_SLOTS:
         toggle->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_COMPARE(savedConfig().hiddenBrowsers, QStringList{QStringLiteral("firefox")});
+    }
+
+    void selectModeActsOnTheWholeSelection()
+    {
+        Controller c;
+        c.addCustomTarget(QStringLiteral("One"), QStringLiteral("/bin/true $url"));
+        c.addCustomTarget(QStringLiteral("Two"), QStringLiteral("/bin/true $url"));
+        const QStringList start = ids(c.targetModel()->orderableTargets());
+        QCOMPARE(start.size(), 5);
+        const auto order = [&c] { return ids(c.targetModel()->orderableTargets()); };
+        const auto row = [&start](int i) { return QString(QStringLiteral("select-") + start.at(i)); };
+        const QStringList lastTwo = start.mid(3);
+        const QStringList others = start.mid(0, 3);
+
+        QQuickWindow *window = showTargetsPage(c);
+        QVERIFY(window);
+        click(window, QStringLiteral("selectButton"));
+        click(window, row(3));
+        click(window, row(4), Qt::ShiftModifier);
+        QQuickItem *count = item(window, QStringLiteral("selectedCount"));
+        QVERIFY(count);
+        QTRY_COMPARE(count->property("text").toString(), QStringLiteral("2 selected"));
+
+        click(window, QStringLiteral("moveTop"));
+        QTRY_COMPARE(order(), lastTwo + others);
+        QTest::qWait(300); // the resync, which the selection has to survive
+        QCOMPARE(count->property("text").toString(), QStringLiteral("2 selected"));
+        click(window, QStringLiteral("moveDown"));
+        QTRY_COMPARE(order(), (QStringList{start.at(0)} + lastTwo + start.mid(1, 2)));
+        click(window, QStringLiteral("moveBottom"));
+        QTRY_COMPARE(order(), others + lastTwo);
+
+        // Keyboard handle: the block moves one step, not the focused row.
+        QTest::qWait(300);
+        QQuickItem *handle = item(window, QString(QStringLiteral("handle-") + start.at(4)));
+        QVERIFY(handle);
+        handle->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_COMPARE(order(), (start.mid(0, 2) + lastTwo + start.mid(2, 1)));
+
+        // Dragging one selected row onto the first row takes both.
+        QTest::qWait(300);
+        handle = item(window, QString(QStringLiteral("handle-") + start.at(4)));
+        QQuickItem *first = item(window, QString(QStringLiteral("handle-") + start.at(0)));
+        QVERIFY(handle && first);
+        const QPoint from = centre(handle);
+        const QPoint to = centre(first);
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        QTest::mouseMove(window, (from + to) / 2);
+        QTest::mouseMove(window, to);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QTRY_COMPARE(order(), lastTwo + others);
+
+        click(window, QStringLiteral("hideSelected"));
+        QTRY_COMPARE(savedConfig().hiddenTargetIds.size(), 2);
+        QVERIFY(savedConfig().hiddenTargetIds.contains(start.at(3)));
+        QVERIFY(savedConfig().hiddenTargetIds.contains(start.at(4)));
+        click(window, QStringLiteral("showSelected"));
+        QTRY_VERIFY(savedConfig().hiddenTargetIds.isEmpty());
+
+        // Rows that vanish leave the selection.
+        c.removeCustomTarget(start.at(4));
+        QTRY_COMPARE(count->property("text").toString(), QStringLiteral("1 selected"));
+
+        click(window, QStringLiteral("selectAll"));
+        QTRY_COMPARE(count->property("text").toString(), QStringLiteral("4 selected"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!item(window, row(0))->isVisible());
     }
 };
 

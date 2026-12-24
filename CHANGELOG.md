@@ -12,6 +12,11 @@ version is 0, minor releases may still contain breaking changes.
 - A new install shows a short checklist on the Overview page: make Lane the
   default browser, start at login, turn off browsers you do not use, and try
   the picker. Skip it at any time. Nothing changes until you press a button.
+- Select several destinations under Browsers & apps to show, hide or move
+  them together. Shift+click selects a range, and dragging one selected row
+  moves them all. The per-row Default button is gone: choose the fallback
+  target in the list above.
+
 - Turn a whole browser off under Browsers & apps. All its profiles,
   containers and private windows leave the picker and the lists, and your
   per-row choices come back when you turn it on again.
@@ -96,7 +101,11 @@ version is 0, minor releases may still contain breaking changes.
   the switch simply does nothing: scoped rules apply everywhere and the
   global default still wins.
 
+
 ### Fixed
+
+- Long destination names show their start, and the section arrows under
+  Browsers & apps are drawn on macOS and Windows.
 
 - Icons are drawn on systems without a full icon theme, such as macOS,
   instead of leaving blank gaps.

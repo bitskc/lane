@@ -12,6 +12,11 @@ LaneUi.ScrollableFormPage {
     property string searchText: ""
     property bool privateExpanded: false
     property bool customsExpanded: true
+    // Select mode on Destinations. selectedIds is reassigned, never mutated,
+    // so that bindings on it update.
+    property bool selecting: false
+    property var selectedIds: []
+    property string anchorId: ""
 
     function matchesSearch(name, discoveredName) {
         if (searchText.trim().length === 0) {
@@ -35,6 +40,106 @@ LaneUi.ScrollableFormPage {
 
     function totalMatchCount() {
         return matchCount(browserModel) + matchCount(allModel) + matchCount(privateModel)
+    }
+
+    function isSelected(id) { return selectedIds.indexOf(id) !== -1 }
+
+    function rowMatches(i) {
+        const e = allModel.get(i)
+        return matchesSearch(e.name, e.discoveredName)
+    }
+
+    function rowOf(id) {
+        for (let i = 0; i < allModel.count; ++i) {
+            if (allModel.get(i).targetId === id) return i
+        }
+        return -1
+    }
+
+    function setSelected(ids, on) {
+        const others = selectedIds.filter(id => ids.indexOf(id) === -1)
+        selectedIds = on ? others.concat(ids) : others
+    }
+
+    // With `range`, selects every shown row from the last one clicked to this one.
+    function toggleSelected(id, range) {
+        const from = rowOf(anchorId)
+        const to = rowOf(id)
+        if (range && from >= 0) {
+            const ids = []
+            for (let i = Math.min(from, to); i <= Math.max(from, to); ++i) {
+                if (rowMatches(i)) ids.push(allModel.get(i).targetId)
+            }
+            setSelected(ids, true)
+        } else {
+            setSelected([id], !isSelected(id))
+        }
+        anchorId = id
+    }
+
+    function shownIds() {
+        const ids = []
+        for (let i = 0; i < allModel.count; ++i) {
+            if (rowMatches(i)) ids.push(allModel.get(i).targetId)
+        }
+        return ids
+    }
+
+    // Selected rows the filter keeps out of sight. They are still acted on.
+    function unshownSelected() {
+        const shown = shownIds()
+        return selectedIds.filter(id => shown.indexOf(id) === -1).length
+    }
+
+    // The selection moves as one block. Up and Down step past the nearest
+    // shown row outside it, so with a filter on they still move one visible
+    // step; rows that were apart end up together.
+    function moveSelection(where) {
+        const rows = selectedIds.map(rowOf).sort((a, b) => a - b)
+        if (rows.length === 0) return
+        const first = rows[0]
+        const last = rows[rows.length - 1]
+        // Indexes are the position of the block's first row once moved.
+        let to = where === "bottom" ? allModel.count : 0
+        if (where === "up") {
+            to = first
+            for (let j = first - 1; j >= 0; --j) {
+                if (rowMatches(j)) { to = j; break }
+            }
+        } else if (where === "down") {
+            to = last - rows.length + 1
+            for (let j = last + 1; j < allModel.count; ++j) {
+                if (rowMatches(j)) { to = j - rows.length + 1; break }
+            }
+        }
+        controller.moveTargets(selectedIds, to)
+    }
+
+    // A selected row was dragged to `index`: the whole selection goes there.
+    function dropSelection(index) {
+        let to = 0
+        for (let i = 0; i < index; ++i) {
+            if (!isSelected(allModel.get(i).targetId)) ++to
+        }
+        controller.moveTargets(selectedIds, to)
+    }
+
+    function startSelecting() {
+        selecting = true
+        selectAllBox.forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    function stopSelecting() {
+        selecting = false
+        selectedIds = []
+        anchorId = ""
+        selectButton.forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: page.selecting && page.visible
+        onActivated: page.stopSelecting()
     }
 
     LaneUi.RenameQueue {
@@ -75,8 +180,22 @@ LaneUi.ScrollableFormPage {
                         listItem: listItem
                         flickable: page.flickable
                         ownerList: allList
+                        objectName: "handle-" + model.targetId
+                        blockMove: page.selecting && page.isSelected(model.targetId)
                         onDragStarted: allList.dragId = model.targetId
-                        onDragFinished: (id, newIndex) => controller.moveTarget(id, newIndex)
+                        onDragFinished: (id, newIndex) => blockMove
+                            ? page.dropSelection(newIndex) : controller.moveTarget(id, newIndex)
+                        onBlockStep: delta => page.moveSelection(delta < 0 ? "up" : "down")
+                    }
+                    QQC.CheckBox {
+                        objectName: "select-" + model.targetId
+                        visible: page.selecting
+                        checked: page.isSelected(model.targetId)
+                        Accessible.name: "Select " + model.name
+                        onToggled: page.toggleSelected(model.targetId, false)
+                        Keys.onSpacePressed: event => page.toggleSelected(
+                            model.targetId, event.modifiers & Qt.ShiftModifier)
+                        Layout.alignment: Qt.AlignVCenter
                     }
                     LaneUi.LaneIcon {
                         iconName: model.iconName
@@ -88,10 +207,16 @@ LaneUi.ScrollableFormPage {
                         id: renameField
                         text: model.name
                         placeholderText: model.discoveredName
+                        function showStart() { if (!activeFocus) ensureVisible(0) }
+                        onTextChanged: showStart()
+                        onWidthChanged: showStart()
+                        onActiveFocusChanged: showStart()
                         font.pointSize: 13
                         Layout.fillWidth: true
                         background: Item {}
                         verticalAlignment: TextInput.AlignVCenter
+                        readOnly: page.selecting
+                        activeFocusOnTab: !page.selecting
                         onEditingFinished: {
                             var id = model.targetId
                             var nm = text.trim()
@@ -109,7 +234,7 @@ LaneUi.ScrollableFormPage {
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
                             height: 1
-                            visible: renameHover.hovered && !renameField.activeFocus
+                            visible: renameHover.hovered && !renameField.activeFocus && !page.selecting
                             color: Qt.rgba(page.palette.windowText.r, page.palette.windowText.g, page.palette.windowText.b, 0.25)
                         }
                     }
@@ -119,37 +244,41 @@ LaneUi.ScrollableFormPage {
                     QQC.Label {
                         text: model.kind
                         font.pointSize: 12
-                        opacity: 0.6
+                        opacity: 0.7
                         horizontalAlignment: Text.AlignLeft
-                        Layout.preferredWidth: 72
+                        Layout.preferredWidth: LaneUi.Theme.px(72)
                         Layout.alignment: Qt.AlignVCenter
                     }
                     QQC.Switch {
                         checked: !model.hidden
+                        enabled: !page.selecting
+                        Accessible.name: "Show " + model.name
                         onToggled: controller.hideTarget(model.targetId, !checked)
                         Layout.alignment: Qt.AlignVCenter
                     }
-                    QQC.Button {
-                        visible: model.kind !== "app"
-                        text: "Default"
-                        flat: model.targetId !== controller.defaultTargetId
-                        highlighted: model.targetId === controller.defaultTargetId
-                        Accessible.name: model.targetId === controller.defaultTargetId
-                            ? "Default (currently selected)" : "Set as default"
-                        QQC.ToolTip.visible: hovered
-                        QQC.ToolTip.text: model.targetId === controller.defaultTargetId
-                            ? "This is the default target" : "Set as default target"
-                        onClicked: controller.defaultTargetId = model.targetId
+                    // The slot is kept on every row so the columns line up.
+                    // Select mode gives its room to the names.
+                    Item {
+                        visible: !page.selecting
+                        implicitWidth: removeButton.implicitWidth
+                        implicitHeight: removeButton.implicitHeight
                         Layout.alignment: Qt.AlignVCenter
-                    }
-                    QQC.Button {
-                        visible: model.kind === "app"
-                        text: "Remove"
-                        flat: true
-                        onClicked: controller.removeCustomTarget(model.targetId)
-                        Layout.alignment: Qt.AlignVCenter
+                        QQC.Button {
+                            id: removeButton
+                            visible: model.kind === "app"
+                            text: "Remove"
+                            flat: true
+                            onClicked: controller.removeCustomTarget(model.targetId)
+                        }
                     }
                 }
+            }
+            // In select mode a click anywhere right of the handle selects.
+            MouseArea {
+                anchors.fill: parent
+                anchors.leftMargin: listItem.horizontalPadding + 24 + LaneUi.Theme.largeSpacing
+                enabled: page.selecting
+                onClicked: event => page.toggleSelected(model.targetId, event.modifiers & Qt.ShiftModifier)
             }
         }
     }
@@ -175,6 +304,10 @@ LaneUi.ScrollableFormPage {
                     id: renameField
                     text: model.name
                     placeholderText: model.discoveredName
+                    function showStart() { if (!activeFocus) ensureVisible(0) }
+                    onTextChanged: showStart()
+                    onWidthChanged: showStart()
+                    onActiveFocusChanged: showStart()
                     font.pointSize: 13
                     Layout.fillWidth: true
                     background: Item {}
@@ -235,7 +368,7 @@ LaneUi.ScrollableFormPage {
                         Layout.fillWidth: true
                     }
                     QQC.Label {
-                        text: model.detail
+                        text: model.hidden ? "Off · " + model.detail : model.detail
                         font.pointSize: 11
                         opacity: 0.7
                         elide: Text.ElideRight
@@ -257,6 +390,7 @@ LaneUi.ScrollableFormPage {
         modelSync.sync(browserModel, controller.targetModel.browsers(), "browserId")
         modelSync.sync(allModel, controller.targetModel.orderableTargets(), "targetId")
         modelSync.sync(privateModel, controller.targetModel.incognitoTargets(), "targetId")
+        selectedIds = selectedIds.filter(id => rowOf(id) >= 0)
     }
 
     Component.onCompleted: syncModels()
@@ -270,9 +404,88 @@ LaneUi.ScrollableFormPage {
         function onSettingsChanged() { Qt.callLater(syncModels) }
     }
 
-    LaneUi.FormHeader {
-        title: "Search"
+    footer: Rectangle {
+        visible: page.selecting
+        Layout.fillWidth: true
+        implicitHeight: actions.implicitHeight + LaneUi.Theme.largeSpacing * 2
+        color: page.palette.window
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: Qt.rgba(page.palette.windowText.r, page.palette.windowText.g, page.palette.windowText.b, 0.12)
+        }
+        Flow {
+            id: actions
+            x: LaneUi.Theme.largeSpacing
+            y: LaneUi.Theme.largeSpacing
+            width: parent.width - LaneUi.Theme.largeSpacing * 2
+            spacing: LaneUi.Theme.smallSpacing
+            readonly property bool any: page.selectedIds.length > 0
+
+            QQC.CheckBox {
+                id: selectAllBox
+                objectName: "selectAll"
+                text: "Select all"
+                checked: allModel.count > 0 && page.shownIds().length > 0
+                    && page.shownIds().every(id => page.isSelected(id))
+                onToggled: page.setSelected(page.shownIds(), checked)
+            }
+            QQC.Label {
+                objectName: "selectedCount"
+                height: selectAllBox.height
+                verticalAlignment: Text.AlignVCenter
+                text: page.selectedIds.length + " selected"
+                    + (page.unshownSelected() > 0 ? " (" + page.unshownSelected() + " not shown by the filter)" : "")
+            }
+            QQC.Button {
+                objectName: "showSelected"
+                text: "Show"
+                enabled: actions.any
+                onClicked: controller.hideTargets(page.selectedIds, false)
+            }
+            QQC.Button {
+                objectName: "hideSelected"
+                text: "Hide"
+                enabled: actions.any
+                onClicked: controller.hideTargets(page.selectedIds, true)
+            }
+            QQC.Button {
+                objectName: "moveTop"
+                text: "To top"
+                Accessible.name: "Move to top"
+                enabled: actions.any
+                onClicked: page.moveSelection("top")
+            }
+            QQC.Button {
+                objectName: "moveUp"
+                text: "Up"
+                Accessible.name: "Move up"
+                enabled: actions.any
+                onClicked: page.moveSelection("up")
+            }
+            QQC.Button {
+                objectName: "moveDown"
+                text: "Down"
+                Accessible.name: "Move down"
+                enabled: actions.any
+                onClicked: page.moveSelection("down")
+            }
+            QQC.Button {
+                objectName: "moveBottom"
+                text: "To bottom"
+                Accessible.name: "Move to bottom"
+                enabled: actions.any
+                onClicked: page.moveSelection("bottom")
+            }
+            QQC.Button {
+                objectName: "doneSelecting"
+                text: "Done"
+                highlighted: true
+                onClicked: page.stopSelecting()
+            }
+        }
     }
+
     LaneUi.FormCard {
         LaneUi.AbstractFormDelegate {
             background: Item {}
@@ -349,15 +562,29 @@ LaneUi.ScrollableFormPage {
     LaneUi.FormHeader {
         title: "Destinations (" + page.matchCount(allModel) + ")"
     }
-    QQC.Label {
-        text: "This is the picker's row order. Drag to rearrange any destination past any other; click a name to rename."
-        font.pointSize: 12
-        opacity: 0.8
-        wrapMode: Text.WordWrap
+    RowLayout {
         Layout.fillWidth: true
         Layout.leftMargin: LaneUi.Theme.largeSpacing
         Layout.rightMargin: LaneUi.Theme.largeSpacing
         Layout.bottomMargin: LaneUi.Theme.smallSpacing
+        spacing: LaneUi.Theme.largeSpacing
+        QQC.Label {
+            text: page.selecting
+                ? "Click rows to select them, Shift+click for a range. Drag a selected row to move them all. Escape to finish."
+                : "This is the picker's row order. Drag to rearrange any destination past any other; click a name to rename."
+            font.pointSize: 12
+            opacity: 0.8
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        }
+        QQC.Button {
+            id: selectButton
+            objectName: "selectButton"
+            text: "Select"
+            Accessible.name: "Select several destinations"
+            enabled: !page.selecting && allModel.count > 0
+            onClicked: page.startSelecting()
+        }
     }
     LaneUi.FormCard {
         visible: page.matchCount(allModel) > 0 || page.searchText.length > 0
@@ -383,7 +610,15 @@ LaneUi.ScrollableFormPage {
         Layout.rightMargin: LaneUi.Theme.largeSpacing
         spacing: LaneUi.Theme.smallSpacing
         QQC.ToolButton {
-            icon.name: page.privateExpanded ? "arrow-down" : "arrow-right"
+            contentItem: Item {
+                implicitWidth: LaneUi.Theme.iconSizeSmall
+                implicitHeight: LaneUi.Theme.iconSizeSmall
+                // LaneIcon, not icon.name: only it falls back to the bundled symbols.
+                LaneUi.LaneIcon {
+                    anchors.fill: parent
+                    iconName: page.privateExpanded ? "arrow-down" : "arrow-right"
+                }
+            }
             flat: true
             onClicked: page.privateExpanded = !page.privateExpanded
 
@@ -417,7 +652,14 @@ LaneUi.ScrollableFormPage {
         Layout.rightMargin: LaneUi.Theme.largeSpacing
         spacing: LaneUi.Theme.smallSpacing
         QQC.ToolButton {
-            icon.name: page.customsExpanded ? "arrow-down" : "arrow-right"
+            contentItem: Item {
+                implicitWidth: LaneUi.Theme.iconSizeSmall
+                implicitHeight: LaneUi.Theme.iconSizeSmall
+                LaneUi.LaneIcon {
+                    anchors.fill: parent
+                    iconName: page.customsExpanded ? "arrow-down" : "arrow-right"
+                }
+            }
             flat: true
             onClicked: page.customsExpanded = !page.customsExpanded
 

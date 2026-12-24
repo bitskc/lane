@@ -69,7 +69,7 @@ void TargetModel::setTargets(QList<Target> targets)
 
 QVariantList TargetModel::orderableTargets() const
 {
-    // The same set moveIdAmongSiblings() reorders: every non-incognito,
+    // The same set moveIdsAmongSiblings() reorders: every non-incognito,
     // non-Action target, in current (config-ordered) position, so the
     // Settings list and the picker agree on one global order.
     QVariantList out;
@@ -210,6 +210,9 @@ QVariantList TargetModel::browsers() const
         QVariantMap m;
         m[QStringLiteral("browserId")] = b.id;
         m[QStringLiteral("name")] = b.name;
+        // The page's search reads this on every list; a row without the role
+        // makes the card's visible binding loop.
+        m[QStringLiteral("discoveredName")] = b.name;
         m[QStringLiteral("iconName")] = b.icon;
         m[QStringLiteral("detail")] = text;
         m[QStringLiteral("hidden")] = b.hidden;

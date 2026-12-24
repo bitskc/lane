@@ -1117,9 +1117,16 @@ void Controller::requestQuit()
 
 void Controller::hideTarget(const QString &id, bool hidden)
 {
-    m_config.hiddenTargetIds.removeAll(id);
-    if (hidden) {
-        m_config.hiddenTargetIds.append(id);
+    hideTargets({id}, hidden);
+}
+
+void Controller::hideTargets(const QStringList &ids, bool hidden)
+{
+    for (const QString &id : ids) {
+        m_config.hiddenTargetIds.removeAll(id);
+        if (hidden) {
+            m_config.hiddenTargetIds.append(id);
+        }
     }
     persist();
     // Hiding cannot change what is installed, so reapply config onto the
@@ -1310,7 +1317,12 @@ void Controller::renameTarget(const QString &id, const QString &name)
 
 void Controller::moveTarget(const QString &id, int newIndex)
 {
-    m_config.targetOrder = moveIdAmongSiblings(m_targets, id, newIndex);
+    moveTargets({id}, newIndex);
+}
+
+void Controller::moveTargets(const QStringList &ids, int newIndex)
+{
+    m_config.targetOrder = moveIdsAmongSiblings(m_targets, ids, newIndex);
     persist();
     // Reordering cannot change what is installed, so reapply config onto
     // the already-discovered list instead of re-scanning everything again.

@@ -1843,7 +1843,7 @@ QList<Target> applyConfigToTargets(QList<Target> targets, const Config &config)
     return targets;
 }
 
-QStringList moveIdAmongSiblings(const QList<Target> &targets, const QString &id, int newIndex)
+QStringList moveIdsAmongSiblings(const QList<Target> &targets, const QStringList &ids, int newIndex)
 {
     QStringList fullOrder;
     fullOrder.reserve(targets.size());
@@ -1867,12 +1867,17 @@ QStringList moveIdAmongSiblings(const QList<Target> &targets, const QString &id,
         }
     }
 
-    const int oldPos = siblingIds.indexOf(id);
-    if (oldPos < 0) {
+    QStringList block;
+    QStringList rest;
+    for (const auto &id : std::as_const(siblingIds)) {
+        (ids.contains(id) ? block : rest) << id;
+    }
+    if (block.isEmpty()) {
         return fullOrder;
     }
 
-    siblingIds.move(oldPos, qBound(0, newIndex, siblingIds.size() - 1));
+    const qsizetype at = std::clamp<qsizetype>(newIndex, 0, rest.size());
+    siblingIds = rest.mid(0, at) + block + rest.mid(at);
 
     for (int i = 0; i < siblingSlots.size(); ++i) {
         fullOrder[siblingSlots.at(i)] = siblingIds.at(i);
