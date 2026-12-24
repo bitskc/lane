@@ -7,6 +7,12 @@ version is 0, minor releases may still contain breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- A browser you install or remove shows up in Lane a few seconds later,
+  without Rediscover. A new profile inside a browser still needs Rediscover or
+  opening Settings.
+
 ### Changed
 
 - The picker is quieter. The footer shows Copy, Email, "? more" and "esc

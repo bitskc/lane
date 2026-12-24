@@ -34,6 +34,7 @@ set(LANE_APP_SRCS
     app/TargetModel.cpp
     app/RuleModel.cpp
     app/UpdateChecker.cpp
+    app/InstallWatcher.cpp
     app/ThemeIconProvider.cpp
     app/ThemeIconProvider.h
     app/SingleInstance.cpp

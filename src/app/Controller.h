@@ -520,6 +520,8 @@ private:
     // burst sits inside the rate-limit window; this flag dedupes the
     // single trailing QTimer per burst. See rediscover() in Controller.cpp.
     bool m_rediscoverPending = false;
+    // A program was installed or removed; rescan once no window is up.
+    bool m_rescanOwed = false;
 
     // True until the first interaction completes (pick, launch, or a
     // first launch with no link): opens Settings once, per decision D2's

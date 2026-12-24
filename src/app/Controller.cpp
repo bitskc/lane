@@ -1,5 +1,6 @@
 #include "Controller.h"
 
+#include "InstallWatcher.h"
 #include "platform/platform.h"
 #include "ThemeIconProvider.h"
 #include "core/config.h"
@@ -88,6 +89,12 @@ Controller::Controller(QObject *parent)
         m_config.firstRunSteps = QStringList();
         persist();
     }
+    const DiscoveryPaths paths = defaultDiscoveryPaths();
+    auto *installs = new InstallWatcher(paths.applicationDirs + paths.bundleDirs, paths.browserKeys, this);
+    connect(installs, &InstallWatcher::changed, this, [this] {
+        m_rescanOwed = true;
+        openNextWaitingUrl();
+    });
 #ifdef Q_OS_MACOS
     // App icon stays the color highway SVG (Info.plist / .icns). The status
     // item uses a separate monochrome road glyph so setIsMask stays readable
@@ -736,6 +743,9 @@ void Controller::openNextWaitingUrl()
         || (m_pickerWindow && m_pickerWindow->isVisible())
         || (m_holdWindow && m_holdWindow->isVisible())) {
         return; // openUrl's end, the window's visibleChanged or the launch calls again
+    }
+    if (std::exchange(m_rescanOwed, false)) {
+        reload(); // never under a picker or a click: see above
     }
     // Clicks queued behind a resolve go before the rest of a command line.
     ClickGate::Pending next;
