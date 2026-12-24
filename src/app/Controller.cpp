@@ -79,6 +79,10 @@ Controller::Controller(QObject *parent)
         // platform implementation (see Platform::requestActivationToken).
         platform()->requestActivationToken(source, std::move(done), 300);
     };
+    m_notify = [](const QString &summary, const QString &body, const QString &icon, const QString &actionId,
+                  const QString &actionLabel, std::function<void()> action) {
+        platform()->notify(summary, body, icon, actionId, actionLabel, std::move(action));
+    };
     // Most links answer sooner than this, and then nothing is drawn.
     m_expandingDelay.setSingleShot(true);
     m_expandingDelay.setInterval(150);
@@ -562,6 +566,7 @@ void Controller::updateRecentMenu()
     m_recentMenu->addSeparator();
     m_recentMenu->addAction(QStringLiteral("Clear"), this, [this] {
         m_recent.clear();
+        m_again = {};
         QMetaObject::invokeMethod(this, &Controller::updateRecentMenu, Qt::QueuedConnection);
     });
     m_recentMenu->menuAction()->setVisible(m_config.recentLinks);
@@ -1548,6 +1553,7 @@ void Controller::applyDecision(const Decision &d, bool expandingCard)
         copyCurrent();
         return;
     }
+    m_click.why = d.target.incognito ? QString() : silentReason(d);
     if (shouldHold(d.reason)) {
         startHold(d.target, d.reason, d.memoryKey);
         return;
@@ -1616,7 +1622,9 @@ void Controller::offerAgain(const FailedLaunch &failed)
 {
     reload(); // a browser that was removed or moved leaves the list
     m_click = failed.click;
-    m_click.retried = true;
+    // No failed destination: "Choose again", so a failure here offers it once more.
+    m_click.retried = !failed.targetId.isEmpty();
+    m_click.why.clear();
     m_alwaysForHost = false;
     // An edit in this picker starts from this click, not from the latest one.
     m_resolving = {m_click.originalUrl, true, false, m_click.processName,
@@ -1628,8 +1636,10 @@ void Controller::offerAgain(const FailedLaunch &failed)
     rows.removeIf([&failed](const Target &t) { return t.id == failed.targetId; });
     m_pickerModel->reset(rows);
     showPicker();
-    m_pickerNotice = failed.notice;
-    Q_EMIT pickerNoticeChanged();
+    if (!failed.notice.isEmpty()) {
+        m_pickerNotice = failed.notice;
+        Q_EMIT pickerNoticeChanged();
+    }
 }
 
 void Controller::launch(const Target &target, const QString &reason, const QString &activationToken, const Click &click)
@@ -1640,6 +1650,9 @@ void Controller::launch(const Target &target, const QString &reason, const QStri
     // pass that already-resolved target through unchanged.
     if (target.incognito) {
         forgetRecent(click.originalUrl); // a private visit leaves no trace
+        if (click.originalUrl == m_again.originalUrl) {
+            m_again = {};
+        }
         if (click.originalUrl == m_click.originalUrl) {
             for (const QString &earlier : std::as_const(m_resolving.editedFrom)) {
                 forgetRecent(earlier);
@@ -1678,7 +1691,7 @@ void Controller::launch(const Target &target, const QString &reason, const QStri
         return;
     }
     if (m_config.toast) {
-        toast(target, reason, click.host);
+        toast(target, reason, click);
     }
     // A launch that just completed is a finished first interaction; the
     // link-first first-run case lands Settings here. macOS only: on
@@ -1722,14 +1735,61 @@ void Controller::requestActivationAndLaunch(const Target &target, const QString 
     m_requestToken(window, finish);
 }
 
-void Controller::toast(const Target &target, const QString &reason, const QString &host)
+QString Controller::silentReason(const Decision &d) const
+{
+    if (d.reason == QLatin1String("remembered")) {
+        return QString(QStringLiteral("Remembered for ") + d.memoryKey);
+    }
+    if (d.reason == QLatin1String("rule")) {
+        for (const auto &rule : m_config.rules) {
+            if (rule.id == d.ruleId) {
+                return QString(QStringLiteral("Matched your rule for ") + rule.pattern);
+            }
+        }
+    }
+    if (d.reason == QLatin1String("pwa")) {
+        return QStringLiteral("This address has its own web app");
+    }
+    if (d.reason == QLatin1String("default")) {
+        return QStringLiteral("No rule or saved choice, so it went to your fallback");
+    }
+    return {};
+}
+
+void Controller::chooseAgain(quint64 id)
+{
+    if (id != m_againId || m_again.originalUrl.isEmpty()) {
+        return; // an older notification, or already used
+    }
+    // Same queue as a failed launch, so it waits for an open picker or hold bar.
+    m_failed.append({std::exchange(m_again, {}), {}, {}, false});
+    openNextWaitingUrl();
+}
+
+void Controller::toast(const Target &target, const QString &reason, const Click &click)
 {
     const bool suppressHost = reason == QLatin1String("picker-private");
     // picker-private launches are ephemeral by design: the host must
     // never land in Plasma's notification history for one of them.
-    platform()->notify(QStringLiteral("Opened in %1").arg(target.displayName()),
-                        !suppressHost && !host.isEmpty() ? host : QStringLiteral("Link opened"),
-                        target.icon.isEmpty() ? QStringLiteral("app.lane.Lane") : target.icon);
+    QString body = !suppressHost && !click.host.isEmpty() ? click.host : QStringLiteral("Link opened");
+    QString actionId;
+    QString actionLabel;
+    std::function<void()> action;
+    // "picker" and "picker-private" are the user's own choice.
+    if (!click.why.isEmpty() && !reason.startsWith(QLatin1String("picker"))) {
+        body = click.why;
+        m_again = click;
+        actionId = QStringLiteral("choose-again");
+        actionLabel = QStringLiteral("Choose again");
+        action = [self = QPointer<Controller>(this), id = ++m_againId] {
+            if (self) {
+                self->chooseAgain(id);
+            }
+        };
+    }
+    m_notify(QStringLiteral("Opened in %1").arg(target.displayName()), body,
+             target.icon.isEmpty() ? QStringLiteral("app.lane.Lane") : target.icon, actionId, actionLabel,
+             std::move(action));
 }
 
 void Controller::notifyBlocked()

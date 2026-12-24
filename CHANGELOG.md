@@ -9,6 +9,11 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Added
 
+- When a link opens without asking, the notification says why (your saved
+  choice, a rule, a web app or the fallback) and has "Choose again", which
+  shows the picker for that link. On Windows, click the message. Private opens
+  have no such action.
+
 - A browser you install or remove shows up in Lane a few seconds later,
   without Rediscover. A new profile inside a browser still needs Rediscover or
   opening Settings.
