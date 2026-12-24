@@ -28,6 +28,8 @@ public:
     void setTargets(QList<Target> targets);
     Q_INVOKABLE QVariantList orderableTargets() const;
     Q_INVOKABLE QVariantList incognitoTargets() const;
+    // One sentence per container name that stands for several containers.
+    Q_INVOKABLE QStringList containerNotices() const;
     // One row per discovered browser, turned off or not, sorted by name.
     Q_INVOKABLE QVariantList browsers() const;
 

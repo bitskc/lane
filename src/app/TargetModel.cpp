@@ -91,6 +91,25 @@ QVariantList TargetModel::orderableTargets() const
     return out;
 }
 
+QStringList TargetModel::containerNotices() const
+{
+    QStringList out;
+    for (const auto &t : m_targets) {
+        if (t.kind != Kind::Container || t.browserHidden) {
+            continue;
+        }
+        // Containers merged by name; other aliases are not rows the user misses.
+        const int count = 1 + int(t.aliasIds.filter(QStringLiteral(":container:")).size());
+        if (count > 1) {
+            out << QStringLiteral("%1 has %2 containers named %3. Lane can only open them by name, so it lists one. %4")
+                       .arg(t.browserName, QString::number(count), t.containerName,
+                            count == 2 ? QStringLiteral("Rename one there to get both.")
+                                       : QStringLiteral("Give each its own name there to get all of them."));
+        }
+    }
+    return out;
+}
+
 QVariantList TargetModel::incognitoTargets() const
 {
     // The Private windows list mirrors the user's Destinations order
