@@ -468,7 +468,7 @@ ImportedConfig readConfigForImport(const QString &path)
 }
 
 // Nothing from the file may hide or reorder what the user is asked to confirm.
-static QString visible(const QString &s)
+QString visibleText(const QString &s)
 {
     QString out;
     for (const QChar c : s) {
@@ -483,13 +483,13 @@ static QString visible(const QString &s)
     return out;
 }
 
-static QString quoted(QString arg)
+QString quotedArg(QString arg)
 {
     if (!arg.isEmpty() && !arg.contains(QLatin1Char(' ')) && !arg.contains(QLatin1Char('"'))) {
-        return visible(arg);
+        return visibleText(arg);
     }
     arg.replace(QLatin1Char('"'), QLatin1String("\\\""));
-    return QString(QLatin1Char('"') + visible(arg) + QLatin1Char('"'));
+    return QString(QLatin1Char('"') + visibleText(arg) + QLatin1Char('"'));
 }
 
 QString describeImport(const ImportedConfig &imported, const QList<Target> &targets)
@@ -502,17 +502,17 @@ QString describeImport(const ImportedConfig &imported, const QList<Target> &targ
     if (!c.customTargets.isEmpty()) {
         lines << QString() << QStringLiteral("These destinations run programs. Only import them if you trust the file:");
         for (const Target &t : c.customTargets) {
-            QStringList command{quoted(t.exec)};
+            QStringList command{quotedArg(t.exec)};
             for (const QString &arg : t.args) {
-                command << quoted(arg);
+                command << quotedArg(arg);
             }
-            lines << QStringLiteral("%1: %2").arg(visible(t.name), command.join(QLatin1Char(' ')));
+            lines << QStringLiteral("%1: %2").arg(visibleText(t.name), command.join(QLatin1Char(' ')));
         }
     }
     if (!c.substitutions.isEmpty()) {
         lines << QString() << QStringLiteral("These rewrite links before they open:");
         for (const Substitution &sub : c.substitutions) {
-            lines << QStringLiteral("%1 becomes %2%3").arg(visible(sub.find), visible(sub.replace),
+            lines << QStringLiteral("%1 becomes %2%3").arg(visibleText(sub.find), visibleText(sub.replace),
                                                           sub.regex ? QStringLiteral(" (regular expression)") : QString());
         }
     }
@@ -520,7 +520,7 @@ QString describeImport(const ImportedConfig &imported, const QList<Target> &targ
     for (int i = 0; i < c.rules.size(); ++i) {
         if (!findTarget(targets, c.rules.at(i).targetId)) {
             missing << QStringLiteral("Rule %1: %2 opens in %3")
-                           .arg(QString::number(i + 1), visible(c.rules.at(i).pattern), visible(c.rules.at(i).targetId));
+                           .arg(QString::number(i + 1), visibleText(c.rules.at(i).pattern), visibleText(c.rules.at(i).targetId));
         }
     }
     if (!missing.isEmpty()) {
@@ -531,7 +531,7 @@ QString describeImport(const ImportedConfig &imported, const QList<Target> &targ
               << QStringLiteral("Left out because they run a shell or script interpreter: %1.").arg(c.refusedTargets.size());
     }
     if (!imported.unknownKeys.isEmpty()) {
-        lines << QString() << QStringLiteral("Ignored, not a Lane setting: %1.").arg(visible(imported.unknownKeys.join(QStringLiteral(", "))));
+        lines << QString() << QStringLiteral("Ignored, not a Lane setting: %1.").arg(visibleText(imported.unknownKeys.join(QStringLiteral(", "))));
     }
     return lines.join(QLatin1Char('\n'));
 }

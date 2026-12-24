@@ -7,6 +7,7 @@
 #include "TargetModel.h"
 #include "UpdateChecker.h"
 #include "DefaultBrowserWatcher.h"
+#include "core/hurlimport.h"
 #include "core/types.h"
 #include "platform/platform.h"
 #include "core/pipeline.h"
@@ -99,6 +100,8 @@ class Controller : public QObject
     // and the outcome of the last export or import.
     Q_PROPERTY(QString importSummary READ importSummary NOTIFY configBackupChanged)
     Q_PROPERTY(QString configMessage READ configMessage NOTIFY configBackupChanged)
+    // The pending import adds rules instead of replacing the settings.
+    Q_PROPERTY(bool importAddsRules READ importAddsRules NOTIFY configBackupChanged)
     Q_PROPERTY(QString updateCheckState READ updateCheckState NOTIFY updateStateChanged)
     Q_PROPERTY(QString updateLatestVersion READ updateLatestVersion NOTIFY updateStateChanged)
     Q_PROPERTY(QString updateReleaseUrl READ updateReleaseUrl NOTIFY updateStateChanged)
@@ -313,6 +316,7 @@ public:
     Q_INVOKABLE void openExternalUrl(const QString &url);
     QString importSummary() const { return m_importSummary; }
     QString configMessage() const { return m_configMessage; }
+    bool importAddsRules() const { return m_hurlImport.recognised; }
     // Native file dialog, then exportConfigTo() or previewImport().
     Q_INVOKABLE void chooseConfigFile(bool forExport);
     Q_INVOKABLE void exportConfigTo(const QString &path);
@@ -388,6 +392,7 @@ private:
 
     Config m_config;
     Config m_importConfig;
+    HurlImport m_hurlImport;
     QString m_importSummary;
     QString m_configMessage;
     QString m_configPath;

@@ -1891,7 +1891,8 @@ void Controller::chooseConfigFile(bool forExport)
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setAcceptMode(forExport ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
     dialog->setFileMode(forExport ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
-    dialog->setNameFilter(QStringLiteral("Lane settings (*.json)"));
+    dialog->setNameFilter(forExport ? QStringLiteral("Lane settings (*.json)")
+                                    : QStringLiteral("Lane or Hurl settings (*.json)"));
     dialog->setDefaultSuffix(QStringLiteral("json"));
     if (forExport) {
         dialog->selectFile(QStringLiteral("lane-settings.json"));
@@ -1918,6 +1919,17 @@ void Controller::exportConfigTo(const QString &path)
 
 void Controller::previewImport(const QString &path)
 {
+    m_hurlImport = {};
+    const HurlImport hurl = readHurlImport(path, m_config, applyConfigToTargets(discoverTargets(defaultDiscoveryPaths()), m_config));
+    if (hurl.recognised) {
+        const bool some = !hurl.rules.isEmpty();
+        m_importSummary = some ? hurl.summary : QString();
+        // With nothing to add there is nothing to confirm, only a report.
+        m_configMessage = some ? QString() : hurl.summary;
+        m_hurlImport = hurl;
+        Q_EMIT configBackupChanged();
+        return;
+    }
     const ImportedConfig imported = readConfigForImport(path);
     m_importSummary.clear();
     m_configMessage = imported.error;
@@ -1935,7 +1947,14 @@ void Controller::confirmImport()
         return;
     }
     Config next = std::exchange(m_importConfig, {});
+    const HurlImport hurl = std::exchange(m_hurlImport, {});
     m_importSummary.clear();
+    if (hurl.recognised) {
+        // Added to the settings as they are now, not as they were at preview.
+        next = m_config;
+        next.rules += hurl.rules;
+        next.customTargets += hurl.customTargets;
+    }
     // A file must not turn start at login on or off.
     next.autostart = m_config.autostart;
     next.firstRunSteps = m_config.firstRunSteps;
@@ -1957,6 +1976,7 @@ void Controller::confirmImport()
 void Controller::cancelImport()
 {
     m_importConfig = {};
+    m_hurlImport = {};
     m_importSummary.clear();
     Q_EMIT configBackupChanged();
 }
