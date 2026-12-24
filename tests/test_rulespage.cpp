@@ -123,6 +123,15 @@ void RulesPageTest::movedRulesKeepTheirRowsAndFocus()
     QAccessibleInterface *edit = QAccessible::queryAccessibleInterface(inside(first, "ruleEdit"));
     QVERIFY(edit);
     QCOMPARE(edit->text(QAccessible::Name), QStringLiteral("Edit rule 1, one.example"));
+    // A screen reader's own "toggle" and "press" must reach the setting, not only the drawing.
+    QAccessibleInterface *enabled = QAccessible::queryAccessibleInterface(inside(first, "ruleEnabled"));
+    QVERIFY(enabled && enabled->actionInterface());
+    for (const QString &action : {QAccessibleActionInterface::toggleAction(), QAccessibleActionInterface::pressAction()}) {
+        const bool before = c.ruleModel()->rules().first().enabled;
+        enabled->actionInterface()->doAction(action);
+        QCOMPARE(c.ruleModel()->rules().first().enabled, !before);
+        QCOMPARE(enabled->state().checked != 0, !before);
+    }
     QQuickItem *down = inside(first, "ruleDown");
     down->forceActiveFocus(Qt::TabFocusReason);
     QTRY_VERIFY(down->hasActiveFocus());

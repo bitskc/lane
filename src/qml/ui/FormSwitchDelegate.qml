@@ -20,6 +20,9 @@ QQC.ItemDelegate {
     Accessible.role: Accessible.CheckBox
     Accessible.checked: checked
     Accessible.description: description
+    // Without these Qt flips `checked` itself and nobody hears toggled().
+    Accessible.onToggleAction: click()
+    Accessible.onPressAction: click()
 
     contentItem: RowLayout {
         spacing: Theme.largeSpacing

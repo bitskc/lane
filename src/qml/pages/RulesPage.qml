@@ -256,6 +256,7 @@ LaneUi.ScrollableFormPage {
                         onToggled: controller.ruleModel.setRegex(ruleIndex, checked)
                     }
                     LaneUi.FormSwitchDelegate {
+                        objectName: "ruleEnabled"
                         text: "Enabled"
                         Accessible.name: text + ", " + rule.spokenName
                         checked: ruleEnabled
