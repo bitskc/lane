@@ -324,6 +324,25 @@ QStringList expandArgs(const Target &target, const QString &url)
     return out;
 }
 
+Target newWindowVariant(const Target &target)
+{
+    if ((target.engine != Engine::Gecko && target.engine != Engine::Chromium) || target.kind != Kind::BrowserProfile) {
+        return {};
+    }
+    Target out = target;
+    const qsizetype url = out.args.indexOf(QStringLiteral("$url"));
+    if (url < 0) {
+        return {};
+    }
+    // Right before the URL, so it stays behind Flatpak's and the profile's own arguments.
+    if (url > 0 && out.args.at(url - 1) == QLatin1String("--new-tab")) {
+        out.args[url - 1] = QStringLiteral("--new-window");
+    } else {
+        out.args.insert(url, QStringLiteral("--new-window"));
+    }
+    return out;
+}
+
 bool isBlockedInterpreter(const QString &exec)
 {
     QString name = QFileInfo(exec).fileName().toLower();

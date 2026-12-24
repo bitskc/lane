@@ -84,6 +84,7 @@ know where you want it yet, so the picker overlay appears.
 1. Press 1 through 8 to pick a target by number. Or type to filter the
    list, then press Enter to confirm.
 2. Press Esc to cancel and do nothing.
+   Alt+N (Option+N on macOS) opens a browser profile in a new window.
 3. To remember this choice, press Alt+A or check "Always for
    github.com/bitskc". Next time you open a link to that destination,
    Lane skips the picker and opens it there directly.

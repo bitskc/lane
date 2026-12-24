@@ -1016,6 +1016,25 @@ void Controller::pickId(const QString &id)
         Q_EMIT pickerNoticeChanged();
         return;
     }
+    pickTarget(*t);
+}
+
+void Controller::pickNewWindow(const QString &targetId)
+{
+    const Target *t = findTarget(m_targets, targetId);
+    const Target variant = t ? newWindowVariant(*t) : Target();
+    if (variant.id.isEmpty()) {
+        m_pickerNotice = t ? QString(QStringLiteral("No new window option for ") + t->displayName())
+                           : QStringLiteral("No new window option available");
+        Q_EMIT pickerNoticeChanged();
+        return;
+    }
+    pickTarget(variant);
+}
+
+void Controller::pickTarget(const Target &target)
+{
+    const Target *t = &target;
     if (m_alwaysForHost && !m_click.host.isEmpty() && t->kind != Kind::Action
         && isSafeOpenUrl(m_click.openUrl) && !isPrivateOrLocalHost(m_click.host)) {
         m_config.remembered.insert(currentDestinationKey(), t->id);

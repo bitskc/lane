@@ -22,6 +22,7 @@ Window {
     readonly property bool mac: Qt.platform.os === "osx"
     readonly property string hintCopy: mac ? "⌘C" : "^C"
     readonly property string hintAltP: mac ? "⌥P private" : "alt+p private"
+    readonly property string hintAltN: mac ? "⌥N window" : "alt+n window"
     readonly property string hintAltE: mac ? "⌥E" : "alt+e"
     readonly property string hintAltA: mac ? "⌥A" : "alt+a"
     readonly property string hintAltS: mac ? "⌥S" : "alt+s"
@@ -145,6 +146,11 @@ Window {
     }
     Shortcut { sequence: "Alt+L"; onActivated: root.startEditing() }
     Shortcut { sequence: "Alt+A"; onActivated: controller.alwaysForHost = !controller.alwaysForHost }
+    Shortcut {
+        sequence: "Alt+N"
+        enabled: !root.editing && list.currentIndex >= 0 && list.currentItem !== null
+        onActivated: controller.pickNewWindow(list.currentItem.targetId)
+    }
     Shortcut {
         sequence: "Alt+P"
         enabled: !root.editing && list.currentIndex >= 0 && list.currentItem !== null
@@ -758,7 +764,8 @@ Window {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 12
+                    // Six gaps: any wider and the hints push past the card edge.
+                    spacing: 6
                     QQC.AbstractButton {
                         id: copyHint
                         objectName: "copyHint"
@@ -853,6 +860,17 @@ Window {
 
                         Accessible.role: Accessible.StaticText
                         Accessible.name: root.mac ? "Open in private window, shortcut Option P" : "Open in private window, shortcut Alt P"
+                    }
+                    QQC.Label {
+                        objectName: "newWindowHintLabel"
+                        visible: !emptyState.zeroTargets
+                        text: root.hintAltN
+                        font.pixelSize: LaneUi.Theme.px(10)
+                        font.family: root.hintFont
+                        opacity: 0.8
+
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: root.mac ? "Open in a new window, shortcut Option N" : "Open in a new window, shortcut Alt N"
                     }
                     QQC.Label {
                         // Labels the Alt+A shortcut on the Always checkbox

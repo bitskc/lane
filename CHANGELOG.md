@@ -19,6 +19,9 @@ version is 0, minor releases may still contain breaking changes.
 - Export and import settings under Preferences. Import shows what the file
   brings, including every command it would run, changes nothing until you
   confirm, and keeps your old settings as a backup.
+- Alt+N (Option+N on macOS) in the picker opens the highlighted browser
+  profile in a new window. Containers, web apps and custom apps say they
+  have no such option.
 
 - Alt+L (Option+L) or "Edit" in the picker changes the link before it is
   opened.

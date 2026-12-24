@@ -223,6 +223,12 @@ void PickerHintsTest::altPReadsTargetIdFromDelegate()
     c.pickPrivate(fromDelegate);
     QVERIFY2(c.property("pickerNotice").toString().startsWith(QStringLiteral("No private mode for ")),
              qPrintable(c.property("pickerNotice").toString()));
+    c.clearPickerNotice();
+
+    // Alt+N on a row that cannot: the notice, and the picker stays.
+    QTest::keyClick(c.pickerWindow(), Qt::Key_N, Qt::AltModifier);
+    QTRY_VERIFY(c.property("pickerNotice").toString().startsWith(QStringLiteral("No new window option for ")));
+    QVERIFY(c.pickerWindow()->isVisible());
 }
 
 void PickerHintsTest::everyUrlOnTheCommandLineGetsATurn()

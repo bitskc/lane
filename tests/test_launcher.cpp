@@ -39,6 +39,35 @@ class LauncherTest : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    void newWindowKeepsTheUrlLastAndWhole()
+    {
+        Target t;
+        t.id = QStringLiteral("browser:x");
+        t.kind = Kind::BrowserProfile;
+        const QString url = QStringLiteral("https://example.com/a b?x=1&y=--new-tab");
+        const QString flag = QStringLiteral("--new-window");
+
+        t.engine = Engine::Gecko;
+        t.args = {QStringLiteral("run"), QStringLiteral("app.zen_browser.zen"), QStringLiteral("--profile"),
+                  QStringLiteral("/p"), QStringLiteral("--new-tab"), QStringLiteral("$url")};
+        QCOMPARE(expandArgs(newWindowVariant(t), url),
+                 (QStringList{QStringLiteral("run"), QStringLiteral("app.zen_browser.zen"), QStringLiteral("--profile"),
+                              QStringLiteral("/p"), flag, url}));
+
+        t.engine = Engine::Chromium;
+        t.args = {QStringLiteral("--profile-directory=Default"), QStringLiteral("$url")};
+        QCOMPARE(expandArgs(newWindowVariant(t), url),
+                 (QStringList{QStringLiteral("--profile-directory=Default"), flag, url}));
+
+        t.kind = Kind::Container;
+        QVERIFY(newWindowVariant(t).id.isEmpty());
+        t.kind = Kind::BrowserProfile;
+        for (Engine engine : {Engine::Generic, Engine::Pwa, Engine::Action}) {
+            t.engine = engine;
+            QVERIFY(newWindowVariant(t).id.isEmpty());
+        }
+    }
+
     void expandsUrlPlaceholder()
     {
         Target t;
