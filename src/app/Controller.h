@@ -153,6 +153,11 @@ public:
     // Test seam: stands in for the compositor's activation token answer.
     using TokenRequester = std::function<void(QWindow *source, std::function<void(const QString &token)> done)>;
     void setTokenRequester(TokenRequester requester) { m_requestToken = std::move(requester); }
+    // Test seam: stands in for the "Opened in" notification.
+    using Notifier = std::function<void(const QString &summary, const QString &body, const QString &icon,
+                                        const QString &actionId, const QString &actionLabel,
+                                        std::function<void()> action)>;
+    void setNotifier(Notifier notifier) { m_notify = std::move(notifier); }
     bool activityRoutingEnabled() const { return m_config.activityRoutingEnabled; }
     void setActivityRoutingEnabled(bool on);
     // The Activity the next clicked link will be attributed to. Empty on
@@ -375,7 +380,10 @@ private:
     // from m_click at fire time.
     void requestActivationAndLaunch(const Target &target, const QString &reason, QWindow *window, const Click &click,
                                     const QString &fallbackToken = {});
-    void toast(const Target &target, const QString &reason, const QString &host);
+    void toast(const Target &target, const QString &reason, const Click &click);
+    QString silentReason(const Decision &d) const;
+    // Offers the last silently opened link again, if `id` is still that one.
+    void chooseAgain(quint64 id);
     // A link whose destination did not start, waiting for the picker to be free.
     struct FailedLaunch {
         Click click;
@@ -514,8 +522,12 @@ private:
     };
     Resolving m_resolving;
     QList<FailedLaunch> m_failed;
+    // The one link "Choose again" can bring back. Memory only, never a list.
+    Click m_again;
+    quint64 m_againId = 0;
     Resolver m_resolver;
     TokenRequester m_requestToken;
+    Notifier m_notify;
     // Launches still waiting for their token. Nothing queued opens past one,
     // or links would open out of order.
     int m_pendingLaunches = 0;

@@ -164,6 +164,22 @@ void addBroken()
     writeFile(path, QJsonDocument(config).toJson());
 }
 
+struct Toast {
+    QString body;
+    QString label;
+    std::function<void()> action;
+};
+
+// Turns "Opened in" notifications on and keeps them.
+void captureToasts(Controller &c, QList<Toast> &toasts)
+{
+    c.setToastEnabled(true);
+    c.setNotifier([&toasts](const QString &, const QString &body, const QString &, const QString &,
+                            const QString &label, std::function<void()> action) {
+        toasts.append({body, label, std::move(action)});
+    });
+}
+
 QStringList pickerIds(Controller &c)
 {
     QStringList ids;
@@ -423,6 +439,66 @@ private Q_SLOTS:
         QCOMPARE(listed(), 0);
         QTest::qWait(300);
         QVERIFY(launched().isEmpty());
+    }
+
+    void chooseAgainShowsThePickerForTheSameLink()
+    {
+        Controller c;
+        QList<Toast> toasts;
+        captureToasts(c, toasts);
+        c.openUrl(QStringLiteral("https://rule.example/a?id=1"));
+        QTRY_COMPARE(toasts.size(), 1);
+        QCOMPARE(toasts[0].body, QStringLiteral("Matched your rule for rule.example"));
+        QCOMPARE(toasts[0].label, QStringLiteral("Choose again"));
+        QVERIFY(toasts[0].action);
+        QVERIFY(!visible(c.pickerWindow()));
+        toasts[0].action();
+        QTRY_VERIFY(visible(c.pickerWindow()));
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://rule.example/a?id=1"));
+        QVERIFY(c.pickerNotice().isEmpty());
+        QTRY_COMPARE(launched().size(), 1);
+        c.cancelPicker();
+        toasts[0].action(); // spent
+        QTest::qWait(200);
+        QVERIFY(!visible(c.pickerWindow()));
+    }
+
+    void chooseAgainKeepsOnlyTheNewestLink()
+    {
+        Controller c;
+        QList<Toast> toasts;
+        captureToasts(c, toasts);
+        c.openUrl(QStringLiteral("https://first.example/"));
+        QTRY_COMPARE(toasts.size(), 1);
+        QCOMPARE(toasts[0].body, QStringLiteral("Remembered for first.example"));
+        c.openUrl(QStringLiteral("https://rule.example/2"));
+        QTRY_COMPARE(toasts.size(), 2);
+        QVERIFY(toasts[0].action);
+        toasts[0].action();
+        QTest::qWait(200);
+        QVERIFY(!visible(c.pickerWindow()));
+        toasts[1].action();
+        QTRY_VERIFY(visible(c.pickerWindow()));
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://rule.example/2"));
+        QTRY_COMPARE(launched().size(), 2);
+    }
+
+    void noChooseAgainForPrivateOrPickedOpens()
+    {
+        Controller c;
+        QList<Toast> toasts;
+        captureToasts(c, toasts);
+        c.openUrl(QStringLiteral("https://other.example/"), /*forcePicker=*/true);
+        c.pickId(QStringLiteral("custom:fake"));
+        QTRY_COMPARE(toasts.size(), 1);
+        QVERIFY(!toasts[0].action);
+        for (auto &t : c.m_targets) {
+            t.incognito = true;
+        }
+        c.openUrl(QStringLiteral("https://rule.example/secret"));
+        QTRY_COMPARE(toasts.size(), 2);
+        QVERIFY(!toasts[1].action);
+        QTRY_COMPARE(launched().size(), 2);
     }
 
     void editedLinkGoesThroughThePipelineAgain()

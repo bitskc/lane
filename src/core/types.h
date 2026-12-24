@@ -190,6 +190,8 @@ struct Click {
     int removedFromOpen = 0;
     // Offered again after its destination failed to start; a second failure only notifies.
     bool retried = false;
+    // Why it opens without asking, in words for the notification. Empty after a pick.
+    QString why;
 };
 
 struct Decision {
