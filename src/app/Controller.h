@@ -259,14 +259,13 @@ Q_SIGNALS:
     void holdChanged();
     void updateStateChanged();
     void pickerNoticeChanged();
+    // A click wants the picker, whether or not it was already on screen.
+    void pickerOpened();
     void activitiesChanged();
 private:
     void reload();
     void persist();
     void applyDecision(const Decision &d);
-    // Returns the trimmed clipboard text when it parses as an http(s)
-    // URL, empty otherwise. Drives the tray action's enabled state and
-    // openClipboardUrl().
     void showPicker();
     void hidePicker();
     // Opens the next of several URLs given on one command line once the

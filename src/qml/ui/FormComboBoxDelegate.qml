@@ -60,7 +60,7 @@ QQC.ItemDelegate {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: root.status === 0 ? root.palette.link
-                    : root.status === 2 ? "#db241c" : root.palette.windowText
+                    : root.status === 2 ? Theme.negativeText(root.palette.window) : root.palette.windowText
                 font.pointSize: 12
             }
         }

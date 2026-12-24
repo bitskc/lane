@@ -16,6 +16,38 @@ Item {
     property bool dragActive: false
     property int targetIndex: -1
 
+    // Keyboard equivalent of the drag: focus the handle, press Up or Down.
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: "Reorder"
+    Accessible.description: "Press Up or Down to move this row"
+    Keys.onUpPressed: moveBy(-1)
+    Keys.onDownPressed: moveBy(1)
+
+    function moveBy(delta) {
+        if (dragActive) return
+        dragStarted()
+        const id = ownerList.dragId
+        ownerList.dragId = ""
+        for (let i = 0; i < ownerList.count; ++i) {
+            if (ownerList.model.get(i).targetId !== id) continue
+            const destination = i + delta
+            if (destination >= 0 && destination < ownerList.count) {
+                ownerList.model.move(i, destination, 1)
+                dragFinished(id, destination)
+            }
+            return
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        radius: 4
+        color: "transparent"
+        border.width: root.activeFocus ? 2 : 0
+        border.color: root.listItem.palette.highlight
+    }
+
     signal dragStarted()
     signal dragFinished(string id, int index)
 

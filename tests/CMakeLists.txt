@@ -43,6 +43,10 @@ add_executable(test_targetmodel test_targetmodel.cpp ${CMAKE_SOURCE_DIR}/src/app
 target_link_libraries(test_targetmodel PRIVATE lane-core Qt6::Test)
 add_test(NAME test_targetmodel COMMAND test_targetmodel)
 
+add_executable(test_autostart test_autostart.cpp ${CMAKE_SOURCE_DIR}/src/app/Autostart.cpp)
+target_link_libraries(test_autostart PRIVATE lane-core Qt6::Test)
+add_test(NAME test_autostart COMMAND test_autostart)
+
 # ClickGate is app-layer ordering logic with no event loop or window, so
 # its test compiles the source directly like PickerModel does.
 add_executable(test_clickgate test_clickgate.cpp ${CMAKE_SOURCE_DIR}/src/app/ClickGate.cpp)

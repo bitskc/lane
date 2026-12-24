@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTextStream>
 
@@ -19,6 +20,20 @@ QString autostartPath()
 }
 
 } // namespace
+
+QString desktopExecArgument(const QString &argument)
+{
+    QString out = argument;
+    static const QRegularExpression reserved(QStringLiteral("[\\s\"'\\\\><~|&;$*?#()`]"));
+    if (out.contains(reserved)) {
+        static const QRegularExpression escaped(QStringLiteral("([\"`$\\\\])"));
+        out.replace(escaped, QStringLiteral("\\\\1"));
+        // The value is a string first, where a backslash is written twice.
+        out.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+        out = QLatin1Char('"') + out + QLatin1Char('"');
+    }
+    return out.replace(QLatin1Char('%'), QStringLiteral("%%"));
+}
 
 bool autostartEnabled()
 {
@@ -39,7 +54,7 @@ void setAutostart(bool enabled)
     }
     const QString exe = QCoreApplication::applicationFilePath();
     const QString exec = exe.isEmpty() ? QStringLiteral("lane --daemon")
-                                        : exe + QStringLiteral(" --daemon");
+                                        : desktopExecArgument(exe) + QStringLiteral(" --daemon");
     QTextStream s(&f);
     s << QStringLiteral("[Desktop Entry]\n")
       << QStringLiteral("Type=Application\n")

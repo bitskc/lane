@@ -14,7 +14,7 @@ Window {
     height: Screen.height
 
     readonly property int maxRows: 8
-    readonly property int rowHeight: 48
+    readonly property int rowHeight: LaneUi.Theme.px(48)
 
     // Key hints are labelled per platform: on macOS Qt.ControlModifier is
     // ⌘ and Qt.AltModifier is ⌥, so the same Shortcut bindings keep
@@ -42,6 +42,14 @@ Window {
         if (visible) {
             width = Screen.width
             height = Screen.height
+        }
+    }
+
+    // Per click, not per show: a second link can arrive while the picker is
+    // already up, and then `visible` does not change.
+    Connections {
+        target: controller
+        function onPickerOpened() {
             filterField.text = ""
             // The suggestion is a flag on a row now, not the pinned head:
             // select it so Enter still opens it even when the user's
@@ -125,7 +133,7 @@ Window {
 
     LaneUi.ThemedShadow {
         id: card
-        width: 440
+        width: Math.min(LaneUi.Theme.px(440), root.width - 32)
         height: content.implicitHeight + 32
         anchors.centerIn: parent
         radius: 16
@@ -177,7 +185,7 @@ Window {
                     QQC.Label {
                         width: parent.width
                         text: controller.currentHost.length ? controller.currentHost : "Open link"
-                        font.pixelSize: 15
+                        font.pixelSize: LaneUi.Theme.px(15)
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
@@ -185,8 +193,8 @@ Window {
                         width: parent.width
                         visible: controller.showUrl && controller.currentPrettyUrl.length > 0
                         text: controller.currentPrettyUrl
-                        opacity: 0.55
-                        font.pixelSize: 11
+                        opacity: 0.7
+                        font.pixelSize: LaneUi.Theme.px(11)
                         elide: Text.ElideMiddle
                     }
                 }
@@ -194,7 +202,7 @@ Window {
 
             Rectangle {
                 width: parent.width
-                height: 36
+                height: LaneUi.Theme.px(36)
                 radius: 10
                 color: Qt.rgba(root.palette.windowText.r, root.palette.windowText.g, root.palette.windowText.b, 0.06)
                 QQC.Label {
@@ -202,8 +210,8 @@ Window {
                     anchors.left: parent.left
                     anchors.leftMargin: 12
                     text: "Filter"
-                    opacity: 0.4
-                    font.pixelSize: 13
+                    opacity: 0.7
+                    font.pixelSize: LaneUi.Theme.px(13)
                     visible: filterField.text.length === 0
                 }
                 QQC.TextField {
@@ -289,7 +297,10 @@ Window {
             Item {
                 width: parent.width
                 height: list.count === 0 ? root.rowHeight * 2
-                                         : Math.min(root.maxRows, list.count) * root.rowHeight
+                                         // Large text must not push the card off the
+                                         // screen; the list scrolls instead.
+                                         : Math.min(Math.min(root.maxRows, list.count) * root.rowHeight,
+                                                    Math.max(root.rowHeight, root.height - LaneUi.Theme.px(260)))
 
                 Item {
                     id: emptyState
@@ -313,8 +324,8 @@ Window {
                             text: emptyState.filtering && !emptyState.zeroTargets
                                   ? "No matching destinations"
                                   : "No destinations found"
-                            opacity: 0.6
-                            font.pixelSize: 13
+                            opacity: 0.7
+                            font.pixelSize: LaneUi.Theme.px(13)
                             horizontalAlignment: Text.AlignHCenter
                             Layout.preferredWidth: emptyState.width
 
@@ -328,9 +339,9 @@ Window {
                             Layout.alignment: Qt.AlignHCenter
                             visible: emptyState.filtering && !emptyState.zeroTargets
                             text: "esc clear"
-                            font.pixelSize: 10
+                            font.pixelSize: LaneUi.Theme.px(10)
                             font.family: root.hintFont
-                            opacity: 0.4
+                            opacity: 0.7
                         }
 
                         // Zero targets at all: nothing to clear, so point
@@ -339,9 +350,9 @@ Window {
                             Layout.alignment: Qt.AlignHCenter
                             visible: emptyState.zeroTargets
                             text: root.hintAltS + " settings · " + root.hintAltR + " rescan"
-                            font.pixelSize: 10
+                            font.pixelSize: LaneUi.Theme.px(10)
                             font.family: root.hintFont
-                            opacity: 0.4
+                            opacity: 0.7
 
                             Accessible.role: Accessible.StaticText
                             Accessible.name: text
@@ -433,15 +444,15 @@ Window {
                                 QQC.Label {
                                     width: parent.width
                                     text: name
-                                    font.pixelSize: 13
+                                    font.pixelSize: LaneUi.Theme.px(13)
                                     font.weight: Font.Medium
                                     elide: Text.ElideRight
                                 }
                                 QQC.Label {
                                     width: parent.width
                                     text: kind === "pwa" ? "App" : (kind === "action" ? "Action" : subtitle)
-                                    font.pixelSize: 11
-                                    opacity: 0.5
+                                    font.pixelSize: LaneUi.Theme.px(11)
+                                    opacity: 0.7
                                     elide: Text.ElideRight
                                 }
                             }
@@ -452,14 +463,14 @@ Window {
                                 // the badge can sit mid-list now.
                                 visible: suggested
                                 Layout.preferredWidth: suggestedLabel.implicitWidth + 12
-                                Layout.preferredHeight: 16
-                                radius: 8
+                                Layout.preferredHeight: LaneUi.Theme.px(16)
+                                radius: height / 2
                                 color: Qt.rgba(root.palette.highlight.r, root.palette.highlight.g, root.palette.highlight.b, 0.15)
                                 QQC.Label {
                                     id: suggestedLabel
                                     anchors.centerIn: parent
                                     text: "Suggested"
-                                    font.pixelSize: 9
+                                    font.pixelSize: LaneUi.Theme.px(9)
                                     font.weight: Font.DemiBold
                                 }
                             }
@@ -468,14 +479,14 @@ Window {
                                 // focus (see Keys.onPressed above), so the badge must
                                 // disappear with it, not just when text hides it.
                                 visible: shortcut.length > 0 && root.fieldHintsActive
-                                width: 20
-                                height: 20
+                                Layout.preferredWidth: LaneUi.Theme.px(20)
+                                Layout.preferredHeight: LaneUi.Theme.px(20)
                                 radius: 5
                                 color: Qt.rgba(root.palette.windowText.r, root.palette.windowText.g, root.palette.windowText.b, 0.08)
                                 QQC.Label {
                                     anchors.centerIn: parent
                                     text: shortcut
-                                    font.pixelSize: 10
+                                    font.pixelSize: LaneUi.Theme.px(10)
                                     font.weight: Font.DemiBold
                                     opacity: 0.75
                                 }
@@ -496,8 +507,8 @@ Window {
                 width: parent.width
                 visible: controller.pickerNotice.length > 0
                 text: controller.pickerNotice
-                color: LaneUi.Theme.negativeTextColor
-                font.pixelSize: 11
+                color: LaneUi.Theme.negativeText(root.palette.window)
+                font.pixelSize: LaneUi.Theme.px(11)
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
 
@@ -526,7 +537,7 @@ Window {
                                    ? "Always for " + key + " in " + target
                                    : "Always for " + key
                         }
-                        font.pixelSize: 12
+                        font.pixelSize: LaneUi.Theme.px(12)
                         // fillWidth lets the label elide instead of pushing
                         // the ladder group past the card edge when the
                         // destination key and target name are both long.
@@ -547,8 +558,8 @@ Window {
                         }
                         QQC.Label {
                             text: controller.currentDestinationKey
-                            font.pixelSize: 10
-                            opacity: 0.5
+                            font.pixelSize: LaneUi.Theme.px(10)
+                            opacity: 0.7
                             elide: Text.ElideRight
                             Layout.preferredWidth: 120
                         }
@@ -568,95 +579,103 @@ Window {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
-                    Item {
+                    spacing: 6
+                    QQC.AbstractButton {
                         id: copyHint
-                        Layout.preferredWidth: copyRow.implicitWidth
-                        Layout.preferredHeight: 16
+                        objectName: "copyHint"
+                        Layout.preferredWidth: copyRow.implicitWidth + 8
+                        Layout.preferredHeight: LaneUi.Theme.px(18)
+                        focusPolicy: Qt.TabFocus
+                        onClicked: controller.copyCurrent()
 
                         Accessible.role: Accessible.Button
                         Accessible.name: "Copy link"
                         Accessible.description: "Copy the current link to the clipboard" + (root.copyHintActive ? (root.mac ? ", shortcut Command C" : ", shortcut Control C") : "")
 
-                        RowLayout {
-                            id: copyRow
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 4
-                            LaneUi.LaneIcon {
-                                iconName: "edit-copy"
-                                Layout.preferredWidth: 12
-                                Layout.preferredHeight: 12
-                                opacity: copyHover.hovered ? 0.7 : 0.4
+                        background: Rectangle {
+                            radius: 4
+                            color: "transparent"
+                            border.width: copyHint.visualFocus ? 2 : 0
+                            border.color: root.palette.highlight
+                        }
+                        contentItem: Item {
+                            RowLayout {
+                                id: copyRow
+                                anchors.centerIn: parent
+                                spacing: 4
+                                opacity: copyHint.hovered || copyHint.visualFocus ? 1 : 0.7
+                                LaneUi.LaneIcon {
+                                    iconName: "edit-copy"
+                                    Layout.preferredWidth: LaneUi.Theme.px(12)
+                                    Layout.preferredHeight: LaneUi.Theme.px(12)
+                                }
+                                QQC.Label {
+                                    objectName: "hintCopyLabel"
+                                    text: root.hintCopy
+                                    // Ctrl+C is handled by the filter field, so its
+                                    // hint must not linger once focus moves on. The
+                                    // chip itself stays: it is a real button.
+                                    visible: root.copyHintActive
+                                    font.pixelSize: LaneUi.Theme.px(10)
+                                    font.family: root.hintFont
+                                }
                             }
-                            QQC.Label {
-                                objectName: "hintCopyLabel"
-                                text: root.hintCopy
-                                font.pixelSize: 10
-                                font.family: root.hintFont
-                                opacity: copyHover.hovered ? 0.7 : 0.4
-                                // Ctrl+C is handled by the filter field, so its
-                                // hint must not linger once focus moves on. The
-                                // chip itself stays: it is a real button.
-                                visible: root.copyHintActive
-                            }
                         }
-                        HoverHandler {
-                            id: copyHover
-                            cursorShape: Qt.PointingHandCursor
-                        }
-                        TapHandler {
-                            onTapped: controller.copyCurrent()
-                        }
-                        QQC.ToolTip.visible: copyHover.hovered
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        QQC.ToolTip.visible: hovered
                         QQC.ToolTip.text: "Copy link"
                     }
-                    Item {
+                    QQC.AbstractButton {
                         id: emailHint
-                        Layout.preferredWidth: emailRow.implicitWidth
-                        Layout.preferredHeight: 16
+                        objectName: "emailHint"
+                        Layout.preferredWidth: emailRow.implicitWidth + 8
+                        Layout.preferredHeight: LaneUi.Theme.px(18)
+                        focusPolicy: Qt.TabFocus
+                        onClicked: controller.emailCurrent()
 
                         Accessible.role: Accessible.Button
                         Accessible.name: "Email link"
                         Accessible.description: root.mac ? "Open the current link in your mail client, shortcut Option E" : "Open the current link in your mail client, shortcut Alt E"
 
-                        RowLayout {
-                            id: emailRow
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 4
-                            LaneUi.LaneIcon {
-                                iconName: "mail-sent"
-                                Layout.preferredWidth: 12
-                                Layout.preferredHeight: 12
-                                opacity: emailHover.hovered ? 0.7 : 0.4
+                        background: Rectangle {
+                            radius: 4
+                            color: "transparent"
+                            border.width: emailHint.visualFocus ? 2 : 0
+                            border.color: root.palette.highlight
+                        }
+                        contentItem: Item {
+                            RowLayout {
+                                id: emailRow
+                                anchors.centerIn: parent
+                                spacing: 4
+                                opacity: emailHint.hovered || emailHint.visualFocus ? 1 : 0.7
+                                LaneUi.LaneIcon {
+                                    iconName: "mail-sent"
+                                    Layout.preferredWidth: LaneUi.Theme.px(12)
+                                    Layout.preferredHeight: LaneUi.Theme.px(12)
+                                }
+                                QQC.Label {
+                                    text: root.hintAltE
+                                    font.pixelSize: LaneUi.Theme.px(10)
+                                    font.family: root.hintFont
+                                }
                             }
-                            QQC.Label {
-                                text: root.hintAltE
-                                font.pixelSize: 10
-                                font.family: root.hintFont
-                                opacity: emailHover.hovered ? 0.7 : 0.4
-                            }
                         }
-                        HoverHandler {
-                            id: emailHover
-                            cursorShape: Qt.PointingHandCursor
-                        }
-                        TapHandler {
-                            onTapped: controller.emailCurrent()
-                        }
-                        QQC.ToolTip.visible: emailHover.hovered
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        QQC.ToolTip.visible: hovered
                         QQC.ToolTip.text: "Email link"
                     }
                     QQC.Label {
                         text: "esc"
-                        font.pixelSize: 10
+                        font.pixelSize: LaneUi.Theme.px(10)
                         font.family: root.hintFont
-                        opacity: 0.4
+                        opacity: 0.7
                     }
                     QQC.Label {
                         text: root.hintAltP
-                        font.pixelSize: 10
+                        font.pixelSize: LaneUi.Theme.px(10)
                         font.family: root.hintFont
-                        opacity: 0.4
+                        opacity: 0.7
 
                         Accessible.role: Accessible.StaticText
                         Accessible.name: root.mac ? "Open in private window, shortcut Option P" : "Open in private window, shortcut Alt P"
@@ -665,9 +684,9 @@ Window {
                         // Labels the Alt+A shortcut on the Always checkbox
                         // in the row above.
                         text: root.hintAltA + " always"
-                        font.pixelSize: 10
+                        font.pixelSize: LaneUi.Theme.px(10)
                         font.family: root.hintFont
-                        opacity: 0.4
+                        opacity: 0.7
 
                         Accessible.role: Accessible.StaticText
                         Accessible.name: root.mac ? "Toggle always open in this destination, shortcut Option A" : "Toggle always open in this destination, shortcut Alt A"
@@ -679,9 +698,9 @@ Window {
                     QQC.Label {
                         objectName: "widenHintLabel"
                         text: ". widen"
-                        font.pixelSize: 10
+                        font.pixelSize: LaneUi.Theme.px(10)
                         font.family: root.hintFont
-                        opacity: 0.4
+                        opacity: 0.7
                         // Comma and period are filter-field keys too (above),
                         // so these hints must not linger after Tab.
                         visible: root.fieldHintsActive
@@ -689,9 +708,9 @@ Window {
                     QQC.Label {
                         objectName: "narrowHintLabel"
                         text: ", narrow"
-                        font.pixelSize: 10
+                        font.pixelSize: LaneUi.Theme.px(10)
                         font.family: root.hintFont
-                        opacity: 0.4
+                        opacity: 0.7
                         visible: root.fieldHintsActive
                     }
                 }
