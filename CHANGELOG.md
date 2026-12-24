@@ -9,6 +9,10 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Added
 
+- Turn a whole browser off under Browsers & apps. All its profiles,
+  containers and private windows leave the picker and the lists, and your
+  per-row choices come back when you turn it on again.
+
 - Release builds for Linux on x86_64 and aarch64. Pushing a `v*` tag now
   builds and tests Lane on GitHub's x86_64 and native Arm runners (inside
   a Fedora container) and attaches `lane-<version>-linux-x86_64.tar.gz`

@@ -36,6 +36,7 @@ private Q_SLOTS:
         custom.exec = QStringLiteral("/usr/bin/true");
         custom.args = {QStringLiteral("$url")};
         c.customTargets = {custom};
+        c.hiddenBrowsers = {QStringLiteral("org.mozilla.firefox")};
         QVERIFY(saveConfig(path, c));
         const Config loaded = loadConfig(path);
         QCOMPARE(loaded.preferPwa, false);
@@ -47,6 +48,7 @@ private Q_SLOTS:
         QCOMPARE(loaded.customTargets.size(), 1);
         QCOMPARE(loaded.customTargets[0].id, QStringLiteral("custom:notes"));
         QCOMPARE(loaded.customTargets[0].exec, QStringLiteral("/usr/bin/true"));
+        QCOMPARE(loaded.hiddenBrowsers, QStringList{QStringLiteral("org.mozilla.firefox")});
     }
 
     void unknownTopLevelKeyWarnsButStaysTolerant()

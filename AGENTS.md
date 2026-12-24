@@ -62,6 +62,7 @@ Top-level keys:
   "activityRoutingEnabled": false,
   "defaultTargetId": "",
   "hiddenTargetIds": [],
+  "hiddenBrowsers": [],
   "targetOrder": [],
   "targetAliases": {},
   "remembered": {},
@@ -209,6 +210,16 @@ URL, percent-encoded) instead of `$url`, since the URL is embedded
 inside an `ext+container:name=...&url=...` query value rather than
 passed on its own. You don't need to do anything with this when
 writing a rule; just set `targetId` to the container's ID.
+
+### hiddenBrowsers
+
+Array of browsers that are turned off as a whole. Every profile,
+container and private window of a listed browser is hidden, including
+ones created later. Each entry is the desktop file name without
+`.desktop` (`firefox`, `org.mozilla.firefox`), or `macapp:<bundle id>`
+on macOS. It is the part of a `browser:` target id after `browser:` and
+before the profile. `hiddenTargetIds` is left alone, so turning the
+browser back on restores the earlier per-target choices.
 
 ### targetOrder
 

@@ -1670,6 +1670,11 @@ QList<Target> discoverTargets(const DiscoveryPaths &paths)
             found = genericBrowser(group.app, group.fp);
             break;
         }
+        // Here rather than in the walkers, so no browser row can be missed.
+        for (auto &t : found) {
+            t.browserId = group.app.id;
+            t.browserIcon = group.app.icon;
+        }
         out.append(found);
     }
     out.append(discoverPwas(paths));
@@ -1704,7 +1709,8 @@ QList<Target> applyConfigToTargets(QList<Target> targets, const Config &config)
     // config onto m_targets directly), so un-hiding a target has to
     // actually clear a previously-set true, not just leave it stuck.
     for (auto &t : targets) {
-        t.hidden = hidden.contains(t.id);
+        t.browserHidden = !t.browserId.isEmpty() && config.hiddenBrowsers.contains(t.browserId);
+        t.hidden = t.browserHidden || hidden.contains(t.id);
     }
 
     for (auto &t : targets) {
@@ -1748,11 +1754,12 @@ QStringList moveIdAmongSiblings(const QList<Target> &targets, const QString &id,
     // container can sit above a browser and a web app below a custom app.
     // Incognito targets (their own collapsible section, never in the
     // picker) and Action targets (footer/shortcut bound, not rows) are
-    // landmarks that keep their slots while everyone else moves past.
+    // landmarks that keep their slots while everyone else moves past. So
+    // are the rows of a turned-off browser, which the list does not show.
     QList<int> siblingSlots;
     QStringList siblingIds;
     for (int i = 0; i < targets.size(); ++i) {
-        if (!targets.at(i).incognito && targets.at(i).kind != Kind::Action) {
+        if (!targets.at(i).incognito && !targets.at(i).browserHidden && targets.at(i).kind != Kind::Action) {
             siblingSlots.append(i);
             siblingIds << targets.at(i).id;
         }

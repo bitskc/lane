@@ -72,6 +72,8 @@ class Controller : public QObject
     Q_PROPERTY(int targetCount READ targetCount NOTIFY settingsChanged)
     Q_PROPERTY(QStringList targetIds READ targetIds NOTIFY settingsChanged)
     Q_PROPERTY(QStringList targetNames READ targetNames NOTIFY settingsChanged)
+    // Empty unless the chosen fallback target is turned off.
+    Q_PROPERTY(QString fallbackNotice READ fallbackNotice NOTIFY settingsChanged)
     Q_PROPERTY(QStringList rememberedHosts READ rememberedHosts NOTIFY settingsChanged)
     Q_PROPERTY(bool holdAutoOpen READ holdAutoOpen WRITE setHoldAutoOpen NOTIFY settingsChanged)
     Q_PROPERTY(int holdMs READ holdMs WRITE setHoldMs NOTIFY settingsChanged)
@@ -186,6 +188,7 @@ public:
     int targetCount() const { return m_targets.size(); }
     QStringList targetIds() const;
     QStringList targetNames() const;
+    QString fallbackNotice() const;
     Q_INVOKABLE void confirmHold();
     Q_INVOKABLE void cancelHold();
 
@@ -226,6 +229,7 @@ public:
     QWindow *settingsWindow() const { return m_settingsWindow; }
     QWindow *pickerWindow() const { return m_pickerWindow; }
     Q_INVOKABLE void hideTarget(const QString &id, bool hidden);
+    Q_INVOKABLE void hideBrowser(const QString &browserId, bool hidden);
     Q_INVOKABLE QString displayNameFor(const QString &id) const;
     Q_INVOKABLE QString rememberedTarget(const QString &host) const;
     Q_INVOKABLE void forgetHost(const QString &host);

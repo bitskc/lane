@@ -244,7 +244,7 @@ Config loadConfig(const QString &path)
             QStringLiteral("targetAliases"),     QStringLiteral("remembered"),       QStringLiteral("rules"),
             QStringLiteral("customTargets"),     QStringLiteral("substitutions"),    QStringLiteral("stripTrackingParams"),
             QStringLiteral("activityRoutingEnabled"), QStringLiteral("activityDefaults"),
-            QStringLiteral("watchdogEnabled"),
+            QStringLiteral("watchdogEnabled"),    QStringLiteral("hiddenBrowsers"),
         };
         QStringList unknown;
         for (auto it = o.begin(); it != o.end(); ++it) {
@@ -281,6 +281,9 @@ Config loadConfig(const QString &path)
 
     for (const auto &v : o[QStringLiteral("hiddenTargetIds")].toArray()) {
         c.hiddenTargetIds << v.toString();
+    }
+    for (const auto &v : o[QStringLiteral("hiddenBrowsers")].toArray()) {
+        c.hiddenBrowsers << v.toString();
     }
     for (const auto &v : o[QStringLiteral("targetOrder")].toArray()) {
         c.targetOrder << v.toString();
@@ -353,6 +356,7 @@ bool saveConfig(const QString &path, const Config &config)
     o[QStringLiteral("defaultTargetId")] = config.defaultTargetId;
     o[QStringLiteral("activityRoutingEnabled")] = config.activityRoutingEnabled;
     o[QStringLiteral("hiddenTargetIds")] = QJsonArray::fromStringList(config.hiddenTargetIds);
+    o[QStringLiteral("hiddenBrowsers")] = QJsonArray::fromStringList(config.hiddenBrowsers);
     o[QStringLiteral("targetOrder")] = QJsonArray::fromStringList(config.targetOrder);
     QJsonObject aliases;
     for (auto it = config.targetAliases.begin(); it != config.targetAliases.end(); ++it) {
