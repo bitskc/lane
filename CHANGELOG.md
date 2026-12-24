@@ -48,6 +48,8 @@ version is 0, minor releases may still contain breaking changes.
 - Clicking a short link no longer freezes Lane while it is expanded. If it
   takes more than a moment, a small "Expanding link" card appears; Esc stops
   waiting and asks where to open the short link itself.
+- Profiles of the Firefox and Chromium snaps (Ubuntu's defaults) are found
+  under `~/snap`, and stay separate from deb and Flatpak installs.
 
 - Release builds for Linux on x86_64 and aarch64. Pushing a `v*` tag now
   builds and tests Lane on GitHub's x86_64 and native Arm runners (inside

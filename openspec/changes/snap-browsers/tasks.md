@@ -1,0 +1,4 @@
+- [x] Snap profile roots for Firefox and Chromium
+- [x] Scan the snapd desktop directory
+- [x] Test: native, Flatpak and snap Firefox stay distinct
+- [ ] Verify launching on a real Ubuntu system (confinement)

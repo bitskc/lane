@@ -429,6 +429,73 @@ private Q_SLOTS:
                               QStringLiteral("--profile-directory=Default"), QStringLiteral("--new-tab"), QStringLiteral("$url")}));
     }
 
+    void discoversSnapProfiles()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        QDir().mkpath(root + QStringLiteral("/apps"));
+        auto entry = [&](const QString &file, const QByteArray &name, const QByteArray &exec) {
+            QFile f(root + QStringLiteral("/apps/") + file);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("[Desktop Entry]\nName=" + name + "\nExec=" + exec
+                    + "\nType=Application\nCategories=Network;WebBrowser;\n");
+        };
+        // snapd up to at least 2.60 wraps Exec= in env; newer snapd does not.
+        entry(QStringLiteral("firefox_firefox.desktop"), "Firefox",
+              "env BAMF_DESKTOP_FILE_HINT=/var/lib/snapd/desktop/applications/firefox_firefox.desktop "
+              "/snap/bin/firefox %u");
+        entry(QStringLiteral("chromium_chromium.desktop"), "Chromium", "/snap/bin/chromium %U");
+        entry(QStringLiteral("firefox.desktop"), "Firefox", "/usr/lib/firefox-bin/firefox %u");
+        entry(QStringLiteral("org.mozilla.firefox.desktop"), "Firefox",
+              "/usr/bin/flatpak run --command=firefox org.mozilla.firefox %u");
+
+        const QString snapFirefox = root + QStringLiteral("/home/snap/firefox/common/.mozilla/firefox");
+        const QString nativeFirefox = root + QStringLiteral("/config/mozilla/firefox");
+        const QString flatpakFirefox = root + QStringLiteral("/home/.var/app/org.mozilla.firefox/.mozilla/firefox");
+        for (const QString &dir : {snapFirefox, nativeFirefox, flatpakFirefox}) {
+            copyTree(fixtureRoot() + QStringLiteral("/gecko/firefox"), dir);
+        }
+        const QString snapChromium = root + QStringLiteral("/home/snap/chromium/common/chromium");
+        QDir().mkpath(snapChromium + QStringLiteral("/Default"));
+        QDir().mkpath(snapChromium + QStringLiteral("/Profile 1"));
+        QFile state(snapChromium + QStringLiteral("/Local State"));
+        QVERIFY(state.open(QIODevice::WriteOnly));
+        state.write(R"({"profile":{"info_cache":{"Default":{"name":"Me"},"Profile 1":{"name":"Work"}}}})");
+        state.close();
+
+        DiscoveryPaths p;
+        p.home = root + QStringLiteral("/home");
+        p.configHome = root + QStringLiteral("/config");
+        p.dataHome = root + QStringLiteral("/data");
+        p.applicationDirs = {root + QStringLiteral("/apps")};
+        const auto targets = discoverTargets(p);
+
+        auto defaultOf = [&](const QString &app) {
+            const auto it = std::find_if(targets.begin(), targets.end(), [&](const Target &t) {
+                return t.id.startsWith(QLatin1String("browser:") + app + QLatin1Char(':')) && t.isBrowserDefault;
+            });
+            return it == targets.end() ? Target() : *it;
+        };
+        const Target snap = defaultOf(QStringLiteral("firefox_firefox"));
+        QVERIFY(snap.profileDir.startsWith(snapFirefox));
+        QCOMPARE(snap.exec, QStringLiteral("/snap/bin/firefox"));
+        QCOMPARE(snap.args, QStringList({QStringLiteral("--profile"), snap.profileDir,
+                                         QStringLiteral("--new-tab"), QStringLiteral("$url")}));
+        QCOMPARE(snap.aliasIds, QStringList{QStringLiteral("browser:firefox_firefox:default")});
+        QVERIFY(defaultOf(QStringLiteral("firefox")).profileDir.startsWith(nativeFirefox));
+        QVERIFY(defaultOf(QStringLiteral("firefox")).aliasIds.isEmpty());
+        QVERIFY(defaultOf(QStringLiteral("org.mozilla.firefox")).profileDir.startsWith(flatpakFirefox));
+
+        const auto work = std::find_if(targets.begin(), targets.end(), [](const Target &t) {
+            return t.id == QLatin1String("browser:chromium_chromium:Profile 1");
+        });
+        QVERIFY(work != targets.end());
+        QCOMPARE(work->name, QStringLiteral("Work"));
+        QCOMPARE(work->exec, QStringLiteral("/snap/bin/chromium"));
+        QCOMPARE(work->profileDir, snapChromium + QStringLiteral("/Profile 1"));
+    }
+
     void fingerprintPrefersRicherGeckoDataDir()
     {
         // Regression for: when more than one Gecko data-dir candidate has a

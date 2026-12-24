@@ -503,6 +503,14 @@ bool isBetterDesktopApp(const DesktopApp &candidate, const DesktopApp &current, 
     return candidate.id.compare(current.id, Qt::CaseInsensitive) < 0;
 }
 
+// "firefox" for /snap/bin/firefox, empty for anything that is not a snap.
+// Arch and Fedora mount snaps under /var/lib/snapd/snap instead of /snap.
+QString snapName(const QString &program)
+{
+    static const QRegularExpression bin(QStringLiteral("^(?:/var/lib/snapd)?/snap/bin/([^/.]+)[^/]*$"));
+    return bin.match(program).captured(1);
+}
+
 struct Fingerprint {
     Engine engine = Engine::Generic;
     QString dataDir;
@@ -598,6 +606,7 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
         std::initializer_list<const char *> mac; // relative to applicationSupport
         const char *win;                         // relative to AppData
         const char *flatpakRel = "";             // ~/.var/app/<id>/<flatpakRel>, gecko only
+        const char *snapRel = nullptr;           // ~/snap/<name>/common/<snapRel>
     };
     static const RootRule rootRules[] = {
         {{"zen"}, nullptr, Engine::Gecko, "Zen", nullptr,
@@ -611,7 +620,7 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
          {{RootBase::Home, ".waterfox"}}, {"Waterfox"}, "Roaming/Waterfox", ".waterfox"},
         {{"firefox"}, "pwa", Engine::Gecko, "Firefox", nullptr,
          {{RootBase::ConfigHome, "mozilla/firefox"}, {RootBase::Home, ".mozilla/firefox"}},
-         {"Firefox"}, "Roaming/Mozilla/Firefox", ".mozilla/firefox"},
+         {"Firefox"}, "Roaming/Mozilla/Firefox", ".mozilla/firefox", ".mozilla/firefox"},
         {{"brave", "browser.beta"}, nullptr, Engine::Chromium, "Brave", "Brave Beta",
          {{RootBase::ConfigHome, "BraveSoftware/Brave-Browser"}}, {"BraveSoftware/Brave-Browser-Beta"},
          "Local/BraveSoftware/Brave-Browser-Beta/User Data"},
@@ -623,7 +632,7 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
         {{"google chrome"}, nullptr, Engine::Chromium, "Chrome", nullptr,
          {{RootBase::ConfigHome, "google-chrome"}}, {"Google/Chrome"}, "Local/Google/Chrome/User Data"},
         {{"chromium"}, nullptr, Engine::Chromium, "Chromium", nullptr,
-         {{RootBase::ConfigHome, "chromium"}}, {"Chromium"}, "Local/Chromium/User Data"},
+         {{RootBase::ConfigHome, "chromium"}}, {"Chromium"}, "Local/Chromium/User Data", "", "chromium"},
         {{"microsoft-edge"}, nullptr, Engine::Chromium, "Edge", nullptr,
          {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}, "Local/Microsoft/Edge/User Data"},
         {{"microsoft edge"}, nullptr, Engine::Chromium, "Edge", nullptr,
@@ -716,7 +725,15 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
         }
         const QString brand =
             QString::fromLatin1(macRoots && r.macBrand ? r.macBrand : r.brand);
-        if (r.engine == Engine::Gecko) {
+        const QString snap = snapName(execPrefix(app.execLine).program);
+        if (r.snapRel && !snap.isEmpty()) {
+            // Only the snap's own store: falling back to a native one would
+            // list the deb's profiles under the snap.
+            fp.engine = r.engine;
+            fp.brand = brand;
+            fp.dataDir = paths.home + QStringLiteral("/snap/") + snap + QStringLiteral("/common/")
+                + QLatin1String(r.snapRel);
+        } else if (r.engine == Engine::Gecko) {
             gecko(brand, candidatesFor(r), QLatin1String(r.flatpakRel));
         } else if (r.engine == Engine::Chromium) {
             const QString relDir = macRoots && r.mac.size()
@@ -1096,6 +1113,14 @@ QList<Target> geckoProfiles(const DesktopApp &app, const Fingerprint &fp, const 
             + QStringList{QStringLiteral("--profile"), launchProfileDir(r.path), QStringLiteral("--private-window"), QStringLiteral("$url")};
         priv.incognito = true;
         out.append(priv);
+    }
+    // Before Lane read ~/snap, a snap was a single ":default" entry. Keep
+    // rules saved against it working.
+    if (!snapName(prefix.program).isEmpty() && !out.isEmpty()) {
+        auto def = std::find_if(out.begin(), out.end(), [](const Target &t) {
+            return t.kind == Kind::BrowserProfile && t.isBrowserDefault && !t.incognito;
+        });
+        (def == out.end() ? out.begin() : def)->aliasIds << QStringLiteral("browser:") + app.id + QStringLiteral(":default");
     }
     return out;
 }
@@ -1688,6 +1713,8 @@ DiscoveryPaths defaultDiscoveryPaths()
         QStringLiteral("/var/lib/flatpak/exports/share/applications"),
     };
     p.applicationDirs << flatpakExportDirs;
+    // snapd's desktop files, for sessions whose XDG_DATA_DIRS lacks them.
+    p.applicationDirs << QStringLiteral("/var/lib/snapd/desktop/applications");
 
     // If flatpak itself is installed AND at least one export dir exists
     // (so some flatpak app is installed) but neither export dir handed

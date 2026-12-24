@@ -32,7 +32,8 @@ and stays resident. It is not a lightweight one-shot CLI that exits after
 the reload.
 Flatpak-packaged browsers (Zen, Firefox, Brave, and others) are discovered
 too; their profile data lives under `~/.var/app/<app-id>/` instead of the
-native paths. To restart the whole process instead:
+native paths. The Firefox and Chromium snaps keep theirs under
+`~/snap/<name>/common/`. To restart the whole process instead:
 
 ```bash
 pkill -f "lane --daemon"
