@@ -1,0 +1,3 @@
+- [x] `newWindowVariant`
+- [x] `pickNewWindow`, shortcut and footer hint
+- [x] Tests

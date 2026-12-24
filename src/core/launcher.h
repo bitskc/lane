@@ -8,6 +8,11 @@ namespace Lane
 {
 
 QStringList expandArgs(const Target &target, const QString &url);
+// The same destination asking for a new window (--new-window), or an empty
+// Target when Lane cannot: only Gecko and Chromium profiles. Containers are
+// left out, because it is the handler extension that decides where their tab
+// opens.
+Target newWindowVariant(const Target &target);
 // activationToken, when non-empty, is passed to the child as
 // XDG_ACTIVATION_TOKEN so a Wayland compositor will let the launched
 // target take focus.

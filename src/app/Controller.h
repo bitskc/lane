@@ -250,6 +250,9 @@ public:
     // pickerNotice set (and the picker left open) when the target has no
     // private counterpart.
     Q_INVOKABLE void pickPrivate(const QString &targetId);
+    // Alt+N: like pickId(), but in a new window. Leaves the picker open with
+    // pickerNotice set when the destination cannot do that.
+    Q_INVOKABLE void pickNewWindow(const QString &targetId);
     Q_INVOKABLE void clearPickerNotice();
     Q_INVOKABLE void cancelPicker();
     Q_INVOKABLE void copyCurrent();
@@ -329,6 +332,8 @@ Q_SIGNALS:
     void configBackupChanged();
 private:
     void reload();
+    // Remembers the choice if asked to, launches, closes the picker.
+    void pickTarget(const Target &target);
     void persist();
     // Routes the pending click, or starts the next short-link hop and returns;
     // the answer calls back into this.
