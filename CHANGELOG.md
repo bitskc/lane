@@ -170,6 +170,8 @@ version is 0, minor releases may still contain breaking changes.
   so and keeps the link for you to copy. It used to vanish without a word.
   Lane opens no browser by itself.
 
+- The Windows package ships only the SQLite database driver Lane uses, and
+  the package test fails if it is missing.
 - Long destination names show their start, and the section arrows under
   Browsers & apps are drawn on macOS and Windows.
 

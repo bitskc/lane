@@ -8,6 +8,13 @@ $dir = Join-Path ([IO.Path]::GetTempPath()) "lane-smoke-$PID"
 Expand-Archive $Zip $dir
 $exe = (Get-ChildItem $dir -Recurse -Filter lane.exe).FullName
 
+# Firefox profile groups are a SQLite database. Without the driver Lane lists
+# only one profile of each group and says nothing on screen.
+$drivers = @(Get-ChildItem $dir -Recurse -Filter qsql*.dll | ForEach-Object Name)
+if ($drivers.Count -ne 1 -or $drivers[0] -ne 'qsqlite.dll') {
+    throw "The package needs qsqlite.dll and no other SQL driver, found: $drivers"
+}
+
 # lane.exe is a GUI program, so PowerShell waits for it only when told to.
 function Invoke-Lane([string[]]$LaneArgs) {
     $out = Join-Path $dir 'out.txt'
