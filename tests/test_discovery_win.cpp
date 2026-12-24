@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -129,6 +130,52 @@ private Q_SLOTS:
                      return t.exec.endsWith(QLatin1String("iexplore.exe")) || t.exec.endsWith(QLatin1String("lane.exe"))
                          || t.exec.endsWith(QLatin1String("gone.exe"));
                  }), 0);
+    }
+
+    void findsEachChannelsOwnProfiles()
+    {
+        // The key is removed so that the browsers above do not add to these.
+        QSettings(m_key, QSettings::NativeFormat).clear();
+        DiscoveryPaths p;
+        p.browserKeys = {m_key};
+        p.localAppData = m_tmp.filePath(QStringLiteral("Channels/Local"));
+        p.roamingAppData = m_tmp.filePath(QStringLiteral("Channels/Roaming"));
+        const QList<std::pair<const char *, const char *>> browsers = {
+            {"Google Chrome Beta", "Google/Chrome Beta/User Data"},
+            {"Google Chrome Dev", "Google/Chrome Dev/User Data"},
+            {"Google Chrome Canary", "Google/Chrome SxS/User Data"},
+            {"Microsoft Edge Beta", "Microsoft/Edge Beta/User Data"},
+            {"Microsoft Edge Dev", "Microsoft/Edge Dev/User Data"},
+            {"Microsoft Edge Canary", "Microsoft/Edge SxS/User Data"},
+            {"Helium", "imput/Helium/User Data"},
+            {"Yandex", "Yandex/YandexBrowser/User Data"},
+        };
+        QHash<QString, QString> expected; // exec -> data dir
+        for (const auto &[name, dir] : browsers) {
+            const QString exe = program(QLatin1String(name) + QStringLiteral("/browser.exe"));
+            registerBrowser(QLatin1String(name), QLatin1String(name), quoted(exe));
+            const QString data = p.localAppData + QLatin1Char('/') + QLatin1String(dir);
+            writeFile(data + QStringLiteral("/Local State"), R"({"profile":{"info_cache":{"Profile 1":{"name":"Work"}}}})");
+            QVERIFY(QDir().mkpath(data + QStringLiteral("/Profile 1")));
+            expected.insert(exe, data);
+        }
+        // Opera GX has no confirmed folder here: one entry, and never
+        // another browser's store.
+        const QString gx = program(QStringLiteral("GX/opera.exe"));
+        registerBrowser(QStringLiteral("Opera GXStable"), QStringLiteral("Opera GX"), quoted(gx));
+
+        const auto targets = discoverTargets(p);
+        for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
+            QVERIFY2(std::any_of(targets.begin(), targets.end(),
+                                 [&](const Target &t) {
+                                     return t.exec == it.key() && t.profileDir == it.value() + QStringLiteral("/Profile 1");
+                                 }),
+                     qPrintable(it.key()));
+        }
+        QCOMPARE(std::count_if(targets.begin(), targets.end(), [&](const Target &t) {
+                     return t.exec == gx && t.profileDir.isEmpty();
+                 }), 1);
+        QCOMPARE(std::count_if(targets.begin(), targets.end(), [&](const Target &t) { return t.exec == gx; }), 1);
     }
 };
 
