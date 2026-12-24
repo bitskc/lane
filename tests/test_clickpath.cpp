@@ -1,9 +1,11 @@
 // The whole click path in a real Controller: openUrl or argv in, routing,
-// picker or hold bar, and a child process out. The browser is a script that
-// writes down the URL it was given.
+// picker or hold bar, and a child process out. The browser is this program
+// again: started with --browser it writes down the URL it was given.
 
 #include "app/Controller.h"
 #include "app/PickerModel.h"
+
+#include "windows_sandbox.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -29,22 +31,34 @@ namespace
 
 QString sandbox; // set in main()
 
-QString launchLog()
+QDir launchDir()
 {
-    return sandbox + QStringLiteral("/launched.txt");
+    return QDir(sandbox + QStringLiteral("/launched"));
 }
 
-// What the browser was started with, sorted: two children may write in
-// either order.
+// What the browser was started with, sorted. Every child has a file of its own.
 QStringList launched()
 {
-    QFile f(launchLog());
-    if (!f.open(QIODevice::ReadOnly)) {
-        return {};
+    QStringList urls;
+    for (const QString &name : launchDir().entryList({QStringLiteral("*.txt")}, QDir::Files)) {
+        QFile f(launchDir().filePath(name));
+        if (f.open(QIODevice::ReadOnly)) {
+            urls << QString::fromUtf8(f.readAll());
+        }
     }
-    QStringList lines = QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    lines.sort();
-    return lines;
+    urls.sort();
+    return urls;
+}
+
+int browserMain(const QString &dir, const QString &url)
+{
+    const QString file = dir + QLatin1Char('/') + QString::number(QCoreApplication::applicationPid());
+    QFile f(file);
+    if (!f.open(QIODevice::WriteOnly) || f.write(url.toUtf8()) < 0) {
+        return 1;
+    }
+    f.close();
+    return f.rename(file + QStringLiteral(".txt")) ? 0 : 1; // never seen half written
 }
 
 void writeFile(const QString &path, const QByteArray &content)
@@ -68,16 +82,15 @@ class ClickPathTest : public QObject
 private Q_SLOTS:
     void init()
     {
-        QFile::remove(launchLog());
-        const QString browser = sandbox + QStringLiteral("/fakebrowser");
-        writeFile(browser, QByteArray("#!/bin/sh\nprintf '%s\\n' \"$1\" >> '" + launchLog().toUtf8() + "'\n"));
-        QVERIFY(QFile::setPermissions(browser, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        launchDir().removeRecursively();
+        QVERIFY(QDir().mkpath(launchDir().path()));
 
         const QString id = QStringLiteral("custom:fake");
         const QJsonObject target{{QStringLiteral("id"), id},
                                  {QStringLiteral("name"), QStringLiteral("Fake")},
-                                 {QStringLiteral("exec"), browser},
-                                 {QStringLiteral("args"), QJsonArray{QStringLiteral("$url")}},
+                                 {QStringLiteral("exec"), QCoreApplication::applicationFilePath()},
+                                 {QStringLiteral("args"), QJsonArray{QStringLiteral("--browser"), launchDir().path(),
+                                                                     QStringLiteral("$url")}},
                                  {QStringLiteral("kind"), QStringLiteral("custom")}};
         const QJsonObject rule{{QStringLiteral("pattern"), QStringLiteral("rule.example")},
                                {QStringLiteral("scope"), QStringLiteral("domain")},
@@ -92,7 +105,7 @@ private Q_SLOTS:
             {QStringLiteral("toast"), false},
             {QStringLiteral("unshorten"), false},
         };
-        writeFile(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
+        writeFile(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                       + QStringLiteral("/lane/config.json"),
                   QJsonDocument(config).toJson());
     }
@@ -162,6 +175,9 @@ private Q_SLOTS:
 
 int main(int argc, char **argv)
 {
+    if (argc == 4 && qstrcmp(argv[1], "--browser") == 0) {
+        return browserMain(QString::fromLocal8Bit(argv[2]), QString::fromLocal8Bit(argv[3]));
+    }
     QTemporaryDir tmp;
     if (!tmp.isValid()) {
         return 2;
@@ -181,6 +197,7 @@ int main(int argc, char **argv)
     qputenv("QT_QUICK_BACKEND", "software");
     qputenv("QT_QUICK_CONTROLS_STYLE", "Fusion");
 
+    useWindowsSandbox();
     QApplication app(argc, argv);
     ClickPathTest test;
     return QTest::qExec(&test, argc, argv);

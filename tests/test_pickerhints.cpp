@@ -11,6 +11,8 @@
 #include "app/Controller.h"
 #include "app/ThemeIconProvider.h"
 
+#include "windows_sandbox.h"
+
 #include <QApplication>
 #include <QDir>
 #include <QFile>
@@ -36,7 +38,7 @@ namespace
 
 QString configFile()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
         + QStringLiteral("/lane/config.json");
 }
 
@@ -77,7 +79,7 @@ private Q_SLOTS:
     void secondClickStartsAFreshSelection();
     void footerButtonsWorkFromTheKeyboard();
     void iconsNeverComeOutEmpty();
-#ifndef Q_OS_MACOS
+#ifdef Q_OS_LINUX
     void defaultHandlerIsAskedWithoutBlocking();
 #endif
 };
@@ -303,7 +305,7 @@ void PickerHintsTest::iconsNeverComeOutEmpty()
     QVERIFY(QFile::exists(QStringLiteral(":/icons/app.lane.Lane.svg"))); // tray fallback
 }
 
-#ifndef Q_OS_MACOS
+#ifdef Q_OS_LINUX
 void PickerHintsTest::defaultHandlerIsAskedWithoutBlocking()
 {
     // #132: xdg-mime used to run on the GUI thread, up to 1.5 s per query.
@@ -360,6 +362,7 @@ int main(int argc, char **argv)
     qputenv("QT_QUICK_BACKEND", "software");
     qputenv("QT_QUICK_CONTROLS_STYLE", "Fusion");
 
+    useWindowsSandbox();
     QApplication app(argc, argv);
     PickerHintsTest test;
     return QTest::qExec(&test, argc, argv);

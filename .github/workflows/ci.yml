@@ -53,7 +53,7 @@ jobs:
           while IFS= read -r -d '' f; do
             [ -s "$f" ] || continue
             case "$f" in
-              *.png) continue ;;
+              *.png|*.ico) continue ;;
             esac
             if ! grep -Iq '' -- "$f" 2>/dev/null; then
               echo "Unexpected binary content in tracked file: $f"
@@ -127,6 +127,9 @@ jobs:
         run: dnf install -y $(cat packaging/linux/fedora-build-deps.txt)
       - name: Build, test, and package
         run: packaging/linux/build-tarball.sh dist
+
+  windows:
+    uses: ./.github/workflows/windows.yml
 
   macos-pr:
     # Pull requests, forks included, build and test the macOS app on a

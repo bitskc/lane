@@ -13,4 +13,21 @@ inline bool isBareForwardedInvocation(const QStringList &args)
     return args.size() <= 1;
 }
 
+// Windows pastes a clicked link into Lane's command line as plain text, so a
+// quote in the link can end the argument and add options, such as Qt's
+// -platformpluginpath, which loads code. A real click is a link and nothing
+// else. `args` leaves out argv[0].
+inline bool hasOptionsAfterLink(const QStringList &args)
+{
+    if (args.isEmpty() || !args.first().startsWith(QLatin1String("http"), Qt::CaseInsensitive)) {
+        return false;
+    }
+    for (const QString &arg : args) {
+        if (arg.startsWith(QLatin1Char('-'))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace Lane

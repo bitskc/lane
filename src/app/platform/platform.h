@@ -5,6 +5,7 @@
 
 #include <functional>
 
+class QSystemTrayIcon;
 class QWindow;
 
 namespace Lane
@@ -17,6 +18,9 @@ namespace Lane
 // stays plain Qt/Kirigami and never touches this interface.
 struct Platform {
     virtual ~Platform() = default;
+
+    // The tray icon, once it exists. Windows shows its notifications there.
+    virtual void setTrayIcon(QSystemTrayIcon *) {}
 
     // Shows a desktop notification. `actionId`/`actionLabel` add a single
     // action button; `action` runs when it is clicked. Leave all three

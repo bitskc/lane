@@ -46,6 +46,8 @@ QPixmap ThemeIconProvider::requestPixmap(const QString &id, QSize *size, const Q
         if (!path.isEmpty()) {
             icon = QFileIconProvider().icon(QFileInfo(path));
         }
+    } else if (name.startsWith(QLatin1String("exe:"))) {
+        icon = QFileIconProvider().icon(QFileInfo(name.mid(4))); // Windows program
     } else if (!name.isEmpty()) {
         icon = QIcon::fromTheme(name);
     }

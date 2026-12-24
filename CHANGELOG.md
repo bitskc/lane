@@ -12,6 +12,12 @@ version is 0, minor releases may still contain breaking changes.
 - Turn a whole browser off under Browsers & apps. All its profiles,
   containers and private windows leave the picker and the lists, and your
   per-row choices come back when you turn it on again.
+- Lane runs on Windows. It finds the browsers Windows lists under Default
+  apps with their Chromium and Firefox profiles, shows the picker over the
+  current window, and sits in the notification area with a Quit entry.
+  "Use Lane as default browser" adds Lane to the Default apps page and opens
+  it, because Windows lets only you make that choice. Releases carry an
+  unsigned `lane-<version>-windows-x86_64.zip`; there is no installer yet.
 
 - Release builds for Linux on x86_64 and aarch64. Pushing a `v*` tag now
   builds and tests Lane on GitHub's x86_64 and native Arm runners (inside

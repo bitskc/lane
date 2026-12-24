@@ -15,16 +15,17 @@ set(QT_MIN_VERSION "6.6.0")
 set(KF_MIN_VERSION "6.19.0")
 set(ECM_MIN_VERSION "6.0.0")
 
-# The full app (Qt Quick UI, LayerShellQt, D-Bus, systemd, XDG) is
-# Linux-only for now. On other platforms lane-core and its tests are
-# still built - the routing brain is pure Qt and the tests prove it.
-# The app target itself returns per-OS as platform backends land.
+# The app is built where a platform backend exists: Linux, macOS, Windows.
+# On other platforms lane-core and its tests are still built.
 set(LANE_KDE_DESKTOP OFF)
 set(LANE_MAC_DESKTOP OFF)
+set(LANE_WIN_DESKTOP OFF)
 if(UNIX AND NOT APPLE)
     set(LANE_KDE_DESKTOP ON)
 elseif(APPLE)
     set(LANE_MAC_DESKTOP ON)
+elseif(WIN32)
+    set(LANE_WIN_DESKTOP ON)
 endif()
 
 if(APPLE)
@@ -98,6 +99,20 @@ endif()
 add_subdirectory(src)
 if(BUILD_TESTING)
     add_subdirectory(tests)
+endif()
+
+if(LANE_WIN_DESKTOP)
+    # `cpack` packs lane.exe with the Qt and compiler runtimes it needs.
+    install(TARGETS lane)
+    install(FILES LICENSE DESTINATION .)
+    include(InstallRequiredSystemLibraries)
+    qt_generate_deploy_qml_app_script(TARGET lane OUTPUT_SCRIPT _lane_deploy NO_TRANSLATIONS
+        NO_UNSUPPORTED_PLATFORM_ERROR)
+    install(SCRIPT ${_lane_deploy})
+    set(CPACK_GENERATOR ZIP)
+    set(CPACK_PACKAGE_FILE_NAME "lane-${PROJECT_VERSION}-windows-x86_64")
+    set(CPACK_PACKAGE_CHECKSUM SHA256)
+    include(CPack)
 endif()
 
 if(LANE_KDE_DESKTOP)

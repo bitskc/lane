@@ -21,17 +21,22 @@ lane_test(test_url)
 lane_test(test_matcher)
 lane_test(test_pipeline)
 lane_test(test_discovery)
-lane_test(test_discovery_mac)
-lane_test(test_profileroots)
+if(NOT WIN32) # app bundles need the Unix execute bit
+    lane_test(test_discovery_mac)
+    lane_test(test_profileroots)
+endif()
+lane_test(test_discovery_win)
 lane_test(test_router)
 lane_test(test_config)
 lane_test(test_launcher)
-lane_test(test_launch_mac)
 lane_test(test_destination)
 lane_test(test_version)
 lane_test(test_updatechecker)
 lane_test(test_unshorten)
-lane_test(test_linux_handler)
+if(NOT WIN32) # built on shell scripts and freedesktop files
+    lane_test(test_launch_mac)
+    lane_test(test_linux_handler)
+endif()
 
 # PickerModel lives in the lane executable, not lane-core, so its test
 # compiles the source directly.
@@ -47,9 +52,11 @@ add_executable(test_rulemodel test_rulemodel.cpp ${CMAKE_SOURCE_DIR}/src/app/Rul
 target_link_libraries(test_rulemodel PRIVATE lane-core Qt6::Test)
 add_test(NAME test_rulemodel COMMAND test_rulemodel)
 
-add_executable(test_autostart test_autostart.cpp ${CMAKE_SOURCE_DIR}/src/app/Autostart.cpp)
-target_link_libraries(test_autostart PRIVATE lane-core Qt6::Test)
-add_test(NAME test_autostart COMMAND test_autostart)
+if(NOT WIN32) # writes a freedesktop autostart file
+    add_executable(test_autostart test_autostart.cpp ${CMAKE_SOURCE_DIR}/src/app/Autostart.cpp)
+    target_link_libraries(test_autostart PRIVATE lane-core Qt6::Test)
+    add_test(NAME test_autostart COMMAND test_autostart)
+endif()
 
 # ClickGate is app-layer ordering logic with no event loop or window, so
 # its test compiles the source directly like PickerModel does.
@@ -66,7 +73,7 @@ add_test(NAME test_watchdog COMMAND test_watchdog)
 # SingleInstance lives in the lane executable, so its test compiles the
 # source directly. It is cross-platform (XDG_RUNTIME_DIR on Linux,
 # confstr temp dir on macOS).
-if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP)
+if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP OR LANE_WIN_DESKTOP)
     add_executable(test_singleinstance test_singleinstance.cpp ${CMAKE_SOURCE_DIR}/src/app/SingleInstance.cpp)
     target_link_libraries(test_singleinstance PRIVATE lane-core Qt6::Test Qt6::Network)
     add_test(NAME test_singleinstance COMMAND test_singleinstance)
@@ -126,6 +133,8 @@ if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP)
             RESOURCE_PREFIX /qt/qml
             OUTPUT_DIRECTORY ${name}/app/lane
             QML_FILES ${_lane_test_qml}
+            # The cache would live in "<name>_..", which Windows cannot create.
+            NO_CACHEGEN
         )
         if(LANE_KDE_DESKTOP)
             target_link_libraries(${name} PRIVATE Qt6::DBus LayerShellQt::Interface)
@@ -151,5 +160,8 @@ if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP)
     # openUrl and argv through routing, picker and hold to a child process.
     lane_add_qml_test(test_clickpath)
     # Browsers & apps against a real Controller and faked installed browsers.
-    lane_add_qml_test(test_targetspage)
+    # Faked with .desktop files, so not on Windows.
+    if(NOT WIN32)
+        lane_add_qml_test(test_targetspage)
+    endif()
 endif()

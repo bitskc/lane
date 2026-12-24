@@ -216,8 +216,8 @@ writing a rule; just set `targetId` to the container's ID.
 Array of browsers that are turned off as a whole. Every profile,
 container and private window of a listed browser is hidden, including
 ones created later. Each entry is the desktop file name without
-`.desktop` (`firefox`, `org.mozilla.firefox`), or `macapp:<bundle id>`
-on macOS. It is the part of a `browser:` target id after `browser:` and
+`.desktop` (`firefox`, `org.mozilla.firefox`), `macapp:<bundle id>`
+on macOS or `winapp:<registered name>` on Windows. It is the part of a `browser:` target id after `browser:` and
 before the profile. `hiddenTargetIds` is left alone, so turning the
 browser back on restores the earlier per-target choices.
 

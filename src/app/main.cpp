@@ -26,9 +26,25 @@
 #include <csignal>
 #include <cstdio>
 #include <cstring>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#else
 #include <fcntl.h>
 #include <unistd.h>
+#endif
 
+#ifdef Q_OS_WIN
+// lane.exe is a GUI program, so a terminal gives it no output. Borrow the
+// terminal's, unless the output already goes to a file or a pipe.
+static void attachTerminal()
+{
+    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if ((!out || out == INVALID_HANDLE_VALUE) && AttachConsole(ATTACH_PARENT_PROCESS)) {
+        std::freopen("CONOUT$", "w", stdout);
+        std::freopen("CONOUT$", "w", stderr);
+    }
+}
+#else
 namespace
 {
 int g_sigtermPipe[2] = {-1, -1};
@@ -43,6 +59,7 @@ void handleSigterm(int)
     }
 }
 }
+#endif
 
 static const char *actionName(Lane::Decision::Action action)
 {
@@ -94,6 +111,17 @@ static int explainUrl(const QString &url)
 
 int main(int argc, char **argv)
 {
+#ifdef Q_OS_WIN
+    // Before QApplication, which acts on Qt's own options.
+    QStringList given;
+    for (int i = 1; i < argc; ++i) {
+        given << QString::fromLocal8Bit(argv[i]);
+    }
+    if (Lane::hasOptionsAfterLink(given)) {
+        qCritical("Lane: refusing options after a link");
+        return 1;
+    }
+#endif
     // Plasma's platformtheme plugin calls QQuickStyle::setStyle("org.kde.desktop")
     // from inside QApplication's init, which drags Kirigami and
     // qqc2-desktop-style into the process. The env var outranks that
@@ -159,6 +187,12 @@ int main(int argc, char **argv)
     parser.addOption(clipboardOpt);
     parser.addPositionalArgument(QStringLiteral("url"), QStringLiteral("URL to open"), QStringLiteral("[url]"));
     parser.process(app);
+
+#ifdef Q_OS_WIN
+    if (parser.isSet(configPathOpt) || parser.isSet(listOpt) || parser.isSet(explainOpt)) {
+        attachTerminal();
+    }
+#endif
 
     if (parser.isSet(configPathOpt)) {
         std::fprintf(stdout, "%s\n", qPrintable(Lane::defaultConfigPath()));
@@ -279,6 +313,7 @@ int main(int argc, char **argv)
     }
 #endif
 
+#ifndef Q_OS_WIN // Qt turns the end of a Windows session into a quit
     // Whoever started Lane may close our stderr while we keep running (a
     // Raycast script does); the next log line must not kill the app.
     ::signal(SIGPIPE, SIG_IGN);
@@ -321,6 +356,7 @@ int main(int argc, char **argv)
         ::sigaction(SIGTERM, &action, nullptr);
         ::sigaction(SIGINT, &action, nullptr); // Ctrl+C in a terminal
     }
+#endif
 
     return app.exec();
 }

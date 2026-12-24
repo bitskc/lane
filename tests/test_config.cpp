@@ -11,6 +11,13 @@
 
 using namespace Lane;
 
+// For cases built on shell scripts, symbolic links or Flatpak.
+#ifdef Q_OS_WIN
+#define SKIP_ON_WINDOWS() QSKIP("needs a Unix system")
+#else
+#define SKIP_ON_WINDOWS() (void)0
+#endif
+
 class ConfigTest : public QObject
 {
     Q_OBJECT
@@ -126,6 +133,7 @@ private Q_SLOTS:
 
     void customTargetsDropSymlinkToBlockedInterpreter()
     {
+        SKIP_ON_WINDOWS();
         // Proven bypass: an innocuous-looking absolute exec path that is
         // itself a symlink to a blocked interpreter. A plain basename
         // check on the literal exec string sails straight through this;

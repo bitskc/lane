@@ -11,6 +11,13 @@
 
 using namespace Lane;
 
+// For cases built on shell scripts, symbolic links or Flatpak.
+#ifdef Q_OS_WIN
+#define SKIP_ON_WINDOWS() QSKIP("needs a Unix system")
+#else
+#define SKIP_ON_WINDOWS() (void)0
+#endif
+
 static QString fixtureRoot()
 {
     return QStringLiteral(LANE_FIXTURE_ROOT);
@@ -1111,6 +1118,7 @@ private Q_SLOTS:
     // stream-bounded path exists to catch.
     void readStdoutBoundedKillsPastLimit()
     {
+        SKIP_ON_WINDOWS();
         QProcess flood;
         flood.setProcessChannelMode(QProcess::SeparateChannels);
         // ~64 KiB of 'x' per write, well over a 4 KiB test bound.
@@ -1124,6 +1132,7 @@ private Q_SLOTS:
 
     void readStdoutBoundedKeepsSmallOutput()
     {
+        SKIP_ON_WINDOWS();
         QProcess echo;
         echo.setProcessChannelMode(QProcess::SeparateChannels);
         echo.start(QStringLiteral("/bin/echo"), {QStringLiteral("-n"), QStringLiteral("ok")});

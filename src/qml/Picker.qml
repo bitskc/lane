@@ -59,12 +59,12 @@ Window {
         }
     }
 
-    // macOS focus loss closes the overlay (closeOnFocusLoss). A click on
-    // the dim already cancels; this covers clicks outside the app. macOS
-    // only: transient focus loss on Linux (notification steals, another
+    // On macOS and Windows focus loss closes the overlay (closeOnFocusLoss).
+    // A click on the dim already cancels; this covers clicks outside the app
+    // and Alt+Tab. Not on Linux: transient focus loss on Linux (notification steals, another
     // window claiming focus) must not cancel a mid-selection picker.
     onActiveChanged: {
-        if (visible && !active && mac && controller.closeOnFocusLoss && !controller.pickerWasWaiting()) controller.cancelPicker()
+        if (visible && !active && (mac || Qt.platform.os === "windows") && controller.closeOnFocusLoss && !controller.pickerWasWaiting()) controller.cancelPicker()
     }
 
     Shortcut { sequence: StandardKey.Quit; enabled: controller.quitShortcutEnabled; onActivated: controller.requestQuit() }

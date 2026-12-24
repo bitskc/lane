@@ -2,7 +2,7 @@
 
 Lane is a link router. It becomes your default browser, then sends each
 click to the right browser profile, web app, or custom handler. It runs
-on KDE Plasma (Linux) and macOS.
+on KDE Plasma (Linux), macOS and Windows.
 
 If you run Zen for personal stuff, Firefox for work, and a GitHub PWA
 for repos, Lane sorts that out without you thinking about it.
@@ -278,6 +278,28 @@ new entry.
 
 Launch Lane from the app menu, then click "Use Lane as default browser".
 Turn on "Start Lane when I log in" so the first click is instant.
+
+## Windows
+
+Unpack `lane-<version>-windows-x86_64.zip` to a folder you will keep, such as
+`%LOCALAPPDATA%\Programs\Lane`, and start `bin\lane.exe`. The program is not
+signed, so SmartScreen warns the first time. Click "Use Lane as default
+browser"; Windows Settings opens, where you choose Lane for HTTP and HTTPS.
+Turn on "Start Lane when I log in" so the first click is instant. If you move
+the folder, click the button and turn on "Start Lane when I log in" again.
+
+Rules that look at the program or window a link came from do not work on
+Windows. The configuration is in `%LOCALAPPDATA%\lane\config.json`.
+
+To build it, install Visual Studio with the C++ workload and Qt 6 for MSVC:
+
+```powershell
+cmake -S . -B build -A x64 "-DCMAKE_PREFIX_PATH=C:\Qt\6.8.3\msvc2022_64"
+cmake --build build --config Release
+$env:PATH = "C:\Qt\6.8.3\msvc2022_64\bin;$env:PATH"
+ctest --test-dir build -C Release --output-on-failure
+cpack --config build/CPackConfig.cmake -G ZIP -C Release -B dist
+```
 
 ## Build (macOS)
 

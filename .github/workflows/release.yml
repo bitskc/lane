@@ -47,14 +47,18 @@ jobs:
           name: lane-linux-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+  windows:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows.yml
   release:
-    needs: package
+    needs: [package, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: lane-linux-*
+          pattern: lane-*
           merge-multiple: true
           path: dist
       - name: Extract changelog section
