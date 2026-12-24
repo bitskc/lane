@@ -59,7 +59,7 @@ LaneUi.ScrollableFormPage {
         LaneUi.FormTextFieldDelegate {
             id: testField
             objectName: "testLinkField"
-            label: "Test a link"
+            label: "Link"
             description: "See where a link would go. Nothing is opened."
             placeholderText: "Paste a link"
         }
@@ -73,10 +73,11 @@ LaneUi.ScrollableFormPage {
     }
 
     LaneUi.FormHeader {
-        title: "Match first, then remembered destinations, then apps"
+        title: "Rules"
     }
     LaneUi.FormSectionText {
-        text: "Lane checks rules from top to bottom and uses the first one that matches."
+        horizontalAlignment: Text.AlignLeft
+        text: "Lane checks rules from top to bottom and uses the first one that matches, before remembered destinations and web apps."
             + (controller.activityRoutingEnabled ? " A rule for the current Activity comes before rules for any Activity." : "")
             + (controller.pickerPolicy === "conflict" || controller.pickerPolicy === "always"
                ? " Your picker setting asks you when matching rules point to different places." : "")
@@ -137,28 +138,39 @@ LaneUi.ScrollableFormPage {
                         text: rule.summary
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        font.pointSize: 14
+                        font.pointSize: LaneUi.Theme.titleSize
                         TapHandler { onTapped: rule.expanded = !rule.expanded }
                     }
-                    QQC.Button {
+                    // Quiet buttons: the rule is the content, not its controls.
+                    QQC.ToolButton {
+                        id: editButton
                         objectName: "ruleEdit"
                         text: rule.expanded ? "Done" : "Edit"
+                        background: LaneUi.FormDelegateBackground { control: editButton }
                         Accessible.name: text + " rule " + rule.summary
                         onClicked: rule.expanded = !rule.expanded
                     }
-                    QQC.Button {
+                    QQC.ToolButton {
                         id: upButton
                         objectName: "ruleUp"
-                        text: "Move up"
+                        text: "\u2191"
+                        implicitWidth: implicitHeight
+                        background: LaneUi.FormDelegateBackground { control: upButton }
                         Accessible.name: "Move up rule " + rule.summary
+                        QQC.ToolTip.visible: hovered
+                        QQC.ToolTip.text: "Move up"
                         enabled: rule.ruleIndex > 0
                         onClicked: rule.move(-1, upButton, downButton)
                     }
-                    QQC.Button {
+                    QQC.ToolButton {
                         id: downButton
                         objectName: "ruleDown"
-                        text: "Move down"
+                        text: "\u2193"
+                        implicitWidth: implicitHeight
+                        background: LaneUi.FormDelegateBackground { control: downButton }
                         Accessible.name: "Move down rule " + rule.summary
+                        QQC.ToolTip.visible: hovered
+                        QQC.ToolTip.text: "Move down"
                         enabled: rule.ruleIndex < ruleRepeater.count - 1
                         onClicked: rule.move(1, downButton, upButton)
                     }
@@ -172,8 +184,8 @@ LaneUi.ScrollableFormPage {
                     spacing: LaneUi.Theme.smallSpacing
                     LaneUi.LaneIcon {
                         iconName: "data-warning"
-                        Layout.preferredWidth: 16
-                        Layout.preferredHeight: 16
+                        Layout.preferredWidth: LaneUi.Theme.px(16)
+                        Layout.preferredHeight: LaneUi.Theme.px(16)
                     }
                     QQC.Label {
                         Layout.fillWidth: true
@@ -222,7 +234,7 @@ LaneUi.ScrollableFormPage {
                         text: "Open in"
                         model: controller.targetNames
                         currentIndex: controller.targetIds.indexOf(controller.keptTargetId(targetId))
-                        displayText: targetMissing || targetHidden ? controller.displayNameFor(targetId) : currentText
+                        displayText: targetMissing ? "Not installed" : targetHidden ? controller.displayNameFor(targetId) : currentText
                         onActivated: controller.ruleModel.setTargetId(ruleIndex, controller.targetIds[currentIndex])
                     }
                     LaneUi.FormSwitchDelegate {
@@ -306,6 +318,10 @@ LaneUi.ScrollableFormPage {
                              : controller.displayNameFor(controller.rememberedTarget(modelData))
                                + (targetHidden ? " (hidden, so not used until you show it again)" : "")
                 iconName: targetMissing || targetHidden ? "data-warning" : "edit-delete"
+                // A click removes the entry, so the row has to say so.
+                actionText: "Forget"
+                Accessible.name: "Forget " + modelData
+                Accessible.description: description
                 onClicked: controller.forgetHost(modelData)
             }
         }
