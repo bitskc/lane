@@ -130,6 +130,9 @@ LaneUi.ScrollableFormPage {
                     const next = pressed.enabled ? pressed : other
                     next.forceActiveFocus(Qt.TabFocusReason)
                 }
+                // Set when a rule above always matches first.
+                readonly property var shadow: page.settingsRevision >= 0 && page.rulesRevision >= 0
+                    ? controller.ruleShadow(ruleIndex) : ({})
                 spacing: 0
                 Layout.fillWidth: true
 
@@ -216,6 +219,36 @@ LaneUi.ScrollableFormPage {
                     color: LaneUi.Theme.neutralText(page.palette.window)
                     font.pointSize: LaneUi.Theme.smallSize
                     wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    visible: rule.shadow.by !== undefined
+                    Layout.fillWidth: true
+                    Layout.leftMargin: LaneUi.Theme.horizontalPadding
+                    Layout.rightMargin: LaneUi.Theme.horizontalPadding
+                    Layout.bottomMargin: LaneUi.Theme.smallSpacing
+                    spacing: LaneUi.Theme.smallSpacing
+                    QQC.Label {
+                        objectName: "ruleShadowed"
+                        Layout.fillWidth: true
+                        text: rule.shadow.by === undefined ? ""
+                              : "Rule " + (rule.shadow.by + 1) + " already matches everything this rule does."
+                        color: LaneUi.Theme.neutralText(page.palette.window)
+                        font.pointSize: LaneUi.Theme.smallSize
+                        wrapMode: Text.WordWrap
+                    }
+                    QQC.ToolButton {
+                        id: moveAboveButton
+                        objectName: "ruleMoveAbove"
+                        // Moving a rule with the same destination would change nothing.
+                        visible: rule.shadow.differs === true
+                        text: rule.shadow.by === undefined ? "" : "Move above rule " + (rule.shadow.by + 1)
+                        background: LaneUi.FormDelegateBackground { control: moveAboveButton }
+                        Accessible.name: text + ", " + rule.spokenName
+                        onClicked: {
+                            controller.ruleModel.move(rule.ruleIndex, rule.shadow.by)
+                            editButton.forceActiveFocus(Qt.TabFocusReason)
+                        }
+                    }
                 }
                 ColumnLayout {
                     visible: rule.expanded

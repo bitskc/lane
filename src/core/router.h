@@ -19,6 +19,9 @@ Explanation explainLink(const QString &url, const QList<Target> &targets, const 
                         const QString &activityName = QString(), const QString &sender = QString());
 QList<Target> rankForPicker(const Click &click, const QList<Target> &targets, const Config &config);
 const Target *findTarget(const QList<Target> &targets, const QString &id);
+// Index of a rule above config.rules[row] that means the rule can never
+// apply, or -1. Only answers when certain.
+int shadowingRule(const QList<Target> &targets, const Config &config, int row);
 // Resolves the fallback target. When activityId names the current Plasma
 // Activity (non-empty only while Activity routing is active), an entry in
 // config.activityDefaults wins over config.defaultTargetId; with an empty

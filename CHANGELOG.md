@@ -46,6 +46,8 @@ version is 0, minor releases may still contain breaking changes.
   your work profile. Choose "The app it came from" on the Rules page. When the
   app cannot be told for certain, for example when Explorer passed the link on,
   no such rule matches. `lane --explain --from slack.exe <link>` tries one.
+- The Rules page says when a rule can never apply because one above it
+  always matches first, and offers to move it up.
 
 - A new install shows a short checklist on the Overview page: make Lane the
   default browser, start at login, turn off browsers you do not use, and try

@@ -1,0 +1,3 @@
+- [x] `ruleCovers` and `shadowingRule`
+- [x] Note and Move above on the Rules page
+- [x] Tests

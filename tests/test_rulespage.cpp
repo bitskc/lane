@@ -83,6 +83,7 @@ private Q_SLOTS:
     void movedRulesKeepTheirRowsAndFocus();
     void testLinkSaysWhereAndWhy();
     void brokenRegexIsSaid();
+    void shadowedRuleSaysSoAndMovesUp();
 };
 
 void RulesPageTest::movedRulesKeepTheirRowsAndFocus()
@@ -199,6 +200,51 @@ void RulesPageTest::brokenRegexIsSaid()
     QTRY_COMPARE(shown(), 1);
     c.ruleModel()->setPattern(0, QStringLiteral(".*"));
     QTRY_COMPARE(shown(), 0);
+}
+
+void RulesPageTest::shadowedRuleSaysSoAndMovesUp()
+{
+    seedConfig();
+    Controller c;
+    c.ruleModel()->addRule(QStringLiteral("docs.one.example"), QStringLiteral("action:copy"));
+    c.openSettings();
+    QWindow *window = c.settingsWindow();
+    QVERIFY(window);
+    // Visibility is only real on the page being shown.
+    QObject *nav = window->findChild<QObject *>(QStringLiteral("settingsNav"));
+    QVERIFY(nav);
+    nav->setProperty("currentIndex", 2);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    window->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QTRY_COMPARE(items(window, "ruleRow").size(), 4);
+    const auto shown = [&] {
+        QList<QQuickItem *> out;
+        const auto notes = items(window, "ruleShadowed");
+        for (QQuickItem *note : notes) {
+            if (note->isVisible()) {
+                out << note;
+            }
+        }
+        return out;
+    };
+    QTRY_COMPARE(shown().size(), 1);
+    QCOMPARE(shown().first()->property("text").toString(),
+             QStringLiteral("Rule 1 already matches everything this rule does."));
+
+    QQuickItem *move = nullptr;
+    const auto buttons = items(window, "ruleMoveAbove");
+    for (QQuickItem *button : buttons) {
+        if (button->isVisible()) {
+            move = button;
+        }
+    }
+    QVERIFY(move);
+    QCOMPARE(move->property("text").toString(), QStringLiteral("Move above rule 1"));
+    move->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Space);
+    QCOMPARE(c.ruleModel()->rules().first().pattern, QStringLiteral("docs.one.example"));
+    QTRY_COMPARE(shown().size(), 0);
 }
 
 void RulesPageTest::testLinkSaysWhereAndWhy()
