@@ -15,5 +15,5 @@ QQC.Label {
 
     wrapMode: Text.WordWrap
     opacity: 0.8
-    font.pointSize: 12
+    font.pointSize: Theme.smallSize
 }

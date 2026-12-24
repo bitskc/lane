@@ -18,7 +18,7 @@ LaneUi.ScrollableFormPage {
     LaneUi.FormCard {
         LaneUi.FormComboBoxDelegate {
             text: "When to ask"
-            description: "The Velja-style default asks only when Lane does not already know."
+            description: "By default, Lane asks only when it does not already know."
             model: policyLabels
             currentIndex: Math.max(0, policyIds.indexOf(controller.pickerPolicy))
             onActivated: controller.pickerPolicy = policyIds[currentIndex]
@@ -65,7 +65,7 @@ LaneUi.ScrollableFormPage {
     }
 
     LaneUi.FormHeader {
-        title: "Pipeline"
+        title: "Links"
     }
     LaneUi.FormCard {
         LaneUi.FormSwitchDelegate {
@@ -77,7 +77,7 @@ LaneUi.ScrollableFormPage {
         LaneUi.FormDelegateSeparator {}
         LaneUi.FormSwitchDelegate {
             text: "Expand short URLs"
-            description: "HEAD-request known shorteners only. Private and local addresses are never followed."
+            description: "Only known link shorteners are followed. Private and local addresses never are."
             checked: controller.unshorten
             onToggled: controller.unshorten = checked
         }
@@ -90,16 +90,21 @@ LaneUi.ScrollableFormPage {
         }
         LaneUi.FormDelegateSeparator {}
         LaneUi.FormSwitchDelegate {
+            text: "Enable per-Activity routing"
+            description: "Limit rules to a Plasma Activity and set a fallback for each one. Does nothing without Plasma Activities."
+            checked: controller.activityRoutingEnabled
+            onToggled: controller.activityRoutingEnabled = checked
+        }
+    }
+
+    LaneUi.FormHeader {
+        title: "Notifications"
+    }
+    LaneUi.FormCard {
+        LaneUi.FormSwitchDelegate {
             text: "Show a notification after opening"
             checked: controller.toastEnabled
             onToggled: controller.toastEnabled = checked
-        }
-        LaneUi.FormDelegateSeparator {}
-        LaneUi.FormSwitchDelegate {
-            text: "Enable per-Activity routing"
-            description: "Off by default. When on, rules can be limited to a Plasma Activity and activityDefaults can name a per-Activity fallback destination. Ignored on desktops without Plasma Activities."
-            checked: controller.activityRoutingEnabled
-            onToggled: controller.activityRoutingEnabled = checked
         }
         LaneUi.FormDelegateSeparator {}
         LaneUi.FormSwitchDelegate {

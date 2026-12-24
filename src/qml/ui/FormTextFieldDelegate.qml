@@ -53,7 +53,7 @@ QQC.Control {
                 text: root.label
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                font.pointSize: 14
+                font.pointSize: Theme.titleSize
             }
             QQC.Label {
                 visible: root.description !== ""
@@ -61,7 +61,7 @@ QQC.Control {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 opacity: 0.7
-                font.pointSize: 12
+                font.pointSize: Theme.smallSize
             }
             QQC.Label {
                 visible: root.statusMessage !== ""
@@ -69,13 +69,13 @@ QQC.Control {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: root.status === 2 ? "#db241c" : root.palette.windowText
-                font.pointSize: 12
+                font.pointSize: Theme.smallSize
             }
         }
 
         QQC.TextField {
             id: textField
-            Layout.preferredWidth: 260
+            Layout.preferredWidth: Theme.px(260)
             selectByMouse: true
             Accessible.name: root.label
 

@@ -281,6 +281,13 @@ version is 0, minor releases may still contain breaking changes.
 - When several rules match a link and point to different places, the first one
   now wins, so the order on the Rules page decides. Lane still asks if the
   picker is set to "Always ask" or "Ask only when rules disagree".
+- The picker is easier to read: a row no longer repeats its name on a
+  second line, the selected row keeps readable text, a scroll bar shows
+  when destinations are hidden, the "Always for" text wraps instead of
+  being cut off, and the widen and narrow keys sit on their buttons.
+- Settings follow the system font size, rows that accept the keyboard show
+  a focus ring, and the wording on the Rules and Preferences pages is
+  plainer. Remembered destinations say "Forget" on the row.
 - Lane now strips common tracking parameters (`utm_*`, `fbclid`,
   `gclid`, and friends, plus YouTube/Spotify's `si`) before matching a
   link against rules and before the browser opens it, and this is on

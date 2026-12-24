@@ -11,10 +11,13 @@ QQC.ItemDelegate {
     property string description: ""
     property string iconName: ""
     property bool arrowVisible: false
+    // Names what a click does when the text is the thing acted on.
+    property string actionText: ""
 
     Layout.fillWidth: true
     horizontalPadding: Theme.horizontalPadding
     verticalPadding: Theme.verticalPadding
+    background: FormDelegateBackground { control: root }
 
     contentItem: RowLayout {
         spacing: Theme.largeSpacing
@@ -34,7 +37,7 @@ QQC.ItemDelegate {
                 text: root.text
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                font.pointSize: 14
+                font.pointSize: Theme.titleSize
             }
             QQC.Label {
                 visible: root.description !== ""
@@ -42,8 +45,14 @@ QQC.ItemDelegate {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 opacity: 0.7
-                font.pointSize: 12
+                font.pointSize: Theme.smallSize
             }
+        }
+
+        QQC.Label {
+            visible: root.actionText !== ""
+            text: root.actionText
+            font.pointSize: Theme.smallSize
         }
 
         Text {

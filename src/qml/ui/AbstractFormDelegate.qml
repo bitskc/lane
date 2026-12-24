@@ -12,8 +12,5 @@ QQC.ItemDelegate {
     horizontalPadding: Theme.horizontalPadding
     verticalPadding: Theme.verticalPadding
 
-    background: Rectangle {
-        color: root.hovered ? Qt.rgba(root.palette.windowText.r, root.palette.windowText.g, root.palette.windowText.b, 0.05) : "transparent"
-        radius: 4
-    }
+    background: FormDelegateBackground { control: root }
 }

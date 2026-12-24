@@ -21,7 +21,8 @@ QQC.Control {
 
     background: Rectangle {
         radius: Theme.cornerRadius
-        color: root.palette.window
+        // Dark: the window color, so text fields (base) still stand out.
+        color: Theme.isDark(root.palette.window) ? root.palette.window : root.palette.base
         border.width: 1
         border.color: Qt.rgba(root.palette.windowText.r, root.palette.windowText.g, root.palette.windowText.b, 0.12)
     }

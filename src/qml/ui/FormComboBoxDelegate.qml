@@ -10,6 +10,10 @@ QQC.ItemDelegate {
     id: root
 
     checkable: false
+    // The control inside is the tab stop and the click target, not the row.
+    focusPolicy: Qt.NoFocus
+    hoverEnabled: false
+    background: null
     property string description: ""
     property var status: null
     property string statusMessage: ""
@@ -44,7 +48,7 @@ QQC.ItemDelegate {
                 text: root.text
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                font.pointSize: 14
+                font.pointSize: Theme.titleSize
             }
             QQC.Label {
                 visible: root.description !== ""
@@ -52,7 +56,7 @@ QQC.ItemDelegate {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 opacity: 0.7
-                font.pointSize: 12
+                font.pointSize: Theme.smallSize
             }
             QQC.Label {
                 visible: root.statusMessage !== ""
@@ -61,13 +65,13 @@ QQC.ItemDelegate {
                 wrapMode: Text.WordWrap
                 color: root.status === 0 ? root.palette.link
                     : root.status === 2 ? Theme.negativeText(root.palette.window) : root.palette.windowText
-                font.pointSize: 12
+                font.pointSize: Theme.smallSize
             }
         }
 
         QQC.ComboBox {
             id: comboBox
-            Layout.preferredWidth: 260
+            Layout.preferredWidth: Theme.px(260)
             onActivated: (index) => root.activated(index)
         }
     }

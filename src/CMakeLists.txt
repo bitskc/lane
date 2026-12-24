@@ -126,6 +126,7 @@ if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP OR LANE_WIN_DESKTOP)
         qml/ui/ModelSync.qml
         qml/ui/RenameQueue.qml
         qml/ui/AbstractFormDelegate.qml
+        qml/ui/FormDelegateBackground.qml
         qml/ui/FormSwitchDelegate.qml
         qml/ui/FormComboBoxDelegate.qml
         qml/ui/FormButtonDelegate.qml
