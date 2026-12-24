@@ -5,6 +5,7 @@
 #include "core/config.h"
 #include "windows_sandbox.h"
 
+#include <QAccessible>
 #include <QApplication>
 #include <QDir>
 #include <QFile>
@@ -118,6 +119,10 @@ void RulesPageTest::movedRulesKeepTheirRowsAndFocus()
 
     QTRY_COMPARE(items(window, "ruleRow").size(), 3);
     QQuickItem *first = items(window, "ruleRow").first();
+    // A control read on its own says which rule it belongs to.
+    QAccessibleInterface *edit = QAccessible::queryAccessibleInterface(inside(first, "ruleEdit"));
+    QVERIFY(edit);
+    QCOMPARE(edit->text(QAccessible::Name), QStringLiteral("Edit rule 1, one.example"));
     QQuickItem *down = inside(first, "ruleDown");
     down->forceActiveFocus(Qt::TabFocusReason);
     QTRY_VERIFY(down->hasActiveFocus());

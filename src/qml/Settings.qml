@@ -53,6 +53,8 @@ QQC.ApplicationWindow {
                 LaneUi.SidebarNav {
                     id: nav
                     objectName: "settingsNav"
+                    Accessible.role: Accessible.List
+                    Accessible.name: "Settings pages"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     // Looking at the browser list ticks that first-run step.

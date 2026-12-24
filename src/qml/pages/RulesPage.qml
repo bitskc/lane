@@ -60,6 +60,7 @@ LaneUi.ScrollableFormPage {
             id: testField
             objectName: "testLinkField"
             label: "Link"
+            accessibleName: "Link to test"
             description: "See where a link would go. Nothing is opened."
             placeholderText: "Paste a link"
         }
@@ -67,6 +68,7 @@ LaneUi.ScrollableFormPage {
             id: linkResultText
             objectName: "testLinkResult"
             visible: text !== ""
+            horizontalAlignment: Text.AlignLeft
             text: page.linkResult
             textFormat: Text.PlainText
         }
@@ -108,7 +110,11 @@ LaneUi.ScrollableFormPage {
                     const i = controller.activityIndex(activity)
                     return i < 0 ? -1 : i + 1
                 }
-                readonly property string targetName: page.settingsRevision >= 0 ? controller.displayNameFor(targetId) : ""
+                readonly property string targetName: targetMissing ? "a missing destination"
+                    : page.settingsRevision >= 0 ? controller.displayNameFor(targetId) : ""
+                // Names the rule in controls that are read on their own.
+                readonly property string spokenName: "rule " + (ruleIndex + 1)
+                    + (pattern.trim() === "" ? "" : ", " + pattern)
                 readonly property string summary: (ruleIndex + 1) + ". "
                     + (pattern.trim() === "" ? "Nothing to match yet" : pattern)
                     + " opens in " + targetName + (ruleEnabled ? "" : " (off)")
@@ -147,7 +153,7 @@ LaneUi.ScrollableFormPage {
                         objectName: "ruleEdit"
                         text: rule.expanded ? "Done" : "Edit"
                         background: LaneUi.FormDelegateBackground { control: editButton }
-                        Accessible.name: text + " rule " + rule.summary
+                        Accessible.name: (rule.expanded ? "Done editing " : "Edit ") + rule.spokenName
                         onClicked: rule.expanded = !rule.expanded
                     }
                     QQC.ToolButton {
@@ -156,7 +162,7 @@ LaneUi.ScrollableFormPage {
                         text: "\u2191"
                         implicitWidth: implicitHeight
                         background: LaneUi.FormDelegateBackground { control: upButton }
-                        Accessible.name: "Move up rule " + rule.summary
+                        Accessible.name: "Move up " + rule.spokenName
                         QQC.ToolTip.visible: hovered
                         QQC.ToolTip.text: "Move up"
                         enabled: rule.ruleIndex > 0
@@ -168,7 +174,7 @@ LaneUi.ScrollableFormPage {
                         text: "\u2193"
                         implicitWidth: implicitHeight
                         background: LaneUi.FormDelegateBackground { control: downButton }
-                        Accessible.name: "Move down rule " + rule.summary
+                        Accessible.name: "Move down " + rule.spokenName
                         QQC.ToolTip.visible: hovered
                         QQC.ToolTip.text: "Move down"
                         enabled: rule.ruleIndex < ruleRepeater.count - 1
@@ -178,12 +184,13 @@ LaneUi.ScrollableFormPage {
                 RowLayout {
                     visible: targetMissing || targetHidden
                     Layout.fillWidth: true
-                    Layout.leftMargin: LaneUi.Theme.largeSpacing
-                    Layout.rightMargin: LaneUi.Theme.largeSpacing
+                    Layout.leftMargin: LaneUi.Theme.horizontalPadding
+                    Layout.rightMargin: LaneUi.Theme.horizontalPadding
                     Layout.bottomMargin: LaneUi.Theme.smallSpacing
                     spacing: LaneUi.Theme.smallSpacing
                     LaneUi.LaneIcon {
                         iconName: "data-warning"
+                        Layout.alignment: Qt.AlignTop
                         Layout.preferredWidth: LaneUi.Theme.px(16)
                         Layout.preferredHeight: LaneUi.Theme.px(16)
                     }
@@ -191,7 +198,7 @@ LaneUi.ScrollableFormPage {
                         Layout.fillWidth: true
                         text: targetHidden
                               ? "This rule's destination is hidden, so the rule never matches. Show it again in Browsers & apps or pick another one."
-                              : "This rule's destination no longer exists (" + targetId + "). Pick a new one or remove the rule; it will never match until you do."
+                              : "This rule's destination no longer exists. Pick a new one or remove the rule; it will never match until you do. Saved as " + targetId + "."
                         color: LaneUi.Theme.neutralText(page.palette.window)
                         font.pointSize: LaneUi.Theme.smallSize
                         wrapMode: Text.WordWrap
@@ -206,6 +213,7 @@ LaneUi.ScrollableFormPage {
                         id: patternField
                         objectName: "rulePattern"
                         label: "When the link matches"
+                        accessibleName: label + ", " + rule.spokenName
                         placeholderText: "For example github.com"
                         text: pattern
                         onEditingFinished: controller.ruleModel.setPattern(ruleIndex, text)
@@ -217,6 +225,7 @@ LaneUi.ScrollableFormPage {
                     LaneUi.FormComboBoxDelegate {
                         visible: location === "url"
                         text: "Look at"
+                        accessibleName: text + ", " + rule.spokenName
                         model: page.scopeLabels
                         currentIndex: Math.max(0, page.scopes.indexOf(scope))
                         onActivated: controller.ruleModel.setScope(ruleIndex, page.scopes[currentIndex])
@@ -224,6 +233,7 @@ LaneUi.ScrollableFormPage {
                     LaneUi.FormComboBoxDelegate {
                         visible: controller.activityRoutingEnabled
                         text: "Only in Activity"
+                        accessibleName: text + ", " + rule.spokenName
                         description: "Restricts this rule to one Plasma Activity. With no Activity selected it applies everywhere."
                         model: page.activityLabels
                         currentIndex: activityChoice
@@ -232,6 +242,7 @@ LaneUi.ScrollableFormPage {
                     }
                     LaneUi.FormComboBoxDelegate {
                         text: "Open in"
+                        accessibleName: text + ", " + rule.spokenName
                         model: controller.targetNames
                         currentIndex: controller.targetIds.indexOf(controller.keptTargetId(targetId))
                         displayText: targetMissing ? "Not installed" : targetHidden ? controller.displayNameFor(targetId) : currentText
@@ -239,17 +250,20 @@ LaneUi.ScrollableFormPage {
                     }
                     LaneUi.FormSwitchDelegate {
                         text: "Regular expression"
+                        Accessible.name: text + ", " + rule.spokenName
                         description: "Must match the whole domain, path, or URL"
                         checked: isRegex
                         onToggled: controller.ruleModel.setRegex(ruleIndex, checked)
                     }
                     LaneUi.FormSwitchDelegate {
                         text: "Enabled"
+                        Accessible.name: text + ", " + rule.spokenName
                         checked: ruleEnabled
                         onToggled: controller.ruleModel.setEnabledAt(ruleIndex, checked)
                     }
                     LaneUi.FormButtonDelegate {
                         text: "Remove rule"
+                        Accessible.name: "Remove " + rule.spokenName
                         iconName: "list-remove"
                         onClicked: controller.ruleModel.removeAt(ruleIndex)
                     }
@@ -283,6 +297,7 @@ LaneUi.ScrollableFormPage {
             delegate: LaneUi.FormComboBoxDelegate {
                 required property var modelData
                 text: modelData.name
+                accessibleName: "Fallback while in " + modelData.name
                 // Index 0 is "Use default" (empty = fall through to
                 // defaultTargetId, router.cpp's own fallback order).
                 model: ["Use default"].concat(controller.targetNames)
@@ -330,6 +345,8 @@ LaneUi.ScrollableFormPage {
             text: "Clear " + page.danglingHosts.length + " broken " + (page.danglingHosts.length === 1 ? "entry" : "entries")
             description: "Removes remembered destinations pointing at a target that is no longer installed."
             iconName: "edit-clear-history"
+            Accessible.name: "Clear " + page.danglingHosts.length + " broken remembered "
+                + (page.danglingHosts.length === 1 ? "entry" : "entries")
             onClicked: {
                 controller.clearDeadRemembered()
                 page.refreshDangling()

@@ -301,6 +301,9 @@ version is 0, minor releases may still contain breaking changes.
 - When several rules match a link and point to different places, the first one
   now wins, so the order on the Rules page decides. Lane still asks if the
   picker is set to "Always ask" or "Ask only when rules disagree".
+- A rule whose destination is gone says so in words, and the "Test a link"
+  result lines up with its card. Screen readers hear which rule, row or
+  setting each control belongs to.
 - Overview shows the default browser as one clear button, and names the app
   that opens your links ("Brave Web Browser", not a file name).
 - The picker is easier to read: a row no longer repeats its name on a

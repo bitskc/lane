@@ -540,8 +540,9 @@ Window {
                                : "transparent"
 
                         Accessible.role: Accessible.ListItem
-                        Accessible.name: name + (shortcut.length > 0 && root.fieldHintsActive ? ", shortcut " + shortcut : "")
-                        Accessible.description: detail
+                        // Two browsers can each have a "Personal", so the name says which.
+                        Accessible.name: name + (detail.length > 0 ? ", " + detail : "") + (shortcut.length > 0 && root.fieldHintsActive ? ", shortcut " + shortcut : "")
+                        Accessible.description: suggested ? "Suggested" : ""
 
                         MouseArea {
                             anchors.fill: parent
