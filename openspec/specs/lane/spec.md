@@ -758,3 +758,22 @@ The picker SHALL let the user edit the link (Alt+L). Enter SHALL run the edited 
 #### Scenario: Escape
 - **WHEN** the user presses Esc while editing
 - **THEN** the field closes and the picker stays open with the previous link
+
+### Requirement: Discover snap browser profiles
+Lane SHALL read the profiles of the Firefox and Chromium snaps from
+`~/snap/<name>/common/`, and SHALL keep them separate from native and Flatpak
+installs of the same browser.
+
+#### Scenario: Snap beside a native install
+- **WHEN** both a deb Firefox and the Firefox snap have profiles
+- **THEN** each desktop entry lists only its own profiles
+- **AND** a saved `browser:firefox_firefox:default` id opens the snap's default profile
+
+### Requirement: Discover profiles of more Chromium browsers
+Lane SHALL list the profiles of Helium, Yandex Browser and the Beta, Dev and
+Canary channels of Chrome and Edge from each one's own user data directory, and
+of Opera GX on macOS.
+
+#### Scenario: Chrome Beta beside stable Chrome
+- **WHEN** both are installed
+- **THEN** each lists only its own profiles
