@@ -26,6 +26,7 @@ Window {
     readonly property string hintAltA: mac ? "⌥A" : "alt+a"
     readonly property string hintAltS: mac ? "⌥S" : "alt+s"
     readonly property string hintAltR: mac ? "⌥R" : "alt+r"
+    readonly property string hintAltO: mac ? "⌥O" : "alt+o"
     // Hints read better in the system UI font than monospace on macOS.
     readonly property string hintFont: mac ? "" : "monospace"
     // Digits, Ctrl+C, comma and period are bound to the filter field's
@@ -95,8 +96,17 @@ Window {
         enabled: list.count === 0 && filterField.text.length === 0
         onActivated: controller.rediscover()
     }
-    Shortcut { sequence: "Return"; onActivated: if (list.count > 0) controller.pick(list.currentIndex) }
-    Shortcut { sequence: "Enter"; onActivated: if (list.count > 0) controller.pick(list.currentIndex) }
+    // Return and Enter press the button Tab has reached; anywhere else they open
+    // the selected row. A shortcut takes the key before the button sees it.
+    function confirm() {
+        const item = root.activeFocusItem
+        if (item && item.visualFocus && item !== alwaysBox)
+            item.clicked()
+        else if (list.count > 0)
+            controller.pick(list.currentIndex)
+    }
+    Shortcut { sequence: "Return"; onActivated: root.confirm() }
+    Shortcut { sequence: "Enter"; onActivated: root.confirm() }
     Shortcut {
         sequence: "Down"
         onActivated: {
@@ -118,6 +128,11 @@ Window {
         onActivated: controller.pickPrivate(list.currentItem.targetId)
     }
     Shortcut { sequence: "Alt+E"; onActivated: controller.emailCurrent() }
+    Shortcut {
+        sequence: "Alt+O"
+        enabled: controller.linkChanges.length > 0 && list.currentItem !== null
+        onActivated: controller.pickOriginal(list.currentItem.targetId)
+    }
 
     Rectangle {
         id: dim
@@ -197,6 +212,51 @@ Window {
                         font.pixelSize: LaneUi.Theme.px(11)
                         elide: Text.ElideMiddle
                     }
+                }
+            }
+
+            RowLayout {
+                width: parent.width
+                spacing: 8
+                visible: controller.linkChanges.length > 0
+
+                QQC.Label {
+                    objectName: "linkChanges"
+                    Layout.fillWidth: true
+                    text: controller.linkChanges
+                    font.pixelSize: LaneUi.Theme.px(11)
+                    opacity: 0.7
+                    wrapMode: Text.WordWrap
+                }
+                QQC.AbstractButton {
+                    id: originalButton
+                    objectName: "openOriginal"
+                    Layout.preferredWidth: originalLabel.implicitWidth + 8
+                    Layout.preferredHeight: LaneUi.Theme.px(18)
+                    focusPolicy: Qt.TabFocus
+                    enabled: list.currentItem !== null
+                    onClicked: controller.pickOriginal(list.currentItem.targetId)
+
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Open original link"
+                    Accessible.description: "Open the link as it was clicked in the selected destination, shortcut "
+                                            + (root.mac ? "Option O" : "Alt O")
+
+                    background: Rectangle {
+                        radius: 4
+                        color: "transparent"
+                        border.width: originalButton.visualFocus ? 2 : 0
+                        border.color: root.palette.highlight
+                    }
+                    contentItem: QQC.Label {
+                        id: originalLabel
+                        text: "Open original " + root.hintAltO
+                        font.pixelSize: LaneUi.Theme.px(11)
+                        font.underline: originalButton.hovered
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
             }
 

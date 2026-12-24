@@ -15,6 +15,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QQuickItem>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -210,6 +211,70 @@ private Q_SLOTS:
         c.handleArgs({QStringLiteral("lane"), QStringLiteral("-p"), QStringLiteral("https://rule.example/3")});
         QVERIFY(visible(c.pickerWindow()));
         QCOMPARE(launched(), both);
+    }
+
+    void pickerOffersTheOriginalLink()
+    {
+        Controller c;
+        const QString clicked = QStringLiteral("https://other.example/?id=1&utm_source=a&utm_medium=b");
+        c.openUrl(clicked, /*forcePicker=*/true);
+        QCOMPARE(c.linkChanges(), QStringLiteral("Removed 2 tracking parameters"));
+        QObject *button = c.pickerWindow()->findChild<QObject *>(QStringLiteral("openOriginal"));
+        QVERIFY(button);
+        QTRY_VERIFY(button->property("visible").toBool());
+        c.pickOriginal(QStringLiteral("custom:fake"));
+        QVERIFY(!visible(c.pickerWindow()));
+        QTRY_COMPARE(launched(), QStringList{clicked});
+    }
+
+    void vanishedTargetLeavesTheCleanedLink()
+    {
+        Controller c;
+        c.openUrl(QStringLiteral("https://other.example/?id=1&utm_source=a"), /*forcePicker=*/true);
+        c.pickOriginal(QStringLiteral("custom:gone"));
+        QVERIFY(visible(c.pickerWindow()));
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://other.example/?id=1"));
+        QCOMPARE(c.linkChanges(), QStringLiteral("Removed 1 tracking parameter"));
+    }
+
+    void keysPressTheFocusedButton_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::newRow("return") << int(Qt::Key_Return);
+        QTest::newRow("enter") << int(Qt::Key_Enter);
+    }
+
+    void keysPressTheFocusedButton()
+    {
+        QFETCH(int, key);
+        Controller c;
+        const QString clicked = QStringLiteral("https://other.example/?id=1&utm_source=a");
+        c.openUrl(clicked, /*forcePicker=*/true);
+        QWindow *window = c.pickerWindow();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        // The key opens the selected row, and on Windows the real installed
+        // browsers are listed too. Make sure it is the fake one.
+        QObject *filter = window->findChild<QObject *>(QStringLiteral("pickerFilter"));
+        QVERIFY(filter);
+        filter->setProperty("text", QStringLiteral("Fake"));
+        QCOMPARE(c.pickerModel()->rowCount(), 1);
+        QCOMPARE(c.pickerModel()->targetAt(0).id, QStringLiteral("custom:fake"));
+        auto *button = window->findChild<QQuickItem *>(QStringLiteral("openOriginal"));
+        QVERIFY(button);
+        button->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(button->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key(key));
+        QTRY_COMPARE(launched(), QStringList{clicked});
+    }
+
+    void nothingChangedMeansNoOriginalToOpen()
+    {
+        Controller c;
+        c.openUrl(QStringLiteral("https://other.example/"), /*forcePicker=*/true);
+        QCOMPARE(c.linkChanges(), QString());
+        c.pickOriginal(QStringLiteral("custom:fake"));
+        QVERIFY(visible(c.pickerWindow()));
     }
 
     void rulesApplyToTheExpandedLink()

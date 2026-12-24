@@ -25,6 +25,10 @@ version is 0, minor releases may still contain breaking changes.
 - Rules can be moved up and down on the Rules page. Each rule is a one-line
   summary that opens for editing, and Add rule starts with an empty, focused
   field instead of `example.com`.
+- The picker says when Lane changed a link ("Removed 3 tracking parameters",
+  "Unwrapped Outlook link", "Expanded short link"). Alt+O or "Open original"
+  opens the link as you clicked it.
+
 - Clicking a short link no longer freezes Lane while it is expanded. If it
   takes more than a moment, a small "Expanding link" card appears; Esc stops
   waiting and asks where to open the short link itself.

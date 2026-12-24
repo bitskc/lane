@@ -936,6 +936,24 @@ void Controller::pickId(const QString &id)
     hidePicker();
 }
 
+void Controller::pickOriginal(const QString &targetId)
+{
+    if (linkChanges().isEmpty()) {
+        return;
+    }
+    if (!findTarget(m_targets, targetId)) {
+        pickId(targetId); // says it is gone; the picker keeps the cleaned link
+        return;
+    }
+    // launch() runs the same safety check on this as on any other link.
+    m_click.openUrl = m_click.originalUrl;
+    m_click.expanded = false;
+    m_click.unwrapped = false;
+    m_click.removedFromOpen = 0;
+    Q_EMIT currentChanged();
+    pickId(targetId);
+}
+
 void Controller::pickPrivate(const QString &targetId)
 {
     const Target *t = findTarget(m_targets, targetId);
