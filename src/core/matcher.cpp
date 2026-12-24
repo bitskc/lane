@@ -65,7 +65,7 @@ bool ruleMatches(const Rule &rule, const Click &click)
         return false;
     }
     if (rule.regex) {
-        QRegularExpression re(QRegularExpression::anchoredPattern(pattern),
+        QRegularExpression re(boundedPattern(QRegularExpression::anchoredPattern(pattern)),
                               QRegularExpression::CaseInsensitiveOption);
         if (!re.isValid()) {
             return false;

@@ -10,7 +10,8 @@ Image {
     // Icon name to look up (e.g. "application-x-executable").
     property string iconName: ""
 
-    source: iconName !== "" ? "image://laneicon/" + iconName : ""
+    // The color is part of the address, so a theme switch loads the icon anew.
+    source: iconName !== "" ? "image://laneicon/" + iconName + "?" + String(palette.windowText).slice(1) : ""
     // Fixed physical source size: binding sourceSize to width/height is
     // self-referential (sourceSize feeds implicitWidth/Height which feed
     // width/height) and RangeErrors at runtime on macOS. 64px covers the

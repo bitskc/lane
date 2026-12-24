@@ -23,7 +23,7 @@ QQC.Control {
         radius: Theme.cornerRadius
         color: root.palette.window
         border.width: 1
-        border.color: Qt.rgba(0, 0, 0, 0.08)
+        border.color: Qt.rgba(root.palette.windowText.r, root.palette.windowText.g, root.palette.windowText.b, 0.12)
     }
 
     contentItem: ColumnLayout {

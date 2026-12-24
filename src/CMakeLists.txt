@@ -56,7 +56,15 @@ endif()
 
 add_library(lane-app STATIC ${LANE_APP_SRCS})
 target_include_directories(lane-app PUBLIC ${CMAKE_BINARY_DIR})
-target_link_libraries(lane-app PUBLIC lane-core Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Widgets)
+target_link_libraries(lane-app PUBLIC lane-core Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Widgets Qt6::Svg)
+# Icons for systems whose icon theme lacks them; macOS has no theme at all.
+file(GLOB LANE_ICON_FILES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/data/icons/*.svg" "${CMAKE_SOURCE_DIR}/data/icons/symbols/*.svg")
+qt_add_resources(lane-app "icons"
+    PREFIX "/icons"
+    BASE "${CMAKE_SOURCE_DIR}/data/icons"
+    FILES ${LANE_ICON_FILES}
+)
 if(LANE_KDE_DESKTOP)
     target_link_libraries(lane-app PRIVATE Qt6::DBus)
     # These defines gate code in lane-app sources (platform_linux.cpp's
@@ -208,13 +216,6 @@ elseif(LANE_MAC_DESKTOP)
     qt_add_resources(lane "appresources"
         PREFIX "/"
         FILES qtquickcontrols2.conf
-    )
-    qt_add_resources(lane "icons"
-        PREFIX "/icons"
-        BASE "${CMAKE_SOURCE_DIR}/data/icons"
-        FILES
-            "${CMAKE_SOURCE_DIR}/data/icons/app.lane.Lane.svg"
-            "${CMAKE_SOURCE_DIR}/data/icons/app.lane.Lane-tray.svg"
     )
 
     target_link_libraries(lane

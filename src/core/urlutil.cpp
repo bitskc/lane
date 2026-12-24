@@ -37,6 +37,11 @@ static const QSet<QString> kShorteners = {
     QStringLiteral("vrch.at"),
 };
 
+QString boundedPattern(const QString &pattern)
+{
+    return QStringLiteral("(*LIMIT_MATCH=1000000)") + pattern;
+}
+
 ParsedUrl parseUrl(const QString &raw)
 {
     ParsedUrl out;

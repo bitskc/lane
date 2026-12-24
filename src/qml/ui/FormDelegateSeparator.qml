@@ -14,5 +14,5 @@ Rectangle {
 
     property real horizontalInset: Theme.horizontalPadding
 
-    color: Qt.rgba(0, 0, 0, 0.08)
+    color: Qt.rgba(root.palette.windowText.r, root.palette.windowText.g, root.palette.windowText.b, 0.12)
 }

@@ -29,7 +29,9 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QPointer>
+#include <QQuickWindow>
 #include <QScopeGuard>
+#include <QThread>
 #include <QLocale>
 #include <QMenu>
 #include <QQmlContext>
@@ -783,6 +785,9 @@ void Controller::pickId(const QString &id)
 {
     const Target *t = findTarget(m_targets, id);
     if (!t) {
+        // Removed by a rescan while the picker was open.
+        m_pickerNotice = QStringLiteral("That destination is no longer available");
+        Q_EMIT pickerNoticeChanged();
         return;
     }
     if (m_alwaysForHost && !m_click.host.isEmpty() && t->kind != Kind::Action
@@ -1370,9 +1375,25 @@ QWindow *Controller::ensureEngine(QQmlApplicationEngine *&engine, const QString 
         // existed, so a window that failed once could never be retried.
         delete engine;
         engine = nullptr;
+        platform()->notify(QStringLiteral("Lane could not open a window"),
+                            QStringLiteral("Its %1 window failed to load. Reinstalling Lane may help.").arg(warnPrefix),
+                            QStringLiteral("dialog-error"));
         return nullptr;
     }
-    return qobject_cast<QWindow *>(engine->rootObjects().constFirst());
+    auto *window = qobject_cast<QQuickWindow *>(engine->rootObjects().constFirst());
+    if (window) {
+        // Emitted on the thread that renders, which tells the loops apart.
+        connect(window, &QQuickWindow::sceneGraphInitialized, window, [gui = thread(), warnPrefix] {
+            const bool threaded = QThread::currentThread() != gui;
+            qInfo("Lane: %s renders on %s", qPrintable(warnPrefix), threaded ? "its own thread" : "the GUI thread");
+#ifdef Q_OS_MACOS
+            if (threaded && qEnvironmentVariableIsEmpty("QSG_RENDER_LOOP")) {
+                qWarning("Lane: the basic render loop is not in effect; the picker may freeze while fading in");
+            }
+#endif
+        }, static_cast<Qt::ConnectionType>(Qt::DirectConnection | Qt::SingleShotConnection));
+    }
+    return window;
 }
 
 void Controller::ensurePickerEngine()

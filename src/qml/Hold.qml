@@ -108,6 +108,7 @@ Window {
                 from: 0
                 to: 1
                 value: root.progress
+                Accessible.name: "Time until the link opens"
             }
 
             Rectangle {

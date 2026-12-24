@@ -8,7 +8,8 @@ QQC.Label {
 
     Layout.fillWidth: true
     horizontalAlignment: Text.AlignHCenter
-    verticalPadding: Theme.verticalPadding
+    topPadding: Theme.verticalPadding
+    bottomPadding: Theme.verticalPadding
     leftPadding: Theme.horizontalPadding
     rightPadding: Theme.horizontalPadding
 
