@@ -91,6 +91,10 @@ else()
                    "${CMAKE_CURRENT_BINARY_DIR}/lane_version.h" @ONLY)
 endif()
 
+if(NOT MSVC)
+    add_compile_options(-Wall -Wextra)
+endif()
+
 add_subdirectory(src)
 if(BUILD_TESTING)
     add_subdirectory(tests)

@@ -93,13 +93,14 @@ jobs:
         run: cmake --install build --prefix build/throwaway-install
       - name: Test
         run: ctest --test-dir build --output-on-failure
-      - name: Build without optional KDE integrations
+      - name: Build and test without optional KDE integrations
         run: |
           cmake -S . -B build-minimal -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_TESTING=OFF \
             -DCMAKE_DISABLE_FIND_PACKAGE_KF6WindowSystem=ON \
             -DCMAKE_DISABLE_FIND_PACKAGE_PlasmaActivities=ON
           cmake --build build-minimal
+          cmake --install build-minimal --prefix build-minimal/throwaway-install
+          ctest --test-dir build-minimal --output-on-failure
 
   package-linux:
     # Same packaging the release workflow runs (packaging/linux/build-tarball.sh),
@@ -126,6 +127,32 @@ jobs:
         run: dnf install -y $(cat packaging/linux/fedora-build-deps.txt)
       - name: Build, test, and package
         run: packaging/linux/build-tarball.sh dist
+
+  macos-pr:
+    # Pull requests, forks included, build and test the macOS app on a
+    # GitHub-hosted runner, so a break shows up before the merge. The macos
+    # job below then runs on the real port machine after it.
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    env:
+      QT_QPA_PLATFORM: minimal
+      XDG_RUNTIME_DIR: /tmp/lane-ci-run
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: brew install --quiet qt ninja
+      - name: Configure
+        run: |
+          mkdir -p "$XDG_RUNTIME_DIR"
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
 
   macos:
     # Runs on the self-hosted MacBook runner (actions.runner.bitskc-lane
