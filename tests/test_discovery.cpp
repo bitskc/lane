@@ -571,7 +571,10 @@ private Q_SLOTS:
         };
         auto files = [&] { return QDir(groupDir).entryList(QDir::Files | QDir::Hidden, QDir::Name); };
 
-        // Firefox not running, in a folder that cannot be written.
+        // Firefox not running, in a folder that cannot be written. Apple's
+        // SQLite keeps the log files on close; Firefox's removes them.
+        QFile::remove(dbFile + QStringLiteral("-wal"));
+        QFile::remove(dbFile + QStringLiteral("-shm"));
         const auto before = files();
         QCOMPARE(before, QStringList{QStringLiteral("1a2b3c4d.sqlite")});
         const auto permissions = QFile::permissions(groupDir);

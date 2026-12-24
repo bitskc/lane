@@ -261,6 +261,11 @@ public:
         Q_UNUSED(iconName);
         Q_UNUSED(actionId);
 
+        // Without a bundle (a bare test binary) currentNotificationCenter aborts.
+        if (![[NSBundle mainBundle] bundleIdentifier]) {
+            return;
+        }
+
         UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
         static LaneNotificationDelegate *delegate = [LaneNotificationDelegate new];
         center.delegate = delegate;

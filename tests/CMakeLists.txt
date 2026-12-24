@@ -164,7 +164,7 @@ if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP OR LANE_WIN_DESKTOP)
     lane_add_qml_test(test_configbackup)
     # Browsers & apps against a real Controller and faked installed browsers.
     # Faked with .desktop files, so not on Windows.
-    if(NOT WIN32)
+    if(NOT WIN32 AND NOT APPLE) # installs freedesktop browser entries
         lane_add_qml_test(test_targetspage)
     endif()
     lane_add_qml_test(test_rulespage)
