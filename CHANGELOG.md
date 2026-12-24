@@ -18,6 +18,10 @@ version is 0, minor releases may still contain breaking changes.
   "Use Lane as default browser" adds Lane to the Default apps page and opens
   it, because Windows lets only you make that choice. Releases carry an
   unsigned `lane-<version>-windows-x86_64.zip`; there is no installer yet.
+- "Test a link" on the Rules page shows where a link would go and why, the
+  same way `lane --explain` decides it. It opens nothing and makes no
+  network request.
+
 - Rules can be moved up and down on the Rules page. Each rule is a one-line
   summary that opens for editing, and Add rule starts with an empty, focused
   field instead of `example.com`.

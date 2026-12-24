@@ -1,11 +1,22 @@
 #pragma once
 
+#include "pipeline.h"
 #include "types.h"
 
 namespace Lane
 {
 
 Decision route(Click click, const QList<Target> &targets, const Config &config);
+// What a click on url would do, without doing it. Shared by `lane --explain`
+// and the "Test a link" field so the two cannot drift. No network access
+// unless unshorten is given.
+struct Explanation {
+    Click click;
+    Decision decision;
+};
+Explanation explainLink(const QString &url, const QList<Target> &targets, const Config &config,
+                        const UnshortenFn &unshorten = {}, const QString &activityId = QString(),
+                        const QString &activityName = QString());
 QList<Target> rankForPicker(const Click &click, const QList<Target> &targets, const Config &config);
 const Target *findTarget(const QList<Target> &targets, const QString &id);
 // Resolves the fallback target. When activityId names the current Plasma

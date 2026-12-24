@@ -1541,4 +1541,48 @@ void Controller::ensureHoldEngine()
     platform()->configureOverlayWindow(m_holdWindow, QStringLiteral("lane-hold"));
 }
 
+QString Controller::testLink(const QString &url) const
+{
+    if (url.trimmed().isEmpty()) {
+        return {};
+    }
+    // The page asks from its own rulesChanged handler, which runs before ours
+    // has copied the model into m_config.
+    Config config = m_config;
+    config.rules = m_ruleModel->rules();
+    const bool activities = config.activityRoutingEnabled;
+    const auto [click, d] = explainLink(url, m_targets, config, {},
+                                        activities ? m_currentActivityId : QString(),
+                                        activities ? currentActivityName() : QString());
+    const QString name = d.target.displayName();
+    QString text;
+    if (d.reason == QLatin1String("blocked")) {
+        return QStringLiteral("Lane would not open this. It only opens http and https links without a user name or password in them.");
+    } else if (d.reason == QLatin1String("rule")) {
+        for (int i = 0; i < config.rules.size(); ++i) {
+            if (config.rules.at(i).id == d.ruleId) {
+                text = QStringLiteral("Opens in %1. Rule %2 matches: %3")
+                           .arg(name, QString::number(i + 1), config.rules.at(i).pattern);
+                break;
+            }
+        }
+    } else if (d.reason == QLatin1String("remembered")) {
+        text = QStringLiteral("Opens in %1. You chose to always use it for %2.").arg(name, d.memoryKey);
+    } else if (d.reason == QLatin1String("pwa")) {
+        text = QStringLiteral("Opens in %1, the web app for this address.").arg(name);
+    } else if (d.reason == QLatin1String("default")) {
+        text = QStringLiteral("Opens in %1, your fallback destination. No rule, remembered destination or web app matches.").arg(name);
+    } else if (d.reason == QLatin1String("conflict")) {
+        text = QStringLiteral("Lane would show the picker: matching rules point to different places.");
+    } else if (d.reason == QLatin1String("empty")) {
+        text = QStringLiteral("Lane would show the picker: there is nowhere to send this link.");
+    } else {
+        text = QStringLiteral("Lane would show the picker. No rule, remembered destination or web app decides this link.");
+    }
+    if (m_config.unshorten && isShortener(click.matchUrl)) {
+        text += QStringLiteral(" This is a short link: a real click expands it first, so the result can differ.");
+    }
+    return text;
+}
+
 } // namespace Lane

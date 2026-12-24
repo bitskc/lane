@@ -80,6 +80,7 @@ class RulesPageTest : public QObject
 
 private Q_SLOTS:
     void movedRulesKeepTheirRowsAndFocus();
+    void testLinkSaysWhereAndWhy();
 };
 
 void RulesPageTest::movedRulesKeepTheirRowsAndFocus()
@@ -154,6 +155,34 @@ void RulesPageTest::movedRulesKeepTheirRowsAndFocus()
     QTRY_VERIFY(window->property("activeFocusItem").value<QQuickItem *>());
     QTRY_COMPARE(window->property("activeFocusItem").value<QQuickItem *>()->property("placeholderText").toString(),
                  QStringLiteral("For example github.com"));
+}
+
+void RulesPageTest::testLinkSaysWhereAndWhy()
+{
+    seedConfig();
+    Controller c;
+    c.openSettings();
+    QWindow *window = c.settingsWindow();
+    QVERIFY(window);
+    QTRY_VERIFY(!items(window, "testLinkField").isEmpty());
+    QQuickItem *field = items(window, "testLinkField").first();
+    QQuickItem *result = items(window, "testLinkResult").first();
+    const auto shownFor = [&](const char *url) {
+        field->setProperty("text", QString::fromLatin1(url));
+        return result->property("text").toString();
+    };
+
+    QCOMPARE(shownFor("https://two.example/x"), QStringLiteral("Opens in Alpha. Rule 2 matches: two.example"));
+    // The result follows the rules without retyping.
+    c.ruleModel()->move(1, 0);
+    QCOMPARE(result->property("text").toString(), QStringLiteral("Opens in Alpha. Rule 1 matches: two.example"));
+    QVERIFY(shownFor("https://other.example/").startsWith(QStringLiteral("Lane would show the picker.")));
+    for (const char *bad : {"javascript:alert(1)", "file:///etc/passwd", "https://me:pw@two.example/"}) {
+        QVERIFY2(shownFor(bad).startsWith(QStringLiteral("Lane would not open this.")), bad);
+    }
+    QVERIFY(shownFor("https://bit.ly/abc").contains(QStringLiteral("short link")));
+    QCOMPARE(shownFor("   "), QString());
+    QVERIFY(!c.pickerWindow());
 }
 
 int main(int argc, char **argv)
