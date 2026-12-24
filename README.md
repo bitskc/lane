@@ -92,11 +92,31 @@ know where you want it yet, so the picker overlay appears.
    for github.com/bitskc" remembers `github.com/bitskc` by default, not
    all of `github.com`. Press comma to narrow the path further, for
    example down to a specific repo. Press period to widen it back out.
-   The chevrons in the footer do the same thing with the mouse.
+   The chevrons beside the checkbox do the same thing with the mouse.
 5. When Lane changed the link (removed tracking parameters, unwrapped an
    Outlook link or expanded a short link), a line under the address says so.
    Press Alt+O or click "Open original" to open the link as you clicked it
    in the selected destination.
+
+Every picker shortcut (on macOS, Option replaces Alt and Command replaces Ctrl).
+Press ? on an empty filter, or click "more", to see this list in the picker and
+run any of it with the mouse.
+
+| Key | Action |
+| --- | --- |
+| 1 to 8 | Open that row (empty filter) |
+| Up, Down, Enter | Move and open |
+| Alt+P | Open in a private window |
+| Alt+N | Open a browser profile in a new window |
+| Alt+A | Always for this site |
+| Comma, period | Narrow or widen what "Always" remembers |
+| Ctrl+C | Copy the link |
+| Alt+E | Email the link |
+| Alt+L | Edit the link |
+| Alt+O | Open the original link |
+| Alt+S, Alt+R | Settings, rescan (when no browsers are listed) |
+| ? | Show or hide this list |
+| Esc | Close the list, clear the filter, then cancel |
 
 On macOS and Windows, hold Shift while you click a link to get the picker even
 when a rule, a remembered choice or the default target would open it. Keep

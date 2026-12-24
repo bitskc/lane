@@ -7,6 +7,19 @@ version is 0, minor releases may still contain breaking changes.
 
 ## [Unreleased]
 
+### Changed
+
+- The picker is quieter. The footer shows Copy, Email, "? more" and "esc
+  close"; press ? or click "more" for every action and its key, including
+  Private window, which now has something to click. "Always for" stays on one
+  line. No shortcut changed.
+
+### Fixed
+
+- A screen reader's press on the picker's "Always for" box, and on the switches
+  and checkboxes under Browsers & apps, now changes the setting and not only
+  the drawing.
+
 ### Added
 
 - A new install shows a short checklist on the Overview page: make Lane the

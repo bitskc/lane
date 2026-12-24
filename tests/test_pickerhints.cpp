@@ -26,7 +26,9 @@
 #include <QTest>
 #include <QWindow>
 
+#include <QAccessible>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(LaneUiPlugin)
@@ -74,6 +76,7 @@ class PickerHintsTest : public QObject
 
 private Q_SLOTS:
     void fieldHintsHideWithFocus();
+    void questionMarkListsEveryAction();
     void altPReadsTargetIdFromDelegate();
     void everyUrlOnTheCommandLineGetsATurn();
     void secondClickStartsAFreshSelection();
@@ -97,23 +100,18 @@ void PickerHintsTest::fieldHintsHideWithFocus()
              "the seeded custom target must be a picker row");
 
     QObject *filter = window->findChild<QObject *>(QStringLiteral("pickerFilter"));
-    QObject *copyHint = window->findChild<QObject *>(QStringLiteral("hintCopyLabel"));
-    QObject *widenHint = window->findChild<QObject *>(QStringLiteral("widenHintLabel"));
-    QObject *narrowHint = window->findChild<QObject *>(QStringLiteral("narrowHintLabel"));
+    QObject *keysHint = window->findChild<QObject *>(QStringLiteral("keysHintLabel"));
     QVERIFY2(filter, "pickerFilter not found");
-    QVERIFY2(copyHint, "hintCopyLabel not found");
-    QVERIFY2(widenHint, "widenHintLabel not found");
-    QVERIFY2(narrowHint, "narrowHintLabel not found");
+    QVERIFY2(keysHint, "keysHintLabel not found");
+    const auto hint = [keysHint] { return keysHint->property("text").toString(); };
 
-    // Focused, empty filter: the shared gate and every footer field-hint
+    // Focused, empty filter: the shared gate and the footer hint
     // advertise a working key. (The row number badge shares the same gate;
     // ListView delegates are not reachable via QObject::findChild from the
     // window, so the gate is what the test can observe for that path.)
     QTRY_VERIFY_WITH_TIMEOUT(filter->property("activeFocus").toBool(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(window->property("fieldHintsActive").toBool(), 5000);
-    QVERIFY(copyHint->property("visible").toBool());
-    QVERIFY(widenHint->property("visible").toBool());
-    QVERIFY(narrowHint->property("visible").toBool());
+    QCOMPARE(hint(), QStringLiteral("? more"));
 
     // Typed text kills the digit/comma/period keys but Ctrl+C is handled
     // before the empty-text early return, so its hint must stay up while
@@ -123,12 +121,7 @@ void PickerHintsTest::fieldHintsHideWithFocus()
     QTRY_VERIFY_WITH_TIMEOUT(!window->property("fieldHintsActive").toBool(), 5000);
     QVERIFY2(window->property("copyHintActive").toBool(),
              "Ctrl+C still works on a non-empty filter; its hint must not hide");
-    QVERIFY2(copyHint->property("visible").toBool(),
-             "Ctrl+C label must stay while the key still works");
-    QVERIFY2(!widenHint->property("visible").toBool(),
-             "the . key is dead on a non-empty filter");
-    QVERIFY2(!narrowHint->property("visible").toBool(),
-             "the , key is dead on a non-empty filter");
+    QCOMPARE(hint(), QStringLiteral("more")); // "?" is text now
     filter->setProperty("text", QString());
 
     // Tab-equivalent: focus moves to the Always checkbox. Digits, Ctrl+C
@@ -140,20 +133,75 @@ void PickerHintsTest::fieldHintsHideWithFocus()
     QTRY_VERIFY_WITH_TIMEOUT(!filter->property("activeFocus").toBool(), 5000);
     QVERIFY2(!window->property("fieldHintsActive").toBool(),
              "fieldHintsActive must clear once the filter loses focus");
-    QVERIFY2(!copyHint->property("visible").toBool(),
-             "the Ctrl+C label must not linger after Tab");
-    QVERIFY2(!widenHint->property("visible").toBool(),
-             "the . label must not linger after Tab");
-    QVERIFY2(!narrowHint->property("visible").toBool(),
-             "the , label must not linger after Tab");
+    QCOMPARE(hint(), QStringLiteral("more"));
 
     // Focus back on the field restores the hints: they describe live keys
     // again.
     QVERIFY(QMetaObject::invokeMethod(filter, "forceActiveFocus"));
     QTRY_VERIFY_WITH_TIMEOUT(window->property("fieldHintsActive").toBool(), 5000);
-    QVERIFY(copyHint->property("visible").toBool());
-    QVERIFY(widenHint->property("visible").toBool());
-    QVERIFY(narrowHint->property("visible").toBool());
+    QCOMPARE(hint(), QStringLiteral("? more"));
+}
+
+void PickerHintsTest::questionMarkListsEveryAction()
+{
+    seedTarget();
+
+    Controller c;
+    c.openUrl(QStringLiteral("https://a.example/"), /*forcePicker=*/true);
+    auto *window = qobject_cast<QQuickWindow *>(c.pickerWindow());
+    QVERIFY(window);
+    QTRY_VERIFY_WITH_TIMEOUT(window->isActive(), 5000);
+    auto *filter = window->findChild<QQuickItem *>(QStringLiteral("pickerFilter"));
+    auto *keys = window->findChild<QQuickItem *>(QStringLiteral("pickerKeys"));
+    auto *list = window->findChild<QQuickItem *>(QStringLiteral("pickerList"));
+    QVERIFY(filter && keys && list);
+    QTRY_VERIFY_WITH_TIMEOUT(filter->hasActiveFocus(), 5000);
+    QVERIFY(!keys->isVisible());
+
+    QTest::keyClick(window, Qt::Key_Question, Qt::ShiftModifier);
+    QTRY_VERIFY(keys->isVisible());
+    QVERIFY(!list->isVisible());
+    QCOMPARE(filter->property("text").toString(), QString());
+
+    // A row that is not on screen is never opened, by number or by Enter.
+    QTest::keyClick(window, Qt::Key_1);
+    QTRY_VERIFY(!keys->isVisible());
+    QVERIFY(window->isVisible());
+    QTest::keyClick(window, Qt::Key_Question, Qt::ShiftModifier);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(!keys->isVisible());
+    QVERIFY(window->isVisible());
+
+    // Escape goes back to the destinations, not out of the picker.
+    QTest::keyClick(window, Qt::Key_Question, Qt::ShiftModifier);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!keys->isVisible());
+    QVERIFY(window->isVisible());
+
+    // A screen reader's press on the checkbox reaches the setting.
+    auto *box = window->findChild<QQuickItem *>(QStringLiteral("alwaysBox"));
+    QAccessibleInterface *reader = QAccessible::queryAccessibleInterface(box);
+    QVERIFY(reader && reader->actionInterface());
+    for (const QString &action : {QAccessibleActionInterface::toggleAction(), QAccessibleActionInterface::pressAction()}) {
+        const bool before = c.property("alwaysForHost").toBool();
+        reader->actionInterface()->doAction(action);
+        QCOMPARE(c.property("alwaysForHost").toBool(), !before);
+        QCOMPARE(reader->state().checked != 0, !before);
+    }
+
+    // Private window has no other control, so its row in the list must work.
+    auto *button = window->findChild<QQuickItem *>(QStringLiteral("keysButton"));
+    QVERIFY(button);
+    QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene({button->width() / 2, button->height() / 2}).toPoint());
+    QTRY_VERIFY(keys->isVisible());
+    auto *row = window->findChild<QQuickItem *>(QStringLiteral("keyPrivate"));
+    QVERIFY(row);
+    QTRY_VERIFY(row->height() > 0);
+    QTest::qWait(50);
+    QTest::mouseClick(window, Qt::LeftButton, {}, row->mapToScene({row->width() / 2, row->height() / 2}).toPoint());
+    // The seeded custom app has no private mode, so the picker says so.
+    QTRY_VERIFY(c.property("pickerNotice").toString().startsWith(QStringLiteral("No private mode for ")));
+    QVERIFY(!keys->isVisible());
 }
 
 void PickerHintsTest::altPReadsTargetIdFromDelegate()

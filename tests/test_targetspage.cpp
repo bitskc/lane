@@ -4,6 +4,7 @@
 #include "app/Controller.h"
 #include "core/config.h"
 
+#include <QAccessible>
 #include <QApplication>
 #include <QDir>
 #include <QFile>
@@ -150,6 +151,15 @@ private Q_SLOTS:
         QVERIFY(toggle->property("checked").toBool());
         toggle->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(window, Qt::Key_Space);
+        QTRY_COMPARE(savedConfig().hiddenBrowsers, QStringList{QStringLiteral("firefox")});
+        // A screen reader's own "toggle" and "press" must reach the setting, not only the drawing.
+        QAccessibleInterface *reader = QAccessible::queryAccessibleInterface(toggle);
+        QVERIFY(reader && reader->actionInterface());
+        reader->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
+        QTRY_VERIFY(savedConfig().hiddenBrowsers.isEmpty());
+        QTRY_VERIFY((toggle = findItem(window->contentItem(), QStringLiteral("browser-firefox"))));
+        QTRY_VERIFY((reader = QAccessible::queryAccessibleInterface(toggle)));
+        reader->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
         QTRY_COMPARE(savedConfig().hiddenBrowsers, QStringList{QStringLiteral("firefox")});
     }
 
