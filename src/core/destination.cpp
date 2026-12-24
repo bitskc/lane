@@ -2,6 +2,7 @@
 
 #include "urlutil.h"
 
+#include <QRegularExpression>
 #include <QSet>
 
 namespace Lane
@@ -105,6 +106,20 @@ QStringList pathSegments(const QString &path)
     return segs;
 }
 
+// A year, "r", "dp" or "en-us" names a date, a section or a language, not whose
+// page it is. Code hosts do have owners that short.
+bool isOwnerSegment(const QString &host, const QString &segment)
+{
+    static const QStringList codeHosts = {QStringLiteral("github.com"), QStringLiteral("gitlab.com"),
+                                          QStringLiteral("bitbucket.org"), QStringLiteral("codeberg.org")};
+    if (codeHosts.contains(host.startsWith(QLatin1String("www.")) ? host.mid(4) : host)) {
+        return true;
+    }
+    static const QRegularExpression notOwner(QStringLiteral("^(\\d+|.{1,2}|[a-z]{2}[-_][a-z]{2})$"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    return !notOwner.match(segment).hasMatch();
+}
+
 bool originWideScope(const QString &scope)
 {
     if (scope.isEmpty()) {
@@ -184,7 +199,8 @@ int suggestedLadderIndex(const QString &url, const Target *target)
     int idx = 0;
     const ParsedUrl p = parseUrl(url);
     const QStringList segs = pathSegments(p.path);
-    const bool tenantPath = !segs.isEmpty() && !isAppChromeSegment(segs.first());
+    const bool tenantPath = !segs.isEmpty() && !isAppChromeSegment(segs.first())
+        && isOwnerSegment(p.host, segs.first());
 
     // Scoped PWA: prefer the ladder key matching its scope.
     if (target && target->kind == Kind::Pwa && !target->pwaScope.isEmpty()

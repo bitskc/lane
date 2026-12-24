@@ -15,6 +15,10 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Changed
 
+- "Always for this site" no longer narrows to the first part of an address
+  when that part is a number, one or two characters, or a language such as
+  `en-us`: it offers the whole site. GitHub, GitLab, Bitbucket and Codeberg
+  keep short owner names. Saved entries stay as they are.
 - The picker is quieter. The footer shows Copy, Email, "? more" and "esc
   close"; press ? or click "more" for every action and its key, including
   Private window, which now has something to click. "Always for" stays on one
