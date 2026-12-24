@@ -1,15 +1,7 @@
-import { closeMainWindow, showHUD } from "@raycast/api";
-import { execFile } from "child_process";
-import { promisify } from "util";
-
-const execFileAsync = promisify(execFile);
+import { closeMainWindow } from "@raycast/api";
+import { runLane } from "./lane";
 
 export default async function Command() {
-  const lane = "/Applications/Lane.app/Contents/MacOS/lane";
-  try {
-    await closeMainWindow({ clearRootSearch: true });
-    await execFileAsync(lane, ["--settings"]);
-  } catch (error) {
-    await showHUD("❌ Could not reach Lane.app");
-  }
+  await closeMainWindow({ clearRootSearch: true });
+  await runLane(["--settings"]);
 }

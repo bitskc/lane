@@ -17,6 +17,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -72,6 +73,9 @@ private Q_SLOTS:
     void fieldHintsHideWithFocus();
     void altPReadsTargetIdFromDelegate();
     void everyUrlOnTheCommandLineGetsATurn();
+#ifndef Q_OS_MACOS
+    void defaultHandlerIsAskedWithoutBlocking();
+#endif
 };
 
 void PickerHintsTest::fieldHintsHideWithFocus()
@@ -235,6 +239,40 @@ void PickerHintsTest::everyUrlOnTheCommandLineGetsATurn()
     QTest::qWait(50);
     QVERIFY(!c.pickerWindow()->isVisible());
 }
+
+#ifndef Q_OS_MACOS
+void PickerHintsTest::defaultHandlerIsAskedWithoutBlocking()
+{
+    // #132: xdg-mime used to run on the GUI thread, up to 1.5 s per query.
+    seedTarget();
+    QTemporaryDir bin;
+    QVERIFY(bin.isValid());
+    const QString state = bin.filePath(QStringLiteral("state"));
+    QFile script(bin.filePath(QStringLiteral("xdg-mime")));
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    // "default <desktop> <mime>" records the handler, "query default <mime>" reads it.
+    script.write(QStringLiteral("#!/bin/sh\nif [ \"$1\" = default ]; then echo \"$3 $2\" >> '%1'\n"
+                                "else sed -n \"s,^$3 ,,p\" '%1' 2>/dev/null; fi\nexit 0\n").arg(state).toUtf8());
+    script.close();
+    QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    const QByteArray path = qgetenv("PATH");
+    qputenv("PATH", QByteArray(QFile::encodeName(bin.path()) + ':' + path));
+    const auto restorePath = qScopeGuard([path] { qputenv("PATH", path); });
+
+    {
+        Controller c;
+        QTest::qWait(200);
+        QVERIFY(!c.isDefaultBrowser());
+        c.makeDefaultBrowser();
+        QVERIFY(!c.isDefaultBrowser()); // returned before xdg-mime answered
+        QTRY_VERIFY_WITH_TIMEOUT(c.isDefaultBrowser(), 5000);
+    }
+    QFile written(state);
+    QVERIFY(written.open(QIODevice::ReadOnly));
+    QCOMPARE(written.readAll(), QByteArray("x-scheme-handler/http app.lane.Lane.desktop\n"
+                                           "x-scheme-handler/https app.lane.Lane.desktop\n"));
+}
+#endif
 
 int main(int argc, char **argv)
 {

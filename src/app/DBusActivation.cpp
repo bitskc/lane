@@ -4,6 +4,7 @@
 #include <QDBusAbstractAdaptor>
 #include <QDBusConnection>
 #include <QDBusError>
+#include <QDBusMessage>
 #include <QDebug>
 #include <QVariant>
 #include <QVariantList>
@@ -76,10 +77,19 @@ public Q_SLOTS:
         });
     }
 
-    void ActivateAction(const QString &action_name, const QVariantList &parameter, const QVariantMap &platform_data)
+    // The trailing QDBusMessage is the call itself; it is not part of the
+    // exported signature.
+    void ActivateAction(const QString &action_name, const QVariantList &parameter, const QVariantMap &platform_data,
+                        const QDBusMessage &message)
     {
         Q_UNUSED(parameter);
         const QStringList args = argsForAction(action_name);
+        if (args.isEmpty()) {
+            message.setDelayedReply(true); // suppress the automatic success reply
+            QDBusConnection::sessionBus().send(message.createErrorReply(
+                QDBusError::InvalidArgs, QStringLiteral("Unknown action: %1").arg(action_name.left(64))));
+            return;
+        }
         withActivationToken(platform_data, [this, args]() { m_handleArgs(args); });
     }
 
@@ -176,11 +186,9 @@ QStringList argsForAction(const QString &actionName)
     } else if (actionName == QLatin1String("Rescan")) {
         args << QStringLiteral("--rediscover");
     } else {
-        // Unknown action: degrade to a plain Activate, but leave a trace so
-        // a typo'd .desktop file or unmapped new action is diagnosable.
         // The name is caller-controlled; bound it before logging.
-        qWarning("Lane: unknown D-Bus action '%s'; treating as plain activation",
-                 qUtf8Printable(actionName.left(64)));
+        qWarning("Lane: unknown D-Bus action '%s'", qUtf8Printable(actionName.left(64)));
+        return {};
     }
     return args;
 }

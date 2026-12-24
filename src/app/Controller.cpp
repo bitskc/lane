@@ -42,6 +42,8 @@
 #include <QUrl>
 #include <QUuid>
 
+#include <utility>
+
 namespace Lane
 {
 
@@ -78,16 +80,16 @@ Controller::Controller(QObject *parent)
     auto *clipAction = menu->addAction(QStringLiteral("Open clipboard URL"),
                                        this, [this]() { openClipboardUrl(); });
     menu->addAction(QStringLiteral("Settings"), this, &Controller::openSettings);
-    clipAction->setEnabled(!clipboardUrlCandidate().isEmpty());
-    const auto refreshClipAction = [this, clipAction]() {
-        clipAction->setEnabled(!clipboardUrlCandidate().isEmpty());
-    };
-    if (auto *clip = QGuiApplication::clipboard()) {
-        connect(clip, &QClipboard::dataChanged, this, refreshClipAction);
-    }
-    // QClipboard::dataChanged does not fire for an LSUIElement agent on
-    // macOS, so the menu item also refreshes when the menu is opened.
-    connect(menu, &QMenu::aboutToShow, this, refreshClipAction);
+    // Read the clipboard only when the menu opens. Change signals do not
+    // reach an unfocused app on Plasma Wayland or macOS, and a read without a
+    // user action can raise a privacy prompt on macOS.
+    connect(menu, &QMenu::aboutToShow, this, [clipAction = QPointer<QAction>(clipAction)]() {
+        platform()->readClipboard([clipAction](const QString &text) {
+            if (clipAction) {
+                clipAction->setEnabled(!Lane::clipboardUrlCandidate(text).isEmpty());
+            }
+        });
+    });
     menu->addSeparator();
     menu->addAction(QStringLiteral("Rediscover browsers"), this, &Controller::rediscover);
     m_tray->setContextMenu(menu);
@@ -300,7 +302,25 @@ void Controller::refreshDefaultBrowserState()
     // The scheme handlers are authoritative for this URL-only router.
     // A desktop's broader "default browser" setting may also own HTML
     // files, about: or unknown: URLs, which Lane must not take over.
-    const auto state = platform()->defaultHandlerState();
+    // The answer can take a while; only the newest question counts, so a slow
+    // older one cannot undo what a later one found.
+    const int question = ++m_handlerQuestion;
+    platform()->queryDefaultHandler([self = QPointer<Controller>(this), question](const Platform::DefaultHandlerState &state) {
+        if (self && question == self->m_handlerQuestion) {
+            self->applyDefaultHandlerState(state);
+        }
+    });
+}
+
+void Controller::applyDefaultHandlerState(const Platform::DefaultHandlerState &state)
+{
+    if (!state.answered) {
+        // A slow or missing xdg-mime says nothing about who the default is.
+        // Keep what was known, and keep a pending alert for the next answer.
+        return;
+    }
+    m_handlerKnown = true;
+    const bool was = m_isDefaultBrowser;
     m_isDefaultBrowser = state.isDefault;
     m_defaultHandlerName = state.currentHandler;
     using Status = Platform::DefaultHandlerState::Status;
@@ -309,23 +329,16 @@ void Controller::refreshDefaultBrowserState()
                                         : state.status == Status::OtherCopy  ? "other-copy"
                                         : state.status == Status::Declined   ? "declined"
                                                                              : "unknown");
-}
+    Q_EMIT defaultBrowserChanged();
 
-void Controller::onMimeappsChanged()
-{
-    if (!m_config.watchdogEnabled) {
-        return;
-    }
-    const bool was = m_isDefaultBrowser;
-    refreshDefaultBrowserState();
     // Only a real takeover is worth an interruption: Lane was the
     // default before this write and is not now. A user who never opted
     // in (was==false) or who made Lane the default themselves
     // (still true after) sees nothing.
-    if (!was || m_isDefaultBrowser) {
+    const bool alert = std::exchange(m_alertOnTakeover, false);
+    if (!alert || !was || m_isDefaultBrowser) {
         return;
     }
-    Q_EMIT defaultBrowserChanged();
     platform()->notify(QStringLiteral("Default browser changed"),
                         QStringLiteral("Something replaced Lane as the default browser. Restore it from here."),
                         QStringLiteral("app.lane.Lane"),
@@ -336,6 +349,15 @@ void Controller::onMimeappsChanged()
                                 self->makeDefaultBrowser();
                             }
                         });
+}
+
+void Controller::onMimeappsChanged()
+{
+    if (!m_config.watchdogEnabled) {
+        return;
+    }
+    m_alertOnTakeover = true;
+    refreshDefaultBrowserState();
 }
 
 QString Controller::pickerPolicy() const
@@ -601,26 +623,32 @@ void Controller::openNextWaitingUrl()
 
 void Controller::openClipboardUrl(bool forcePicker)
 {
-    const QString text = clipboardUrlCandidate();
-    if (text.isEmpty()) {
-        qInfo("Lane: --clipboard ignored; clipboard does not hold an http(s) URL");
-        if (m_tray) {
-            m_tray->showMessage(QStringLiteral("Lane"),
-                                QStringLiteral("No URL on the clipboard"),
-                                QSystemTrayIcon::Information, 3000);
+    // The read may answer after the activation token of this request is gone
+    // from the environment, so take it now and put it back for openUrl.
+    const QByteArray token = qgetenv("XDG_ACTIVATION_TOKEN");
+    qunsetenv("XDG_ACTIVATION_TOKEN");
+    platform()->readClipboard([self = QPointer<Controller>(this), forcePicker, token](const QString &raw) {
+        if (!self) {
+            return;
         }
-        return;
-    }
-    openUrl(text, forcePicker);
-}
-
-QString Controller::clipboardUrlCandidate() const
-{
-    // Platform owns the OS read (Klipper on Plasma Wayland, NSPasteboard
-    // on macOS). Scheme-less host/path strings are promoted here so
-    // "developer.apple.com/enroll" on the pasteboard behaves like the
-    // same text routed through normalizeInput on the click path.
-    return Lane::clipboardUrlCandidate(platform()->clipboardText());
+        // Scheme-less host/path strings are promoted here so
+        // "developer.apple.com/enroll" on the pasteboard behaves like the
+        // same text routed through normalizeInput on the click path.
+        const QString text = Lane::clipboardUrlCandidate(raw);
+        if (text.isEmpty()) {
+            qInfo("Lane: --clipboard ignored; clipboard does not hold an http(s) URL");
+            if (self->m_tray) {
+                self->m_tray->showMessage(QStringLiteral("Lane"),
+                                          QStringLiteral("No URL on the clipboard"),
+                                          QSystemTrayIcon::Information, 3000);
+            }
+            return;
+        }
+        if (!token.isEmpty()) {
+            qputenv("XDG_ACTIVATION_TOKEN", token);
+        }
+        self->openUrl(text, forcePicker);
+    });
 }
 
 void Controller::openUrl(const QString &url, bool forcePicker)
@@ -864,11 +892,7 @@ void Controller::openSettings()
     if (!(m_settingsWindow && m_settingsWindow->isVisible())) {
         reload();
     }
-    const bool wasDefaultBrowser = m_isDefaultBrowser;
     refreshDefaultBrowserState();
-    if (wasDefaultBrowser != m_isDefaultBrowser) {
-        Q_EMIT defaultBrowserChanged();
-    }
     ensureSettingsEngine();
     if (m_settingsWindow) {
         m_settingsWindow->show();
@@ -919,7 +943,6 @@ void Controller::makeDefaultBrowser()
             return;
         }
         self->refreshDefaultBrowserState();
-        Q_EMIT self->defaultBrowserChanged();
     });
 }
 
@@ -1150,7 +1173,6 @@ void Controller::reload()
     // delete a user's routing decision.
     refreshDefaultBrowserState();
     Q_EMIT settingsChanged();
-    Q_EMIT defaultBrowserChanged();
 }
 
 void Controller::persist()
@@ -1244,11 +1266,13 @@ void Controller::launch(const Target &target, const QString &reason, const QStri
         notifyBlocked();
         return;
     }
-    if (m_isDefaultBrowser && target.kind == Kind::Custom && isLinkForwarder(resolveExecutable(target.exec))) {
+    if ((m_isDefaultBrowser || !m_handlerKnown) && target.kind == Kind::Custom
+        && isLinkForwarder(resolveExecutable(target.exec))) {
         // A hand-edited handler such as xdg-open. While Lane is the default
-        // browser the link would come straight back here.
+        // browser the link would come straight back here. A link that starts
+        // Lane is routed before the system has said who the default is.
         platform()->notify(QStringLiteral("Could not open in %1").arg(target.displayName()),
-                            QStringLiteral("It passes links to the default browser, which is Lane. Pick another destination."),
+                            QStringLiteral("It passes links to the default browser, which can be Lane. Pick another destination."),
                             QStringLiteral("dialog-error"));
         return;
     }

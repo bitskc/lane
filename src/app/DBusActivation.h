@@ -33,7 +33,8 @@ bool registerActivation(std::function<void(const QStringList &args)> handleArgs,
                         std::function<void(const QString &url)> openUrl);
 
 // Maps a freedesktop / KDE desktop action name (from .desktop Actions) to
-// the corresponding command-line argument list.
+// the corresponding command-line argument list. Empty for an unknown name;
+// ActivateAction then replies with org.freedesktop.DBus.Error.InvalidArgs.
 QStringList argsForAction(const QString &actionName);
 
 } // namespace Lane

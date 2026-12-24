@@ -16,6 +16,7 @@ inline Platform::DefaultHandlerState linuxDefaultHandlerState(bool httpOk, const
     const bool httpsUs = httpsOk && httpsDesktop == laneDesktop;
 
     Platform::DefaultHandlerState state;
+    state.answered = httpOk && httpsOk;
     if (httpUs && httpsUs) {
         state.isDefault = true;
         state.status = Platform::DefaultHandlerState::Status::Registered;
