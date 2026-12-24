@@ -26,6 +26,7 @@ class ConfigBackupTest : public QObject
 
 private Q_SLOTS:
     void importWaitsForConfirmation();
+    void hurlImportAddsRules();
 };
 
 void ConfigBackupTest::importWaitsForConfirmation()
@@ -71,6 +72,26 @@ void ConfigBackupTest::importWaitsForConfirmation()
     QVERIFY(c.importSummary().isEmpty());
     QVERIFY(!c.configMessage().isEmpty());
     QCOMPARE(c.ruleModel()->rowCount(), 1);
+}
+
+void ConfigBackupTest::hurlImportAddsRules()
+{
+    QTemporaryDir dir;
+    const QString file = dir.filePath(QStringLiteral("UserSettings.json"));
+    QFile f(file);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    // No program to find on this machine: a rule on it is listed, not added.
+    f.write(R"({"Browsers":[{"Id":"a","Name":"Gone","ExePath":"C:/no/such.exe"}],
+                "Rulesets":[{"BrowserId":"a","Rules":["d$gone.example"]}]})");
+    f.close();
+
+    Controller c;
+    const int before = c.ruleModel()->rowCount();
+    c.previewImport(file);
+    QVERIFY(c.importSummary().isEmpty()); // nothing to confirm
+    QVERIFY(c.configMessage().contains(QStringLiteral("gone.example")));
+    c.confirmImport();
+    QCOMPARE(c.ruleModel()->rowCount(), before);
 }
 
 int main(int argc, char **argv)

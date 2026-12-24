@@ -3,6 +3,7 @@ set(lane_core_SRCS
     core/matcher.cpp
     core/pipeline.cpp
     core/config.cpp
+    core/hurlimport.cpp
     core/discovery.cpp
     core/destination.cpp
     core/router.cpp

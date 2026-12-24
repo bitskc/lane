@@ -22,6 +22,9 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Added
 
+- Import rules from Hurl: give "Import settings" Hurl's UserSettings.json and
+  its rules are added after yours. You see each rule, any program it would
+  run, and everything that cannot be imported before anything changes.
 - A new install shows a short checklist on the Overview page: make Lane the
   default browser, start at login, turn off browsers you do not use, and try
   the picker. Skip it at any time. Nothing changes until you press a button.

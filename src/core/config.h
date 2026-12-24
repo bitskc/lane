@@ -25,6 +25,10 @@ ImportedConfig readConfigForImport(const QString &path);
 // every command and link rewrite it would install, and rules whose
 // destination is not among targets.
 QString describeImport(const ImportedConfig &imported, const QList<Target> &targets);
+// For text from an imported file that the user is asked to confirm: control and
+// direction characters spelled out, and an argument quoted where it needs it.
+QString visibleText(const QString &s);
+QString quotedArg(QString arg);
 // Copies the current file to a timestamped backup beside it, then writes next
 // atomically. On failure the current file is untouched and error says why.
 bool replaceConfig(const QString &path, const Config &next, QString *backupPath, QString *error);

@@ -141,7 +141,7 @@ LaneUi.ScrollableFormPage {
         }
         LaneUi.FormButtonDelegate {
             text: "Import settings"
-            description: "Replace your settings with a file. You see what it brings before anything changes."
+            description: "Replace your settings with a Lane file, or add the rules of a Hurl file (%APPDATA%\\Hurl\\UserSettings.json). You see what it brings first."
             iconName: "document-open"
             onClicked: controller.chooseConfigFile(false)
         }
@@ -168,7 +168,7 @@ LaneUi.ScrollableFormPage {
             }
             QQC.Button {
                 objectName: "confirmImport"
-                text: "Replace my settings"
+                text: controller.importAddsRules ? "Add these rules" : "Replace my settings"
                 Accessible.description: controller.importSummary
                 onClicked: controller.confirmImport()
             }

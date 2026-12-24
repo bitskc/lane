@@ -210,6 +210,10 @@ Export and Import under Preferences save these settings to a file and load
 them back. Import shows what the file brings before it replaces anything,
 and keeps the old file as `config.json.backup-<time>`.
 
+Coming from [Hurl](https://github.com/U-C-S/Hurl)? Give Import its
+`%APPDATA%\Hurl\UserSettings.json`: its rules are added after yours, and
+anything that cannot be carried over is listed.
+
 ## CLI
 
 ```

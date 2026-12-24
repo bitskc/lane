@@ -1,0 +1,3 @@
+- [x] Parser, added to the settings import preview
+- [x] Fixture and tests (written from the source, not captured from an install)
+- [ ] Try a real UserSettings.json
