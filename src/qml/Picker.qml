@@ -593,7 +593,8 @@ Window {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
+                    spacing: 8
+                    visible: !emptyState.zeroTargets
                     QQC.CheckBox {
                         id: alwaysBox
                         objectName: "alwaysBox"
@@ -609,48 +610,85 @@ Window {
                                    : "Always for " + key
                         }
                         font.pixelSize: LaneUi.Theme.px(12)
-                        // fillWidth lets the label elide instead of pushing
-                        // the ladder group past the card edge when the
-                        // destination key and target name are both long.
                         Layout.fillWidth: true
+                        // Wrap, so neither the destination nor the target name
+                        // is ever cut off.
+                        contentItem: QQC.Label {
+                            text: alwaysBox.text
+                            font: alwaysBox.font
+                            leftPadding: alwaysBox.indicator.width + alwaysBox.spacing
+                            verticalAlignment: Text.AlignVCenter
+                            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                        }
                     }
-                    RowLayout {
-                        spacing: 2
+                    Row {
+                        visible: controller.destinationLadder.length > 1
                         QQC.ToolButton {
-                            text: "‹"
+                            id: widenButton
+                            flat: true
                             enabled: controller.destinationIndex > 0
                             onClicked: controller.destinationIndex = controller.destinationIndex - 1
-                            flat: true
-                            Layout.preferredWidth: 24
-                            Layout.preferredHeight: 24
-
+                            implicitWidth: widenRow.implicitWidth + 12
+                            implicitHeight: LaneUi.Theme.px(24)
+                            contentItem: Item {
+                                Row {
+                                    id: widenRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    opacity: widenButton.enabled ? 1 : 0.35
+                                    QQC.Label { text: "‹"; anchors.verticalCenter: parent.verticalCenter }
+                                    QQC.Label {
+                                        objectName: "widenHintLabel"
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: ". widen"
+                                        font.pixelSize: LaneUi.Theme.px(10)
+                                        font.family: root.hintFont
+                                        // A filter-field key: must not linger after Tab.
+                                        visible: root.fieldHintsActive
+                                    }
+                                }
+                            }
                             Accessible.role: Accessible.Button
                             Accessible.name: "Widen destination"
-                        }
-                        QQC.Label {
-                            text: controller.currentDestinationKey
-                            font.pixelSize: LaneUi.Theme.px(10)
-                            opacity: 0.7
-                            elide: Text.ElideRight
-                            Layout.preferredWidth: 120
+                            QQC.ToolTip.visible: hovered
+                            QQC.ToolTip.text: "Widen destination"
                         }
                         QQC.ToolButton {
-                            text: "›"
+                            id: narrowButton
+                            flat: true
                             enabled: controller.destinationIndex < controller.destinationLadder.length - 1
                             onClicked: controller.destinationIndex = controller.destinationIndex + 1
-                            flat: true
-                            Layout.preferredWidth: 24
-                            Layout.preferredHeight: 24
-
+                            implicitWidth: narrowRow.implicitWidth + 12
+                            implicitHeight: LaneUi.Theme.px(24)
+                            contentItem: Item {
+                                Row {
+                                    id: narrowRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    opacity: narrowButton.enabled ? 1 : 0.35
+                                    QQC.Label { text: "›"; anchors.verticalCenter: parent.verticalCenter }
+                                    QQC.Label {
+                                        objectName: "narrowHintLabel"
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: ", narrow"
+                                        font.pixelSize: LaneUi.Theme.px(10)
+                                        font.family: root.hintFont
+                                        // A filter-field key: must not linger after Tab.
+                                        visible: root.fieldHintsActive
+                                    }
+                                }
+                            }
                             Accessible.role: Accessible.Button
                             Accessible.name: "Narrow destination"
+                            QQC.ToolTip.visible: hovered
+                            QQC.ToolTip.text: "Narrow destination"
                         }
                     }
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 12
                     QQC.AbstractButton {
                         id: copyHint
                         objectName: "copyHint"
@@ -674,7 +712,7 @@ Window {
                                 id: copyRow
                                 anchors.centerIn: parent
                                 spacing: 4
-                                opacity: copyHint.hovered || copyHint.visualFocus ? 1 : 0.7
+                                opacity: copyHint.hovered || copyHint.visualFocus ? 1 : 0.8
                                 LaneUi.LaneIcon {
                                     iconName: "edit-copy"
                                     Layout.preferredWidth: LaneUi.Theme.px(12)
@@ -719,7 +757,7 @@ Window {
                                 id: emailRow
                                 anchors.centerIn: parent
                                 spacing: 4
-                                opacity: emailHint.hovered || emailHint.visualFocus ? 1 : 0.7
+                                opacity: emailHint.hovered || emailHint.visualFocus ? 1 : 0.8
                                 LaneUi.LaneIcon {
                                     iconName: "mail-sent"
                                     Layout.preferredWidth: LaneUi.Theme.px(12)
@@ -737,16 +775,11 @@ Window {
                         QQC.ToolTip.text: "Email link"
                     }
                     QQC.Label {
-                        text: "esc"
-                        font.pixelSize: LaneUi.Theme.px(10)
-                        font.family: root.hintFont
-                        opacity: 0.7
-                    }
-                    QQC.Label {
+                        visible: !emptyState.zeroTargets
                         text: root.hintAltP
                         font.pixelSize: LaneUi.Theme.px(10)
                         font.family: root.hintFont
-                        opacity: 0.7
+                        opacity: 0.8
 
                         Accessible.role: Accessible.StaticText
                         Accessible.name: root.mac ? "Open in private window, shortcut Option P" : "Open in private window, shortcut Alt P"
@@ -754,35 +787,21 @@ Window {
                     QQC.Label {
                         // Labels the Alt+A shortcut on the Always checkbox
                         // in the row above.
+                        visible: !emptyState.zeroTargets
                         text: root.hintAltA + " always"
                         font.pixelSize: LaneUi.Theme.px(10)
                         font.family: root.hintFont
-                        opacity: 0.7
+                        opacity: 0.8
 
                         Accessible.role: Accessible.StaticText
                         Accessible.name: root.mac ? "Toggle always open in this destination, shortcut Option A" : "Toggle always open in this destination, shortcut Alt A"
                     }
                     Item { Layout.fillWidth: true }
-                    // Ladder keys: "," narrows the destination (adds a path
-                    // segment), "." widens it (back toward the bare host) --
-                    // see the Keys.onPressed handler above.
                     QQC.Label {
-                        objectName: "widenHintLabel"
-                        text: ". widen"
+                        text: "esc close"
                         font.pixelSize: LaneUi.Theme.px(10)
                         font.family: root.hintFont
-                        opacity: 0.7
-                        // Comma and period are filter-field keys too (above),
-                        // so these hints must not linger after Tab.
-                        visible: root.fieldHintsActive
-                    }
-                    QQC.Label {
-                        objectName: "narrowHintLabel"
-                        text: ", narrow"
-                        font.pixelSize: LaneUi.Theme.px(10)
-                        font.family: root.hintFont
-                        opacity: 0.7
-                        visible: root.fieldHintsActive
+                        opacity: 0.8
                     }
                 }
             }
