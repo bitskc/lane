@@ -17,6 +17,11 @@ const Target *findTarget(const QList<Target> &targets, const QString &id)
             return &t;
         }
     }
+    for (const auto &t : targets) {
+        if (t.aliasIds.contains(id)) {
+            return &t;
+        }
+    }
     return nullptr;
 }
 
@@ -189,11 +194,11 @@ QList<Target> rankForPicker(const Click &click, const QList<Target> &targets, co
     QSet<QString> seen;
 
     auto push = [&](const Target &t) {
-        // action:copy is never a row: it moved to a footer control (see
-        // Picker.qml) bound to Controller::copyCurrent(), so it must not
-        // consume a row or a number shortcut here regardless of how it
-        // would otherwise have been reached (targetOrder pinning included).
-        if (t.hidden || t.incognito || seen.contains(t.id) || t.id == QLatin1String("action:copy")) {
+        // Actions are never rows: copy and email are footer controls (see
+        // Picker.qml), so they must not consume a row or a number shortcut
+        // here. targetOrder lists every target once the user reorders one,
+        // actions included, so the check has to cover that path too.
+        if (t.hidden || t.incognito || seen.contains(t.id) || t.kind == Kind::Action) {
             return;
         }
         seen.insert(t.id);
@@ -203,14 +208,15 @@ QList<Target> rankForPicker(const Click &click, const QList<Target> &targets, co
     };
 
     for (const auto &id : config.targetOrder) {
-        if (const Target *t = findTarget(targets, id)) {
+        // Exact ids only: Settings sorts by the target's own id, and an
+        // alias entry must not give the picker a different order.
+        const Target *t = findTarget(targets, id);
+        if (t && t->id == id) {
             push(*t);
         }
     }
     for (const auto &t : targets) {
-        if (t.kind != Kind::Action) {
-            push(t);
-        }
+        push(t);
     }
     return ranked;
 }

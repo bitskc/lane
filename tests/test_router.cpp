@@ -384,6 +384,48 @@ private Q_SLOTS:
         QCOMPARE(ranked.first().id, QStringLiteral("browser:zen:def"));
     }
 
+    // moveIdAmongSiblings() writes every target into targetOrder, actions
+    // included, so the first reorder used to add an "Email link" row.
+    void pickerExcludesEmailActionAfterReorder()
+    {
+        QList<Target> targets{makeBrowser(QStringLiteral("a"), QStringLiteral("A")),
+                              makeAction(QStringLiteral("action:email"), QStringLiteral("Email link"))};
+        Config cfg;
+        cfg.targetOrder = {QStringLiteral("a"), QStringLiteral("action:email")};
+        Click c;
+        c.matchUrl = QStringLiteral("https://example.com");
+        QCOMPARE(rankForPicker(c, targets, cfg).size(), 1);
+    }
+
+    // #67: everything saved against a merged duplicate container still
+    // resolves to the one that was kept.
+    void mergedContainerIdStillRoutes()
+    {
+        Target dev = makeContainer(QStringLiteral("browser:zen:def"), 6, QStringLiteral("Dev"));
+        const QString dropped = QStringLiteral("browser:zen:def:container:7");
+        dev.aliasIds = {dropped};
+        const QList<Target> targets{makeBrowser(QStringLiteral("browser:zen:def"), QStringLiteral("Default"), true), dev};
+        Click c;
+        c.matchUrl = QStringLiteral("https://example.com/x");
+        c.host = QStringLiteral("example.com");
+
+        Config byRule;
+        Rule r;
+        r.pattern = QStringLiteral("example.com");
+        r.targetId = dropped;
+        byRule.rules = {r};
+        QCOMPARE(route(c, targets, byRule).target.id, dev.id);
+
+        Config byMemory;
+        byMemory.remembered.insert(QStringLiteral("example.com"), dropped);
+        QCOMPARE(route(c, targets, byMemory).target.id, dev.id);
+        QVERIFY(danglingRememberedKeys(targets, byMemory).isEmpty());
+
+        Config byDefault;
+        byDefault.defaultTargetId = dropped;
+        QCOMPARE(defaultTarget(targets, byDefault)->id, dev.id);
+    }
+
     void pickerExcludesCopyActionEvenWhenPinnedInTargetOrder()
     {
         QList<Target> targets{makeBrowser(QStringLiteral("browser:zen:def"), QStringLiteral("Default"), true),

@@ -252,8 +252,8 @@ lane --daemon                  # run in the background without opening settings
 lane -p https://example.com    # route a URL and force the picker
 ```
 
-`--explain` shows the matched URL, host, action (launch/pick/copy),
-reason, target, and `memoryKey` when the decision came from a
+`--explain` shows the matched URL, the URL the browser would open, host,
+action (launch/pick/copy), reason, target, and `memoryKey` when the decision came from a
 remembered destination. Use it to verify rules before committing them.
 
 ## Restart note

@@ -47,6 +47,9 @@ enum class PickerPolicy {
 
 struct Target {
     QString id;
+    // Ids that also mean this target: duplicates discovery merged into it.
+    // findTarget() resolves them so saved rules keep working.
+    QStringList aliasIds;
     Kind kind = Kind::BrowserProfile;
     Engine engine = Engine::Generic;
     QString name;

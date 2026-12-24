@@ -9,6 +9,7 @@
 #include "core/config.h"
 #include "core/discovery.h"
 #include "core/pipeline.h"
+#include "core/unshorten.h"
 #include "core/router.h"
 #include "lane_version.h"
 
@@ -60,10 +61,17 @@ static int explainUrl(const QString &url)
 {
     const auto cfg = Lane::loadConfig(Lane::defaultConfigPath());
     const auto targets = Lane::applyConfigToTargets(Lane::discoverTargets(Lane::defaultDiscoveryPaths()), cfg);
-    const Lane::Click click = Lane::runPipeline(url, cfg, {});
+    // Resolve short links like a real click does, or the printed decision
+    // is for the shortener instead of the page.
+    Lane::UnshortenFn unshorten;
+    if (cfg.unshorten) {
+        unshorten = [](const QString &u) { return Lane::unshortenSync(u, 1800); };
+    }
+    const Lane::Click click = Lane::runPipeline(url, cfg, unshorten);
     const Lane::Decision d = Lane::route(click, targets, cfg);
     std::fprintf(stdout, "url\t%s\n", qPrintable(click.originalUrl));
     std::fprintf(stdout, "match\t%s\n", qPrintable(click.matchUrl));
+    std::fprintf(stdout, "open\t%s\n", qPrintable(click.openUrl));
     if (!click.removedTrackingParams.isEmpty()) {
         std::fprintf(stdout, "cleaned\t%s\n", qPrintable(click.removedTrackingParams.join(QStringLiteral(", "))));
     }

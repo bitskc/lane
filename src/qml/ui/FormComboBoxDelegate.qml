@@ -17,6 +17,8 @@ QQC.ItemDelegate {
     property alias model: comboBox.model
     property alias currentIndex: comboBox.currentIndex
     property alias currentText: comboBox.currentText
+    // Set this to name a value that is not in the model.
+    property alias displayText: comboBox.displayText
     property alias currentValue: comboBox.currentValue
     property alias editText: comboBox.editText
     property alias editable: comboBox.editable

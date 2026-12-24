@@ -268,7 +268,8 @@ Config loadConfig(const QString &path)
     c.openUnwrapped = o[QStringLiteral("openUnwrapped")].toBool(false);
     c.preferPwa = o[QStringLiteral("preferPwa")].toBool(true);
     c.holdAutoOpen = o[QStringLiteral("holdAutoOpen")].toBool(false);
-    c.holdMs = o[QStringLiteral("holdMs")].toInt(1600);
+    // Same range as the schema and Controller::setHoldMs().
+    c.holdMs = qBound(400, o[QStringLiteral("holdMs")].toInt(1600), 5000);
     c.autostart = o[QStringLiteral("autostart")].toBool(false);
     c.defaultTargetId = o[QStringLiteral("defaultTargetId")].toString();
     c.activityRoutingEnabled = o[QStringLiteral("activityRoutingEnabled")].toBool(false);

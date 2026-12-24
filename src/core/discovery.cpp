@@ -856,10 +856,11 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
     // Zen and Firefox can accumulate duplicate identities in
     // containers.json that differ only in userContextId (a stale entry
     // left over when a container is re-created). Two targets named
-    // "Dev" in one profile are indistinguishable to the user, so keep
-    // the first in file order and skip the rest by name,
-    // case-insensitively.
-    QSet<QString> seenNames;
+    // "Dev" in one profile are indistinguishable to the user and open the
+    // same container (the launch goes by name), so keep the first in file
+    // order and record the others as its aliases. The match is exact: a
+    // user's "work" is not the built-in "Work".
+    QHash<QString, qsizetype> seenNames; // name -> index in out
     QStringList droppedDupes;
     for (const auto &v : identities) {
         const auto id = v.toObject();
@@ -877,15 +878,17 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
         if (name.isEmpty() || name.startsWith(QLatin1String("userContextIdInternal"))) {
             continue;
         }
-        if (seenNames.contains(name.toLower())) {
+        const QString targetId = profile.id + QStringLiteral(":container:") + QString::number(userContextId);
+        seenIds.insert(userContextId);
+        if (const auto kept = seenNames.constFind(name); kept != seenNames.constEnd()) {
+            out[*kept].aliasIds << targetId;
             droppedDupes << name;
             continue;
         }
-        seenIds.insert(userContextId);
-        seenNames.insert(name.toLower());
+        seenNames.insert(name, out.size());
 
         Target t;
-        t.id = profile.id + QStringLiteral(":container:") + QString::number(userContextId);
+        t.id = targetId;
         t.kind = Kind::Container;
         t.engine = profile.engine;
         t.name = name;

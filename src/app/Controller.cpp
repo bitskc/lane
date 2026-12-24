@@ -29,6 +29,7 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QLocale>
 #include <QMenu>
 #include <QQmlContext>
@@ -449,7 +450,7 @@ void Controller::setDefaultTargetId(const QString &id)
 
 QString Controller::activityDefaultTarget(const QString &activityId) const
 {
-    return m_config.activityDefaults.value(activityId);
+    return keptTargetId(m_config.activityDefaults.value(activityId));
 }
 
 void Controller::setActivityDefaultTarget(const QString &activityId, const QString &targetId)
@@ -544,7 +545,7 @@ void Controller::handleArgs(const QStringList &args)
     }
     bool daemon = false;
     bool forcePicker = false;
-    QString url;
+    QStringList urls;
     bool useClipboard = false;
     for (const QString &a : rest) {
         if (a == QLatin1String("--daemon")) {
@@ -558,15 +559,19 @@ void Controller::handleArgs(const QStringList &args)
         } else if (a == QLatin1String("--rediscover")) {
             rediscover();
         } else if (!a.startsWith(QLatin1Char('-'))) {
-            url = a;
+            urls << a;
         }
     }
     if (useClipboard) {
         openClipboardUrl(forcePicker);
         return;
     }
-    if (!url.isEmpty()) {
-        openUrl(url, forcePicker);
+    if (!urls.isEmpty()) {
+        const QString first = urls.takeFirst();
+        for (const QString &u : std::as_const(urls)) {
+            m_waitingUrls.append({u, forcePicker, QString()});
+        }
+        openUrl(first, forcePicker);
         return;
     }
 #ifndef Q_OS_MACOS
@@ -580,6 +585,18 @@ void Controller::handleArgs(const QStringList &args)
 #else
     Q_UNUSED(daemon);
 #endif
+}
+
+void Controller::openNextWaitingUrl()
+{
+    if (m_waitingUrls.isEmpty() || m_gate.inFlight() || m_gate.quitting()
+        || (m_pickerWindow && m_pickerWindow->isVisible())
+        || (m_holdWindow && m_holdWindow->isVisible())) {
+        return; // openUrl's end or the window's visibleChanged calls again
+    }
+    const ClickGate::Pending next = m_waitingUrls.takeFirst();
+    openUrl(next.url, next.forcePicker);
+    m_pickerWasWaiting = m_pickerWindow && m_pickerWindow->isVisible();
 }
 
 void Controller::openClipboardUrl(bool forcePicker)
@@ -628,6 +645,16 @@ void Controller::openUrl(const QString &url, bool forcePicker)
     const QString token = qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
     if (!token.isEmpty()) {
         qunsetenv("XDG_ACTIVATION_TOKEN");
+    }
+
+    // Whatever ends this call, the next URL of the same command gets a turn.
+    // Queued, so it runs after the picker or hold bar for this one is up.
+    const auto next = qScopeGuard([this] {
+        QMetaObject::invokeMethod(this, &Controller::openNextWaitingUrl, Qt::QueuedConnection);
+    });
+    if (url.trimmed().isEmpty()) {
+        qInfo("Lane: ignoring an empty URL");
+        return;
     }
 
     QString dropped;
@@ -706,12 +733,12 @@ void Controller::openUrl(const QString &url, bool forcePicker)
     // Drain the queue one link at a time, each with its own captured
     // activation token restored to the environment so openUrl captures it
     // the same way as the original call.
-    ClickGate::Pending next;
-    if (m_gate.takeNext(&next)) {
-        if (!next.activationToken.isEmpty()) {
-            qputenv("XDG_ACTIVATION_TOKEN", next.activationToken.toLocal8Bit());
+    ClickGate::Pending queued;
+    if (m_gate.takeNext(&queued)) {
+        if (!queued.activationToken.isEmpty()) {
+            qputenv("XDG_ACTIVATION_TOKEN", queued.activationToken.toLocal8Bit());
         }
-        openUrl(next.url, next.forcePicker);
+        openUrl(queued.url, queued.forcePicker);
     }
 }
 
@@ -900,7 +927,9 @@ void Controller::requestQuit()
 {
     // Cancel an in-flight interaction first: a Quit that closed the app
     // mid-pick would silently drop the link the user just clicked. The
-    // second Quit (nothing pending) exits.
+    // second Quit (nothing pending) exits. URLs still waiting their turn go
+    // now, or each cancel would just bring up the next picker.
+    m_waitingUrls.clear();
     if (m_pickerWindow && m_pickerWindow->isVisible()) {
         cancelPicker();
         return;
@@ -950,6 +979,32 @@ void Controller::forgetHost(const QString &host)
 bool Controller::targetExists(const QString &id) const
 {
     return findTarget(m_targets, id) != nullptr;
+}
+
+QString Controller::keptTargetId(const QString &id) const
+{
+    const Target *t = findTarget(m_targets, id);
+    return t ? t->id : id;
+}
+
+bool Controller::targetHidden(const QString &id) const
+{
+    const Target *t = findTarget(m_targets, id);
+    return t && t->hidden;
+}
+
+int Controller::activityIndex(const QString &activity) const
+{
+    const QString wanted = activity.trimmed();
+    const QVariantList all = availableActivities();
+    for (const QString &key : {QStringLiteral("id"), QStringLiteral("name")}) {
+        for (int i = 0; i < all.size(); ++i) {
+            if (all.at(i).toMap().value(key).toString().compare(wanted, Qt::CaseInsensitive) == 0) {
+                return i;
+            }
+        }
+    }
+    return -1;
 }
 
 QStringList Controller::danglingRememberedHosts() const
@@ -1164,6 +1219,7 @@ void Controller::showPicker()
 
 void Controller::hidePicker()
 {
+    m_pickerWasWaiting = false;
     if (m_pickerWindow) {
         m_pickerWindow->hide();
     }
@@ -1293,6 +1349,7 @@ void Controller::ensurePickerEngine()
         return;
     }
     m_pickerWindow = window;
+    connect(window, &QWindow::visibleChanged, this, &Controller::openNextWaitingUrl, Qt::QueuedConnection);
     platform()->configureOverlayWindow(m_pickerWindow);
 }
 
@@ -1397,6 +1454,7 @@ void Controller::ensureHoldEngine()
         return;
     }
     m_holdWindow = window;
+    connect(window, &QWindow::visibleChanged, this, &Controller::openNextWaitingUrl, Qt::QueuedConnection);
     platform()->configureOverlayWindow(m_holdWindow, QStringLiteral("lane-hold"));
 }
 

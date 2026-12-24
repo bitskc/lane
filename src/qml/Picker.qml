@@ -56,7 +56,7 @@ Window {
     // only: transient focus loss on Linux (notification steals, another
     // window claiming focus) must not cancel a mid-selection picker.
     onActiveChanged: {
-        if (visible && !active && mac && controller.closeOnFocusLoss) controller.cancelPicker()
+        if (visible && !active && mac && controller.closeOnFocusLoss && !controller.pickerWasWaiting()) controller.cancelPicker()
     }
 
     Shortcut { sequence: StandardKey.Quit; enabled: controller.quitShortcutEnabled; onActivated: controller.requestQuit() }

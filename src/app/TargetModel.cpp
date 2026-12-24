@@ -94,9 +94,11 @@ QVariantList TargetModel::incognitoTargets() const
     // The Private windows list mirrors the user's Destinations order
     // instead of m_targets' raw array order: landmark slots freeze when
     // siblings are reordered (an incognito row keeps the slot it was
-    // discovered at while browsers move past it), so the parent id —
-    // incognito ids are always <parent>:private or <parent>:incognito —
-    // maps each row to its profile's rank among orderable targets.
+    // discovered at while browsers move past it), so the parent id maps
+    // each row to its profile's rank among orderable targets. Ids are
+    // <parent>:private or <parent>:incognito, except Brave's Tor row:
+    // browser:<app>:tor belongs to the app, whose profiles are
+    // browser:<app>:<profile>, so it ranks with the first of those.
     QHash<QString, int> orderRank;
     int rank = 0;
     for (const auto &t : m_targets) {
@@ -118,6 +120,15 @@ QVariantList TargetModel::incognitoTargets() const
                 id.chop(8);
             } else if (id.endsWith(QLatin1String(":incognito"))) {
                 id.chop(10);
+            } else if (id.endsWith(QLatin1String(":tor"))) {
+                id.chop(3); // keeps the trailing ':'
+                int best = std::numeric_limits<int>::max();
+                for (auto it = orderRank.cbegin(); it != orderRank.cend(); ++it) {
+                    if (it.key().startsWith(id)) {
+                        best = std::min(best, it.value());
+                    }
+                }
+                return best;
             }
             return orderRank.value(id, std::numeric_limits<int>::max());
         };
