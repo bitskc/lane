@@ -38,6 +38,10 @@ Zen and Firefox containers (contextual identities) show up as
 destinations too, wherever `containers.json` exists and the browser
 has a protocol-handler extension installed to act on them.
 
+Profiles made with Firefox's own profile manager are read from the
+database under `Profile Groups/`, which Lane opens read-only. This needs
+Qt's SQLite driver; Debian and Ubuntu package it as `libqt6sql6-sqlite`.
+
 Decision order: rules first, then remembered destination, then unique
 PWA if you prefer PWAs, then picker policy, then default.
 

@@ -3,6 +3,7 @@
 #include "urlutil.h"
 
 #include <algorithm>
+#include <atomic>
 #include <initializer_list>
 
 #include <QDir>
@@ -18,6 +19,10 @@
 #include <QMutex>
 #include <QStandardPaths>
 #include <QSet>
+#include <QSqlDatabase>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QUrl>
 #include <QDebug>
 #include <QRegularExpression>
 #include <QVariant>
@@ -1007,6 +1012,59 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
     return out;
 }
 
+struct GroupProfile {
+    QString path; // absolute
+    QString name;
+};
+
+// The profiles of one group made by Firefox's own profile manager, which
+// profiles.ini lists only one of. Empty when the database cannot be read, and
+// discovery then shows what profiles.ini says. Never writes to it.
+QList<GroupProfile> profileGroup(const QString &dataDir, const QString &storeId)
+{
+    // The id is part of a file name, and comes from a file Lane does not own.
+    static const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9-]+$"));
+    const QString file = dataDir + QStringLiteral("/Profile Groups/") + storeId + QStringLiteral(".sqlite");
+    if (!safeId.match(storeId).hasMatch() || !QFile::exists(file)) {
+        return {};
+    }
+    // A running Firefox has both side files, and only reading through them
+    // shows its latest changes. Without both, "immutable" stops SQLite from
+    // creating or locking anything.
+    const bool live = QFile::exists(file + QStringLiteral("-wal")) && QFile::exists(file + QStringLiteral("-shm"));
+    QUrl uri = QUrl::fromLocalFile(file);
+    uri.setQuery(live ? QStringLiteral("mode=ro") : QStringLiteral("immutable=1"));
+
+    static std::atomic<int> serial{0};
+    const QString connection = QStringLiteral("lane-profile-group-") + QString::number(++serial);
+    const QString root = QDir::cleanPath(dataDir);
+    QList<GroupProfile> out;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_URI;QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=100"));
+        db.setDatabaseName(uri.toString(QUrl::FullyEncoded));
+        bool ok = db.open();
+        if (ok) {
+            QSqlQuery query(db);
+            ok = query.exec(QStringLiteral("SELECT path, name FROM Profiles ORDER BY id"));
+            while (ok && query.next()) {
+                const QString rel = QDir::fromNativeSeparators(query.value(0).toString());
+                const QString path = QDir::cleanPath(root + QLatin1Char('/') + rel);
+                if (QDir::isRelativePath(rel) && path.startsWith(root + QLatin1Char('/'))) {
+                    out.append({path, query.value(1).toString().trimmed()});
+                }
+            }
+            ok = ok && !query.lastError().isValid();
+        }
+        if (!ok) {
+            qWarning() << "Lane: cannot read" << file << "- listing only what profiles.ini names";
+            out.clear();
+        }
+    }
+    QSqlDatabase::removeDatabase(connection);
+    return out;
+}
+
 QList<Target> geckoProfiles(const DesktopApp &app, const Fingerprint &fp, const DiscoveryPaths &paths)
 {
     QList<Target> out;
@@ -1083,8 +1141,45 @@ QList<Target> geckoProfiles(const DesktopApp &app, const Fingerprint &fp, const 
         QString name;
         QString path;
         bool isDefault = false;
+        bool fromGroup = false; // name is the one Firefox's profile manager shows
     };
     QList<Row> rows;
+
+    // Read each profile group once. profiles.ini names only the profile of a
+    // group that was last in use, so its path changes as the user switches.
+    QHash<QString, QList<GroupProfile>> profileGroups; // ini section -> members
+    QHash<QString, QString> groupNames;                // path -> name
+    QSet<QString> storeIds;
+    for (const auto &g : groups) {
+        const QString storeId = g.startsWith(QLatin1String("Profile")) ? ini.value(g + QStringLiteral("/StoreID")).toString() : QString();
+        if (storeId.isEmpty() || storeIds.contains(storeId)) {
+            continue;
+        }
+        storeIds.insert(storeId);
+        const auto members = profileGroup(fp.dataDir, storeId);
+        for (const auto &m : members) {
+            groupNames.insert(m.path, m.name);
+        }
+        profileGroups.insert(g, members);
+    }
+
+    QSet<QString> keys; // ids are made from the folder name, so one row per name
+    auto addRow = [&](Row r) {
+        // Skip rows that are gone from disk, and rows that were never actually
+        // launched (no prefs.js yet).
+        const QString key = QFileInfo(r.path).fileName();
+        if (keys.contains(key) || !QDir(r.path).exists() || !QFile::exists(r.path + QStringLiteral("/prefs.js"))) {
+            return;
+        }
+        const QString groupName = groupNames.value(QDir::cleanPath(r.path));
+        if (!groupName.isEmpty()) {
+            r.name = groupName;
+            r.fromGroup = true;
+        }
+        keys.insert(key);
+        rows.append(r);
+    };
+
     for (const auto &g : groups) {
         if (!g.startsWith(QLatin1String("Profile"))) {
             continue;
@@ -1096,21 +1191,21 @@ QList<Target> geckoProfiles(const DesktopApp &app, const Fingerprint &fp, const 
         r.isDefault = ini.value(QStringLiteral("Default")).toInt() == 1;
         const bool relative = ini.value(QStringLiteral("IsRelative"), 1).toInt() == 1;
         ini.endGroup();
+        const QString iniPath = relative && !r.path.isEmpty() ? fp.dataDir + QLatin1Char('/') + r.path : r.path;
+        // The whole group goes where its entry is, in the database's order, so
+        // the list does not move when the user switches profile. The junk
+        // filters are not for these: the user made and named each one.
+        for (const auto &m : profileGroups.value(g)) {
+            addRow({m.name, m.path, r.isDefault && m.path == QDir::cleanPath(iniPath)});
+        }
         if (r.path.isEmpty() || junkProfilePath(r.path) || junkProfileName(r.name)) {
             continue;
         }
-        if (relative) {
-            r.path = fp.dataDir + QLatin1Char('/') + r.path;
-        }
+        r.path = iniPath;
         if (junkProfilePath(r.path)) {
             continue;
         }
-        // Skip rows profiles.ini still lists but that are gone from disk, and
-        // rows that were never actually launched (no prefs.js yet).
-        if (!QDir(r.path).exists() || !QFile::exists(r.path + QStringLiteral("/prefs.js"))) {
-            continue;
-        }
-        rows.append(r);
+        addRow(r);
     }
 
     for (const auto &r : rows) {
@@ -1126,7 +1221,7 @@ QList<Target> geckoProfiles(const DesktopApp &app, const Fingerprint &fp, const 
         t.id = QStringLiteral("browser:") + app.id + QLatin1Char(':') + key;
         t.kind = Kind::BrowserProfile;
         t.engine = Engine::Gecko;
-        t.name = geckoProfileLabel(r.name, key, isInstallDefault);
+        t.name = r.fromGroup ? r.name : geckoProfileLabel(r.name, key, isInstallDefault);
         t.browserName = fp.brand.isEmpty() ? app.name : fp.brand;
         t.subtitle = t.browserName + QStringLiteral(" · ") + t.name;
         t.exec = prefix.program;

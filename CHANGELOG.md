@@ -51,6 +51,10 @@ version is 0, minor releases may still contain breaking changes.
 - Profiles of the Firefox and Chromium snaps (Ubuntu's defaults) are found
   under `~/snap`, and stay separate from deb and Flatpak installs.
 - Profiles of Helium and Yandex Browser are listed.
+- All profiles made with Firefox's profile manager are listed under their
+  own names, not only the one last in use, and they keep their place when
+  you switch profile in Firefox. Lane reads Firefox's profile database and
+  never writes to it.
 
 - Release builds for Linux on x86_64 and aarch64. Pushing a `v*` tag now
   builds and tests Lane on GitHub's x86_64 and native Arm runners (inside

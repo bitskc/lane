@@ -33,7 +33,9 @@ the reload.
 Flatpak-packaged browsers (Zen, Firefox, Brave, and others) are discovered
 too; their profile data lives under `~/.var/app/<app-id>/` instead of the
 native paths. The Firefox and Chromium snaps keep theirs under
-`~/snap/<name>/common/`. To restart the whole process instead:
+`~/snap/<name>/common/`. Firefox profile groups come from
+`Profile Groups/<StoreID>.sqlite` beside `profiles.ini`, opened read-only;
+without it, only what `profiles.ini` names is listed. To restart the whole process instead:
 
 ```bash
 pkill -f "lane --daemon"

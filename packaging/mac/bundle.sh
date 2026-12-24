@@ -44,6 +44,10 @@ rm -rf "$(dirname "$iconset")"
 
 # --- Qt deploy ---------------------------------------------------------------
 macdeployqt "$APP" -qmldir="$SRC_ROOT/src/qml" || die "macdeployqt failed"
+# Lane only opens SQLite; the other drivers need libraries the Mac lacks.
+if [ -d "$APP/Contents/PlugIns/sqldrivers" ]; then
+    find "$APP/Contents/PlugIns/sqldrivers" -type f ! -name libqsqlite.dylib -delete
+fi
 
 # --- fix dylib IDs: Homebrew Qt ships absolute install names; macdeployqt ----
 # rewrites dependents to @rpath but leaves each framework's own LC_ID_DYLIB

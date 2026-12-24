@@ -20,6 +20,7 @@ target_link_libraries(lane-core
         Qt6::Core
         Qt6::Gui
         Qt6::Network
+        Qt6::Sql
 )
 
 # Core app sources shared by every lane executable (Linux daemon and macOS
