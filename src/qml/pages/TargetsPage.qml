@@ -257,13 +257,15 @@ LaneUi.ScrollableFormPage {
                         Layout.alignment: Qt.AlignVCenter
                     }
                     // The slot is kept on every row so the columns line up.
+                    // Select mode gives its room to the names.
                     Item {
+                        visible: !page.selecting
                         implicitWidth: removeButton.implicitWidth
                         implicitHeight: removeButton.implicitHeight
                         Layout.alignment: Qt.AlignVCenter
                         QQC.Button {
                             id: removeButton
-                            visible: model.kind === "app" && !page.selecting
+                            visible: model.kind === "app"
                             text: "Remove"
                             flat: true
                             onClicked: controller.removeCustomTarget(model.targetId)
@@ -449,25 +451,29 @@ LaneUi.ScrollableFormPage {
             }
             QQC.Button {
                 objectName: "moveTop"
-                text: "Move to top"
+                text: "To top"
+                Accessible.name: "Move to top"
                 enabled: actions.any
                 onClicked: page.moveSelection("top")
             }
             QQC.Button {
                 objectName: "moveUp"
-                text: "Move up"
+                text: "Up"
+                Accessible.name: "Move up"
                 enabled: actions.any
                 onClicked: page.moveSelection("up")
             }
             QQC.Button {
                 objectName: "moveDown"
-                text: "Move down"
+                text: "Down"
+                Accessible.name: "Move down"
                 enabled: actions.any
                 onClicked: page.moveSelection("down")
             }
             QQC.Button {
                 objectName: "moveBottom"
-                text: "Move to bottom"
+                text: "To bottom"
+                Accessible.name: "Move to bottom"
                 enabled: actions.any
                 onClicked: page.moveSelection("bottom")
             }
