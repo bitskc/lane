@@ -32,6 +32,9 @@ Window {
     readonly property string hintAltL: mac ? "⌥L" : "alt+l"
     // The list of every action and its key, shown in place of the destinations.
     property bool showKeys: false
+    // The key list cannot shrink, so on a short screen the two extra lines
+    // make room for it. They are back as soon as it closes.
+    readonly property bool tight: showKeys && height < keys.implicitHeight + LaneUi.Theme.px(300)
     function toggleKeys() {
         showKeys = !showKeys
         filterField.forceActiveFocus()
@@ -822,7 +825,7 @@ Window {
                 // Only when a stored "Always" applies to this link.
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: controller.storedChoice !== "" && !emptyState.zeroTargets
+                    visible: controller.storedChoice !== "" && !emptyState.zeroTargets && !root.tight
 
                     QQC.Label {
                         objectName: "storedNote"
@@ -941,7 +944,7 @@ Window {
                 QQC.CheckBox {
                     id: appBox
                     objectName: "appBox"
-                    visible: !emptyState.zeroTargets && controller.alwaysForApp
+                    visible: !emptyState.zeroTargets && controller.alwaysForApp && !root.tight
                     checked: controller.alwaysForApp
                     onToggled: {
                         controller.alwaysForApp = checked

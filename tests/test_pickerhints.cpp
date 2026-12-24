@@ -190,6 +190,22 @@ void PickerHintsTest::questionMarkListsEveryAction()
     QTRY_VERIFY(!keys->isVisible());
     QVERIFY(window->isVisible());
 
+    // On a short screen the extra lines give the key list room.
+    c.openUrl(QStringLiteral("https://a.example/"), /*forcePicker=*/true, QStringLiteral("chat"));
+    c.setProperty("alwaysForApp", true);
+    auto *appBox = window->findChild<QQuickItem *>(QStringLiteral("appBox"));
+    QVERIFY(appBox);
+    QTRY_VERIFY(appBox->isVisible());
+    const int height = window->height();
+    window->resize(window->width(), 300);
+    QTest::keyClick(window, Qt::Key_Question, Qt::ShiftModifier);
+    QTRY_VERIFY(keys->isVisible());
+    QTRY_VERIFY(!appBox->isVisible());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(appBox->isVisible());
+    c.setProperty("alwaysForApp", false);
+    window->resize(window->width(), height);
+
     // Escape goes back to the destinations, not out of the picker.
     QTest::keyClick(window, Qt::Key_Question, Qt::ShiftModifier);
     QTest::keyClick(window, Qt::Key_Escape);

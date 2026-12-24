@@ -203,6 +203,7 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Fixed
 
+- The "?" list no longer pushes the picker off a short screen with large text.
 - "Suggested" now marks what Lane would really open: a rule, then your stored
   choice, then a web app.
 - "Always for ..." in the picker is greyed out, with the reason, for local
