@@ -153,6 +153,28 @@ private Q_SLOTS:
         QTRY_COMPARE(savedConfig().hiddenBrowsers, QStringList{QStringLiteral("firefox")});
     }
 
+    void longNameIsElidedAndStillRenames()
+    {
+        Controller c;
+        const QString longName = QStringLiteral("A very long destination name ").repeated(5).trimmed();
+        c.addCustomTarget(longName, QStringLiteral("/bin/true $url"));
+        const QString id = ids(c.targetModel()->orderableTargets()).last();
+
+        QQuickWindow *window = showTargetsPage(c);
+        QVERIFY(window);
+        QQuickItem *field = nullptr;
+        QTRY_VERIFY((field = item(window, QString(QStringLiteral("name-") + id))));
+        QQuickItem *label = findItem(field, QStringLiteral("nameLabel"));
+        QVERIFY(label);
+        QTRY_VERIFY(label->property("truncated").toBool());
+
+        field->forceActiveFocus(Qt::TabFocusReason);
+        QVERIFY(!label->isVisible());
+        field->setProperty("text", QStringLiteral("Short"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(c.displayNameFor(id), QStringLiteral("Short"));
+    }
+
     void selectModeActsOnTheWholeSelection()
     {
         Controller c;
