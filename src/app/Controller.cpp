@@ -450,7 +450,7 @@ void Controller::setDefaultTargetId(const QString &id)
 
 QString Controller::activityDefaultTarget(const QString &activityId) const
 {
-    return m_config.activityDefaults.value(activityId);
+    return keptTargetId(m_config.activityDefaults.value(activityId));
 }
 
 void Controller::setActivityDefaultTarget(const QString &activityId, const QString &targetId)
@@ -596,6 +596,7 @@ void Controller::openNextWaitingUrl()
     }
     const ClickGate::Pending next = m_waitingUrls.takeFirst();
     openUrl(next.url, next.forcePicker);
+    m_pickerWasWaiting = m_pickerWindow && m_pickerWindow->isVisible();
 }
 
 void Controller::openClipboardUrl(bool forcePicker)
@@ -980,6 +981,12 @@ bool Controller::targetExists(const QString &id) const
     return findTarget(m_targets, id) != nullptr;
 }
 
+QString Controller::keptTargetId(const QString &id) const
+{
+    const Target *t = findTarget(m_targets, id);
+    return t ? t->id : id;
+}
+
 bool Controller::targetHidden(const QString &id) const
 {
     const Target *t = findTarget(m_targets, id);
@@ -1212,6 +1219,7 @@ void Controller::showPicker()
 
 void Controller::hidePicker()
 {
+    m_pickerWasWaiting = false;
     if (m_pickerWindow) {
         m_pickerWindow->hide();
     }

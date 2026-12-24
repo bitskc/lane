@@ -226,6 +226,7 @@ void PickerHintsTest::everyUrlOnTheCommandLineGetsATurn()
     for (const QString &host : {QStringLiteral("a.example"), QStringLiteral("b.example"), QStringLiteral("c.example")}) {
         QTRY_COMPARE_WITH_TIMEOUT(c.property("currentHost").toString(), host, 5000);
         QTRY_VERIFY_WITH_TIMEOUT(c.pickerWindow() && c.pickerWindow()->isVisible(), 5000);
+        QCOMPARE(c.pickerWasWaiting(), host != QLatin1String("a.example"));
         // The next one must wait while this picker is up.
         QTest::qWait(50);
         QCOMPARE(c.property("currentHost").toString(), host);

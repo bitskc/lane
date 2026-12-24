@@ -85,7 +85,7 @@ LaneUi.ScrollableFormPage {
                 LaneUi.FormComboBoxDelegate {
                     text: "Open in"
                     model: controller.targetNames
-                    currentIndex: controller.targetIds.indexOf(targetId)
+                    currentIndex: controller.targetIds.indexOf(controller.keptTargetId(targetId))
                     displayText: targetMissing || targetHidden ? controller.displayNameFor(targetId) : currentText
                     onActivated: controller.ruleModel.setTargetId(ruleIndex, controller.targetIds[currentIndex])
                 }

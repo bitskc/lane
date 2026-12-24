@@ -387,7 +387,8 @@ QString clipboardUrlCandidate(const QString &raw)
     // the name (path, query, fragment, port) shows it is a host.
     static const QRegularExpression tldRe(QStringLiteral("^([A-Za-z]{2,}|xn--[A-Za-z0-9-]+)$"), QRegularExpression::CaseInsensitiveOption);
     const QString tld = host.section(QLatin1Char('.'), -1).toLower();
-    if (!tldRe.match(tld).hasMatch()) {
+    static const QRegularExpression ipv4Re(QStringLiteral("^[0-9]+(\\.[0-9]+){3}$"));
+    if (!tldRe.match(tld).hasMatch() && !ipv4Re.match(host).hasMatch()) {
         return {};
     }
     // shortcut: a fixed list. Extensions that are also busy TLDs (md, rs,

@@ -89,6 +89,8 @@ private Q_SLOTS:
         QTest::newRow("host+fragment") << QStringLiteral("example.com#section")
                                        << QStringLiteral("https://example.com#section");
         QTest::newRow("private IP refused") << QStringLiteral("192.168.1.1/x") << QString();
+        QTest::newRow("public IP") << QStringLiteral("93.184.216.34:8080/admin")
+                                   << QStringLiteral("https://93.184.216.34:8080/admin");
         QTest::newRow("loopback refused") << QStringLiteral("127.1/admin") << QString();
         QTest::newRow("source file refused") << QStringLiteral("main.cpp") << QString();
         QTest::newRow("archive refused") << QStringLiteral("invoice.zip") << QString();

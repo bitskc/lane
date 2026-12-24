@@ -104,7 +104,7 @@ The Rules page SHALL show when a rule or remembered destination cannot take effe
 - **THEN** the page shows that value as unknown, not "Any activity"
 
 ### Requirement: Clipboard host detection
-Lane SHALL treat scheme-less clipboard text as a link only when its host ends in a TLD-shaped label, and SHALL refuse a bare name ending in a common file extension.
+Lane SHALL treat scheme-less clipboard text as a link only when its host is a public IPv4 address or ends in a TLD-shaped label, and SHALL refuse a bare name ending in a common file extension.
 
 #### Scenario: File name
 - **WHEN** the clipboard holds `invoice.zip`, `main.cpp` or `v1.2`
