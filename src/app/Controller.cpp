@@ -330,6 +330,14 @@ bool Controller::currentSecure() const
 void Controller::setAlwaysForHost(bool on)
 {
     m_alwaysForHost = on;
+    m_alwaysForApp = m_alwaysForApp && !on; // one "always" at a time
+    Q_EMIT currentChanged();
+}
+
+void Controller::setAlwaysForApp(bool on)
+{
+    m_alwaysForApp = on && !m_click.processName.isEmpty();
+    m_alwaysForHost = m_alwaysForHost && !m_alwaysForApp;
     Q_EMIT currentChanged();
 }
 
@@ -980,6 +988,7 @@ void Controller::finishClick(Click click)
     m_click.activityId = m_resolving.activityId;
     m_click.activityName = m_resolving.activityName;
     m_alwaysForHost = false;
+    m_alwaysForApp = false;
 
     const Decision d = route(m_click, m_targets, m_config);
     if (d.reason != QLatin1String("blocked") && !m_resolving.noRecent) {
@@ -1072,6 +1081,15 @@ void Controller::pickTarget(const Target &target)
         // settingsChanged; without this the new entry is invisible
         // there until some unrelated mutation emits it.
         Q_EMIT settingsChanged();
+    }
+    if (m_alwaysForApp && t->kind != Kind::Action && isSafeOpenUrl(m_click.openUrl)) {
+        m_ruleModel->addAppRule(m_click.processName, t->id);
+        Q_EMIT settingsChanged();
+        // Shown even with toasts off: one keypress made a lasting, broad rule.
+        platform()->notify(QStringLiteral("Rule added"),
+                           QStringLiteral("For links from %1: %2. Rules higher on the Rules page still come first.")
+                               .arg(m_click.processName, t->displayName()),
+                           QStringLiteral("app.lane.Lane"));
     }
     if (t->id == QLatin1String("action:copy")) {
         hidePicker();
@@ -1626,6 +1644,7 @@ void Controller::offerAgain(const FailedLaunch &failed)
     m_click.retried = !failed.targetId.isEmpty();
     m_click.why.clear();
     m_alwaysForHost = false;
+    m_alwaysForApp = false;
     // An edit in this picker starts from this click, not from the latest one.
     m_resolving = {m_click.originalUrl, true, false, m_click.processName,
                    m_click.activityId, m_click.activityName, {}, {}, failed.privateOpen};

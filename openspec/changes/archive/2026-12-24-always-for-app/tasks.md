@@ -1,0 +1,3 @@
+- [x] Checkbox and Alt+F, exclusive with "Always for site"
+- [x] Add the rule where it takes effect, and notify
+- [x] Tests: rule placement, picker path, private pick leaves none

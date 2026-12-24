@@ -10,6 +10,25 @@ class RuleModelTest : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    void appRuleReplacesItsOwnAndGoesAboveBroaderOnes()
+    {
+        RuleModel m;
+        m.addRule(QStringLiteral("a.example"), QStringLiteral("t1"));
+        m.addAppRule(QStringLiteral("slack.exe"), QStringLiteral("t1"));
+        QCOMPARE(m.rules().size(), 2);
+        m.addAppRule(QStringLiteral("Slack.exe"), QStringLiteral("t2"));
+        QCOMPARE(m.rules().size(), 2);
+        QCOMPARE(m.rules().last().targetId, QStringLiteral("t2"));
+        QVERIFY(m.rules().last().location == MatchLocation::ProcessName);
+
+        // A broader program rule above would win for ever.
+        m.setPattern(1, QStringLiteral("exe"));
+        m.addAppRule(QStringLiteral("slack.exe"), QStringLiteral("t3"));
+        QCOMPARE(m.rules().size(), 3);
+        QCOMPARE(m.rules().at(1).targetId, QStringLiteral("t3"));
+        QCOMPARE(m.rules().at(2).pattern, QStringLiteral("exe"));
+    }
+
     void editsReachTheRules()
     {
         RuleModel m;

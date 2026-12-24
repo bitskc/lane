@@ -1,4 +1,6 @@
 #include "RuleModel.h"
+
+#include "core/matcher.h"
 #include "core/config.h"
 
 #include <QUuid>
@@ -116,6 +118,33 @@ void RuleModel::addRule(const QString &pattern, const QString &targetId)
     r.targetId = targetId;
     r.scope = MatchScope::Domain;
     m_rules.append(r);
+    endInsertRows();
+    Q_EMIT rulesChanged();
+}
+
+void RuleModel::addAppRule(const QString &app, const QString &targetId)
+{
+    for (int i = m_rules.size() - 1; i >= 0; --i) {
+        const Rule &r = m_rules.at(i);
+        if (r.location == MatchLocation::ProcessName && !r.regex && r.activity.isEmpty()
+            && r.pattern.compare(app, Qt::CaseInsensitive) == 0) {
+            removeAt(i);
+        }
+    }
+    Click click;
+    click.processName = app;
+    int row = 0;
+    while (row < m_rules.size()
+           && !(m_rules.at(row).location == MatchLocation::ProcessName && ruleMatches(m_rules.at(row), click))) {
+        ++row;
+    }
+    Rule r;
+    r.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    r.pattern = app;
+    r.location = MatchLocation::ProcessName;
+    r.targetId = targetId;
+    beginInsertRows({}, row, row);
+    m_rules.insert(row, r);
     endInsertRows();
     Q_EMIT rulesChanged();
 }
