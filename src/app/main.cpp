@@ -317,7 +317,7 @@ int main(int argc, char **argv)
     ::signal(SIGPIPE, SIG_IGN);
 
     // systemctl restart sends SIGTERM. Without this, the process dies
-    // inside the unshorten loop and never runs ~Controller. The pipe hop
+    // without running ~Controller. The pipe hop
     // is what makes the handler allowed to call into Qt.
     // Linux: pipe2 sets CLOEXEC+NONBLOCK atomically. macOS advertises pipe2
     // as a weak libSystem symbol that is NULL on current runtimes, so a

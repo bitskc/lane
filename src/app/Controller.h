@@ -3,6 +3,7 @@
 #include "ClickGate.h"
 #include "PickerModel.h"
 #include "RuleModel.h"
+#include "SourceInfo.h"
 #include "TargetModel.h"
 #include "UpdateChecker.h"
 #include "DefaultBrowserWatcher.h"
@@ -18,6 +19,8 @@
 #include <QVariantAnimation>
 #include <QWindow>
 #include <QTimer>
+
+#include <functional>
 
 class QSystemTrayIcon;
 
@@ -90,6 +93,9 @@ class Controller : public QObject
     Q_PROPERTY(QString updateErrorMessage READ updateErrorMessage NOTIFY updateStateChanged)
     Q_PROPERTY(QString updateLastChecked READ updateLastChecked NOTIFY updateStateChanged)
     Q_PROPERTY(QString pickerNotice READ pickerNotice NOTIFY pickerNoticeChanged)
+    // The hold card is on screen because a short link is slow to expand.
+    Q_PROPERTY(bool expanding READ expanding NOTIFY expandingChanged)
+    Q_PROPERTY(QString expandingHost READ expandingHost NOTIFY expandingChanged)
     Q_PROPERTY(bool activityRoutingEnabled READ activityRoutingEnabled WRITE setActivityRoutingEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QString currentActivityId READ currentActivityId NOTIFY activitiesChanged)
     Q_PROPERTY(QString currentActivityName READ currentActivityName NOTIFY activitiesChanged)
@@ -119,6 +125,16 @@ public:
     QString updateErrorMessage() const { return m_updateChecker->errorMessage(); }
     QString updateLastChecked() const;
     QString pickerNotice() const { return m_pickerNotice; }
+    bool expanding() const { return m_expanding; }
+    QString expandingHost() const;
+    QWindow *holdWindow() const { return m_holdWindow; }
+    // Test seam: stands in for the HEAD request. Same contract as
+    // unshortenAsync(), without the timeout.
+    using Resolver = std::function<void(const QString &url, QObject *context, std::function<void(const QString &)> done)>;
+    void setResolver(Resolver resolver) { m_resolver = std::move(resolver); }
+    // Test seam: stands in for the compositor's activation token answer.
+    using TokenRequester = std::function<void(QWindow *source, std::function<void(const QString &token)> done)>;
+    void setTokenRequester(TokenRequester requester) { m_requestToken = std::move(requester); }
     bool activityRoutingEnabled() const { return m_config.activityRoutingEnabled; }
     void setActivityRoutingEnabled(bool on);
     // The Activity the next clicked link will be attributed to. Empty on
@@ -265,17 +281,27 @@ Q_SIGNALS:
     void holdChanged();
     void updateStateChanged();
     void pickerNoticeChanged();
+    void expandingChanged();
     // A click wants the picker, whether or not it was already on screen.
     void pickerOpened();
     void activitiesChanged();
 private:
     void reload();
     void persist();
-    void applyDecision(const Decision &d);
+    // Routes the pending click, or starts the next short-link hop and returns;
+    // the answer calls back into this.
+    void resolveClick();
+    void finishClick(Click click);
+    // Drops the request in flight, if any, so that its answer is ignored.
+    void abortExpansion();
+    void showExpanding();
+    // `expandingCard`: the "Expanding link" card is up, so a silent launch
+    // takes its activation token from that window.
+    void applyDecision(const Decision &d, bool expandingCard);
     void showPicker();
     void hidePicker();
-    // Opens the next of several URLs given on one command line once the
-    // previous one has no picker or hold bar left on screen.
+    // Opens the next waiting link (a queued click, then the rest of one
+    // command line) once no picker, hold bar or pending launch is in the way.
     void openNextWaitingUrl();
     void launch(const Target &target, const QString &reason, const QString &activationToken, const Click &click);
     // Requests a fresh xdg-activation token from `window` (its most recent
@@ -288,7 +314,8 @@ private:
     // async and m_click may already belong to a newer click by the time
     // the compositor answers, so the URL to open must never be re-read
     // from m_click at fire time.
-    void requestActivationAndLaunch(const Target &target, const QString &reason, QWindow *window, const Click &click);
+    void requestActivationAndLaunch(const Target &target, const QString &reason, QWindow *window, const Click &click,
+                                    const QString &fallbackToken = {});
     void toast(const Target &target, const QString &reason, const QString &host);
     void notifyBlocked();
     QWindow *ensureEngine(QQmlApplicationEngine *&engine, const QString &module, const QString &name, const QString &warnPrefix);
@@ -298,7 +325,6 @@ private:
     bool shouldHold(const QString &reason) const;
     void startHold(const Target &target, const QString &reason, const QString &memoryKey);
     void hideHold();
-    UnshortenFn unshortenFn() const;
     // Asks the platform; the answer lands in applyDefaultHandlerState().
     void refreshDefaultBrowserState();
     void applyDefaultHandlerState(const Platform::DefaultHandlerState &state);
@@ -383,10 +409,35 @@ private:
     QStringList m_destinationLadder;
     int m_destinationIndex = 0;
     // Ordering rules for one in-flight click (queue, deferred commands,
-    // abandon at quit). unshortenSync() runs a nested event loop during
-    // which another link, --rediscover, --settings or a quit can arrive;
-    // ClickGate decides what each does and Controller performs it.
+    // abandon at quit). While a short link expands, another link,
+    // --rediscover, --settings or a quit can arrive; ClickGate decides what
+    // each does and Controller performs it.
     ClickGate m_gate;
+    // The click being resolved, with what was true when it was made.
+    struct Resolving {
+        QString url;
+        bool forcePicker = false;
+        bool waited = false;
+        SourceInfo source;
+        QString activityId;
+        QString activityName;
+        // Short link -> where it redirects, filled one hop at a time.
+        QHash<QString, QString> expanded;
+    };
+    Resolving m_resolving;
+    Resolver m_resolver;
+    TokenRequester m_requestToken;
+    // Launches still waiting for their token. Nothing queued opens past one,
+    // or links would open out of order.
+    int m_pendingLaunches = 0;
+    // Owns the network objects of the click being expanded.
+    QPointer<QObject> m_expansion;
+    // Bumped whenever a click ends, so a late answer is recognised.
+    quint64 m_generation = 0;
+    QTimer m_expandingDelay;
+    bool m_expanding = false;
+    // Set by openNextWaitingUrl() for the openUrl() call it makes.
+    bool m_nextClickWaited = false;
     // The rest of `lane url1 url2 ...`. A separate click still replaces the
     // picker (newest wins); URLs from one command take turns instead.
     QList<ClickGate::Pending> m_waitingUrls;

@@ -1,7 +1,7 @@
 // The ordering rules for one in-flight click: queueing, deferred commands,
 // and abandoning work at quit. ClickGate has no event loop, so these run
 // without a Controller. Whether Controller applies the answers correctly
-// (the nested unshorten loop, the SIGTERM pipe) is covered by the real-app
+// (the asynchronous expansion, the SIGTERM pipe) is covered by the real-app
 // smoke in tasks 6.3, not here.
 
 #include <QTest>

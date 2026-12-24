@@ -25,6 +25,9 @@ version is 0, minor releases may still contain breaking changes.
 - Rules can be moved up and down on the Rules page. Each rule is a one-line
   summary that opens for editing, and Add rule starts with an empty, focused
   field instead of `example.com`.
+- Clicking a short link no longer freezes Lane while it is expanded. If it
+  takes more than a moment, a small "Expanding link" card appears; Esc stops
+  waiting and asks where to open the short link itself.
 
 - Release builds for Linux on x86_64 and aarch64. Pushing a `v*` tag now
   builds and tests Lane on GitHub's x86_64 and native Arm runners (inside

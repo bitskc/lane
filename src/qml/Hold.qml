@@ -22,6 +22,8 @@ Window {
 
     Shortcut { sequence: "Escape"; onActivated: controller.cancelHold() }
     Shortcut { sequence: "Space"; onActivated: controller.cancelHold() }
+    // Also the "Expanding link" card (controller.expanding): there is nothing
+    // to confirm yet, and cancelling asks where to open the short link.
     Shortcut { sequence: "Return"; onActivated: controller.confirmHold() }
     Shortcut { sequence: "Enter"; onActivated: controller.confirmHold() }
     Shortcut { sequence: StandardKey.Quit; enabled: controller.quitShortcutEnabled; onActivated: controller.requestQuit() }
@@ -55,8 +57,10 @@ Window {
         Behavior on opacity { enabled: !controller.reduceMotion; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
         Accessible.role: Accessible.AlertMessage
-        Accessible.name: "Opening in " + controller.holdTargetName
-        Accessible.description: "Press Enter to open now, or Escape or Space to pick a different destination instead"
+        Accessible.name: headline.text
+        Accessible.description: controller.expanding
+                                ? "Press Escape or Space to pick where to open the short link instead"
+                                : "Press Enter to open now, or Escape or Space to pick a different destination instead"
 
         Rectangle {
             anchors.fill: parent
@@ -85,15 +89,17 @@ Window {
                     Layout.fillWidth: true
                     spacing: 1
                     QQC.Label {
+                        id: headline
                         width: parent.width
-                        text: "Opening in " + controller.holdTargetName
+                        text: controller.expanding ? "Expanding link" : "Opening in " + controller.holdTargetName
                         font.pixelSize: LaneUi.Theme.px(15)
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
                     QQC.Label {
                         width: parent.width
-                        text: controller.holdDestinationKey.length > 0 ? controller.holdDestinationKey : controller.currentPrettyUrl
+                        text: controller.expanding ? controller.expandingHost
+                              : controller.holdDestinationKey.length > 0 ? controller.holdDestinationKey : controller.currentPrettyUrl
                         opacity: 0.7
                         font.pixelSize: LaneUi.Theme.px(11)
                         elide: Text.ElideMiddle
@@ -108,7 +114,9 @@ Window {
                 from: 0
                 to: 1
                 value: root.progress
-                Accessible.name: "Time until the link opens"
+                indeterminate: controller.expanding
+                visible: !(controller.expanding && controller.reduceMotion)
+                Accessible.name: controller.expanding ? "Expanding link" : "Time until the link opens"
             }
 
             Rectangle {
@@ -121,12 +129,14 @@ Window {
                 width: parent.width
                 spacing: 6
                 QQC.Label {
+                    visible: !controller.expanding
                     text: "enter"
                     font.pixelSize: LaneUi.Theme.px(10)
                     font.family: root.hintFont
                     opacity: 0.7
                 }
                 QQC.Label {
+                    visible: !controller.expanding
                     text: "now"
                     font.pixelSize: LaneUi.Theme.px(10)
                     opacity: 0.7
