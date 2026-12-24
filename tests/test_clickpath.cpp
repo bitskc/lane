@@ -306,6 +306,38 @@ private Q_SLOTS:
         QTRY_COMPARE(launched(), QStringList{QStringLiteral("https://other.example/")});
     }
 
+    // The box must not offer to remember what would never be used.
+    void alwaysSaysWhyItCannotRemember_data()
+    {
+        QTest::addColumn<QString>("url");
+        QTest::addColumn<QString>("why");
+        QTest::newRow("local") << "http://localhost:3000/" << "Not remembered for local addresses";
+        QTest::newRow("lan") << "http://192.168.1.10/" << "Not remembered for local addresses";
+        QTest::newRow("rule") << "https://rule.example/a" << "A rule already decides this link";
+        QTest::newRow("free") << "https://other.example/" << "";
+    }
+
+    void alwaysSaysWhyItCannotRemember()
+    {
+        QFETCH(QString, url);
+        QFETCH(QString, why);
+        Controller c;
+        c.openUrl(url, /*forcePicker=*/true);
+        QVERIFY(visible(c.pickerWindow()));
+        c.setProperty("alwaysForHost", true); // Alt+A
+        QCOMPARE(c.property("alwaysForHost").toBool(), why.isEmpty());
+        QCOMPARE(c.property("alwaysBlocked").toString(), why);
+        auto *box = c.pickerWindow()->findChild<QQuickItem *>(QStringLiteral("alwaysBox"));
+        QVERIFY(box);
+        QCOMPARE(box->isEnabled(), why.isEmpty());
+        if (!why.isEmpty()) {
+            QCOMPARE(box->property("text").toString(), why);
+        }
+        // The pick itself still works once.
+        c.pickId(QStringLiteral("custom:fake"));
+        QTRY_COMPARE(launched(), QStringList{url});
+    }
+
     void newerClickReplacesTheHold()
     {
         Controller c;

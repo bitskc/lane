@@ -9,7 +9,7 @@ LaneUi.ScrollableFormPage {
     readonly property var policyIds: ["no-rule", "always", "conflict", "never"]
     readonly property var policyLabels: [
         "Ask when Lane does not already know",
-        "Always ask",
+        "Ask also when rules disagree",
         "Ask only when rules disagree",
         "Never ask"
     ]
@@ -20,7 +20,7 @@ LaneUi.ScrollableFormPage {
     LaneUi.FormCard {
         LaneUi.FormComboBoxDelegate {
             text: "When to ask"
-            description: "By default, Lane asks only when it does not already know."
+            description: "Rules, remembered sites and web apps open without asking."
             model: policyLabels
             currentIndex: Math.max(0, policyIds.indexOf(controller.pickerPolicy))
             onActivated: controller.pickerPolicy = policyIds[currentIndex]
