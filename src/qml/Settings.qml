@@ -55,6 +55,8 @@ QQC.ApplicationWindow {
                     objectName: "settingsNav"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    // Looking at the browser list ticks that first-run step.
+                    onCurrentIndexChanged: if (currentIndex === 1) controller.completeFirstRunStep("browsers")
                     model: ListModel {
                         ListElement { label: "Overview"; iconName: "help-about" }
                         ListElement { label: "Browsers & apps"; iconName: "internet-web-browser" }
@@ -75,7 +77,12 @@ QQC.ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: nav.currentIndex
-            OverviewPage {}
+            OverviewPage {
+                onShowBrowsers: {
+                    nav.currentIndex = 1
+                    nav.forceActiveFocus(Qt.TabFocusReason)
+                }
+            }
             TargetsPage {}
             RulesPage {}
             PreferencesPage {}

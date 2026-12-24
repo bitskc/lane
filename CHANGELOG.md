@@ -9,6 +9,9 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Added
 
+- A new install shows a short checklist on the Overview page: make Lane the
+  default browser, start at login, turn off browsers you do not use, and try
+  the picker. Skip it at any time. Nothing changes until you press a button.
 - Turn a whole browser off under Browsers & apps. All its profiles,
   containers and private windows leave the picker and the lists, and your
   per-row choices come back when you turn it on again.
@@ -281,6 +284,8 @@ version is 0, minor releases may still contain breaking changes.
 - When several rules match a link and point to different places, the first one
   now wins, so the order on the Rules page decides. Lane still asks if the
   picker is set to "Always ask" or "Ask only when rules disagree".
+- Overview shows the default browser as one clear button, and names the app
+  that opens your links ("Brave Web Browser", not a file name).
 - The picker is easier to read: a row no longer repeats its name on a
   second line, the selected row keeps readable text, a scroll bar shows
   when destinations are hidden, the "Always for" text wraps instead of

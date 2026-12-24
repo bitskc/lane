@@ -30,6 +30,9 @@ struct DiscoveryPaths {
 
 DiscoveryPaths defaultDiscoveryPaths();
 QList<Target> discoverTargets(const DiscoveryPaths &paths);
+// The Name= of a desktop entry such as "brave-browser.desktop", looked up in
+// `dirs`. The id without its suffix when no entry names it.
+QString desktopEntryName(const QStringList &dirs, const QString &desktopId);
 // Path of the discovered .app for `bundleId`, empty if that id was not
 // kept. ThemeIconProvider uses this to resolve `image://laneicon/bundle:<id>`
 // through QFileIconProvider without putting the path in the icon key.
