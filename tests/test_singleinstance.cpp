@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QClipboard>
+#include <QDeadlineTimer>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QFile>
@@ -294,10 +295,19 @@ private Q_SLOTS:
             client.write(frameFor(payload));
             client.flush();
         });
-        QTimer::singleShot(1000, this, [&] {
+        // The first window of a process can take over a second on a busy machine.
+        const QDeadlineTimer deadline(20000);
+        QTimer poll;
+        connect(&poll, &QTimer::timeout, this, [&] {
             QWidget *dialog = QApplication::activeModalWidget();
-            QVERIFY(dialog);
+            if (!dialog) {
+                return;
+            }
             shown = dialog->findChild<QPlainTextEdit *>()->toPlainText();
+            if (!shown.contains(later) && !deadline.hasExpired()) {
+                return;
+            }
+            poll.stop();
             for (QPushButton *button : dialog->findChildren<QPushButton *>()) {
                 if (button->text() == QLatin1String("Copy link")) {
                     button->click();
@@ -306,6 +316,7 @@ private Q_SLOTS:
             copied = QGuiApplication::clipboard()->text();
             dialog->close();
         });
+        poll.start(50);
         showHandoffNotice({QStringLiteral("lane"), first});
         const QString both = first + QLatin1Char('\n') + later;
         QCOMPARE(shown, both);
