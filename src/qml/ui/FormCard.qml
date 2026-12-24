@@ -21,7 +21,7 @@ QQC.Control {
 
     background: Rectangle {
         radius: Theme.cornerRadius
-        color: root.palette.window
+        color: root.palette.base
         border.width: 1
         border.color: Qt.rgba(root.palette.windowText.r, root.palette.windowText.g, root.palette.windowText.b, 0.12)
     }

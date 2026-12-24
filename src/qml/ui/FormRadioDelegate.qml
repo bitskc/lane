@@ -19,7 +19,7 @@ QQC.RadioButton {
             text: root.text
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            font.pointSize: 14
+            font.pointSize: Theme.titleSize
         }
         QQC.Label {
             visible: root.description !== ""
@@ -27,7 +27,7 @@ QQC.RadioButton {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             opacity: 0.7
-            font.pointSize: 12
+            font.pointSize: Theme.smallSize
         }
     }
 }

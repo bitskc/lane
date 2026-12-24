@@ -12,6 +12,7 @@ QQC.ItemDelegate {
     hoverEnabled: false
     focusPolicy: Qt.NoFocus
     down: false
+    background: null
 
     property string description: ""
 
@@ -26,7 +27,7 @@ QQC.ItemDelegate {
             text: root.text
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            font.pointSize: 14
+            font.pointSize: Theme.titleSize
         }
         QQC.Label {
             visible: root.description !== ""
@@ -34,7 +35,7 @@ QQC.ItemDelegate {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             opacity: 0.7
-            font.pointSize: 12
+            font.pointSize: Theme.smallSize
         }
     }
 

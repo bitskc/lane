@@ -181,7 +181,7 @@ LaneUi.ScrollableFormPage {
                               ? "This rule's destination is hidden, so the rule never matches. Show it again in Browsers & apps or pick another one."
                               : "This rule's destination no longer exists (" + targetId + "). Pick a new one or remove the rule; it will never match until you do."
                         color: LaneUi.Theme.neutralText(page.palette.window)
-                        font.pointSize: 12
+                        font.pointSize: LaneUi.Theme.smallSize
                         wrapMode: Text.WordWrap
                     }
                 }

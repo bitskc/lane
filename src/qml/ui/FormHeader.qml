@@ -17,7 +17,7 @@ QQC.Label {
     leftPadding: Theme.horizontalPadding
     bottomPadding: Theme.smallSpacing
 
-    font.pointSize: 14
+    font.pointSize: Theme.headingSize
     font.weight: Font.DemiBold
     color: root.palette.windowText
 }
