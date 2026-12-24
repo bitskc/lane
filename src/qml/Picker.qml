@@ -42,7 +42,7 @@ Window {
     function startEditing() {
         showKeys = false
         editing = true
-        editField.text = controller.currentUrl
+        editField.text = controller.editableUrl
         editField.forceActiveFocus()
         editField.selectAll()
     }

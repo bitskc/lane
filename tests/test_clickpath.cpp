@@ -127,6 +127,19 @@ void enableUnshorten()
 
 const QString kShort = QStringLiteral("https://bit.ly/abc");
 
+void addRewrite(const QString &find, const QString &replace)
+{
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+        + QStringLiteral("/lane/config.json");
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QJsonObject config = QJsonDocument::fromJson(f.readAll()).object();
+    f.close();
+    config[QStringLiteral("substitutions")] = QJsonArray{
+        QJsonObject{{QStringLiteral("find"), find}, {QStringLiteral("replace"), replace}}};
+    writeFile(path, QJsonDocument(config).toJson());
+}
+
 } // namespace
 
 class ClickPathTest : public QObject
@@ -338,6 +351,53 @@ private Q_SLOTS:
         QCOMPARE(c.currentUrl(), QStringLiteral("https://rule.example/b"));
         QVERIFY(c.pickerNotice().isEmpty());
         QVERIFY(visible(window));
+        QVERIFY(launched().isEmpty());
+    }
+
+    void editingDoesNotRewriteTwice()
+    {
+        addRewrite(QStringLiteral("reddit.com"), QStringLiteral("old.reddit.com"));
+        Controller c;
+        c.openUrl(QStringLiteral("https://reddit.com/a"), /*forcePicker=*/true);
+        QWindow *window = c.pickerWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QObject *field = window->findChild<QObject *>(QStringLiteral("linkEdit"));
+        QVERIFY(field);
+        const auto edit = [&](const QString &from, const QString &to) {
+            QTest::keyClick(window, Qt::Key_L, Qt::AltModifier);
+            QTRY_VERIFY(field->property("visible").toBool());
+            field->setProperty("text", field->property("text").toString().replace(from, to));
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_VERIFY(!field->property("visible").toBool());
+        };
+        edit(QString(), QString()); // unchanged
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://old.reddit.com/a"));
+        edit(QStringLiteral("/a"), QStringLiteral("/b"));
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://old.reddit.com/b"));
+        // The recent entry of an edited link, opened again.
+        c.recentMenu()->actions().first()->trigger();
+        QTest::qWait(50);
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://old.reddit.com/b"));
+        // A newly typed address is rewritten like a clicked one.
+        QVERIFY(c.editLink(QStringLiteral("reddit.com/c")));
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://old.reddit.com/c"));
+    }
+
+    // A short link takes a moment; the rows of the old link must not stay live.
+    void editingToAShortLinkHidesTheOldRows()
+    {
+        enableUnshorten();
+        Controller c;
+        FakeResolver fake;
+        fake.install(c);
+        c.openUrl(QStringLiteral("https://other.example/old"), /*forcePicker=*/true);
+        QVERIFY(c.editLink(kShort));
+        QVERIFY(!visible(c.pickerWindow()));
+        QCOMPARE(fake.requests.size(), 1);
+        fake.requests[0].done(QStringLiteral("https://other.example/new"));
+        QTRY_VERIFY(visible(c.pickerWindow()));
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://other.example/new"));
         QVERIFY(launched().isEmpty());
     }
 

@@ -745,7 +745,7 @@ The tray menu SHALL list the last 10 links that reached Lane, newest first and w
 - **THEN** the list is emptied and the menu entry is hidden
 
 ### Requirement: Edit the link in the picker
-The picker SHALL let the user edit the link (Alt+L). Enter SHALL run the edited address through the same pipeline as a clicked link and show the picker for the result without opening it. Esc SHALL restore the previous link. An address that is not a safe http or https URL SHALL be refused with a visible reason. While editing, controls that would open or share the previous link SHALL be disabled.
+The picker SHALL let the user edit the link (Alt+L). The field SHALL hold the address as it was before link rewrites, so that applying it never rewrites it twice while a newly typed address is still rewritten. While an edited short link is being expanded the picker SHALL be hidden. Enter SHALL run the edited address through the same pipeline as a clicked link and show the picker for the result without opening it. Esc SHALL restore the previous link. An address that is not a safe http or https URL SHALL be refused with a visible reason. While editing, controls that would open or share the previous link SHALL be disabled.
 
 #### Scenario: Edited address
 - **WHEN** the user applies an edited address with a tracking parameter
