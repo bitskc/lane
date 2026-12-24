@@ -4,54 +4,17 @@ Goal: the best browser chooser there is. Researched 2026-12-24. Pick from the
 top: the order is value for effort. Sizes: S under half a day, M one to a few
 days. Platforms: L = Linux, M = macOS, W = Windows.
 
-Already being built, so not listed: excluding a whole browser, multi-select bulk
-edit and moving several destinations, the Windows port (PR 165). Already shipped:
-clean links, private window (Alt+P), Activity routing, default-browser watchdog,
-clipboard routing, path-scoped memory, containers, hold bar.
+On `dev`, not yet released: Windows port, excluding a whole browser, bulk edit and
+moving several destinations, rule order and "Test a link", profiles from Firefox's
+profile manager, snap profiles, Helium and Yandex profiles, background short-link
+expansion, Shift for the picker, recent links, "what changed" and open original,
+edit link, new window, settings backup, first-run checklist. Numbers below are kept
+from the first version of this list, so there are gaps. Dia, Comet and Mullvad are
+left out until someone can confirm where they keep profiles.
 
 "Tests" means what can be checked without a real desktop (CTest, offscreen QML).
 
 ## Backlog
-
-### 1. Find profiles made by Firefox's new profile manager (M; L M W)
-- Problem: profiles created from Firefox's own profile switcher never appear in Lane.
-- Evidence: Lane reads only `profiles.ini` (`src/core/discovery.cpp`). The new
-  manager stores them in `Profile Groups/<StoreID>.sqlite`
-  (https://github.com/no-faff/Silo/issues/18, a report, not checked on a real
-  profile). Velja supports the new style (https://sindresorhus.com/velja).
-- Done: a fixture data dir with a `StoreID` and a sqlite `Profiles` table lists
-  each profile once, with its name, containers and private twin. A missing,
-  locked or corrupt database falls back to `profiles.ini` only.
-- Risks: needs the Qt Sql module and its SQLite plugin in all three packages.
-  Open read-only; Firefox may hold the file. Keep IDs stable for existing rules.
-- Tests: fixture database in `test_discovery`.
-
-### 2. Show the picker before a short link has expanded (M; L M W)
-- Problem: clicking a t.co or bit.ly link does nothing visible, and ignores keys,
-  for up to 1.8 s per redirect hop.
-- Evidence: `unshortenSync` runs a nested loop with `ExcludeUserInputEvents`
-  before routing (`src/core/unshorten.cpp`, `Controller::openUrl`). Velja lists
-  slow short-link services as a known complaint (https://sindresorhus.com/velja).
-  Speed of opening is an open topic in Finicky
-  (https://github.com/johnste/finicky/issues/579).
-- Done: with a resolver stubbed to take 2 s, the picker or an "Expanding link"
-  state shows within 100 ms, Esc cancels, and rules apply to the expanded URL.
-- Risks: a second click during expansion (ClickGate); never route on the short
-  URL and then switch destination under the user's finger.
-- Tests: fake resolver in `test_clickpath`.
-
-### 3. Reorder rules and test a link in Settings (S; L M W)
-- Problem: the first matching rule wins, but rules cannot be reordered, and
-  checking a rule needs the command line.
-- Evidence: `RuleModel` has add and remove only. Velja has sample URL testing
-  (https://sindresorhus.com/velja). Browser Picker for Mac has a tester, drag
-  priority and shadowed-rule warnings (https://github.com/mertizci/browser-picker).
-- Done: move up and down by keyboard and mouse, saved in order. A "Test a link"
-  field shows the destination and the rule or memory that chose it, using the
-  same code as `lane --explain`. "Add rule" starts empty or with the last link,
-  not `example.com`.
-- Risks: row-index bindings in `RulesPage.qml` after a move.
-- Tests: `test_rulemodel`, `test_qml`.
 
 ### 4. Rules by the app a link came from, macOS first (M; M, then W)
 - Problem: "links from Slack go to my work profile" is impossible in Lane.
@@ -69,59 +32,6 @@ clipboard routing, path-scoped memory, containers, hold bar.
   Wayland; do not fake it there.
 - Tests: injected `SourceInfo` in `test_clickpath`; the OS lookup needs hardware.
 
-### 5. Hold Shift while clicking to force the picker (S; M W)
-- Problem: when a rule or memory picks wrong for one link, there is no way to say
-  "ask me this time".
-- Evidence: Velja prompts while Fn is held (https://sindresorhus.com/velja);
-  OpenIn rules read modifier keys (https://loshadki.app/openin4/).
-- Done: Shift held when the link arrives sets `forcePicker`, skipping rules and
-  hold. A footer or Preferences line says so.
-- Risks: the key may mean something in the source app; it may be released before
-  Lane reads it. Linux is out (I could not confirm any way to read modifiers
-  while unfocused on Wayland).
-- Tests: injected modifier state in `test_clickpath`; real timing needs hardware.
-
-### 6. Recent links (S; L M W)
-- Problem: a link sent to the wrong place, or dismissed by accident, is lost.
-- Evidence: https://github.com/will-stone/browserosaurus/issues/149,
-  https://github.com/U-C-S/Hurl/issues/237, Velja has a history window
-  (https://sindresorhus.com/velja).
-- Done: tray submenu with the last 10 links; choosing one opens the picker.
-  Kept in memory only, never written or logged; userinfo never shown.
-- Risks: privacy. Persisting it is an owner decision (below).
-- Tests: controller test on the list, its cap and the menu actions.
-
-### 7. Show what Lane changed about a link (S; L M W)
-- Problem: users cannot tell that a link was cleaned or unwrapped, so when a page
-  breaks they cannot recover or trust the tool.
-- Evidence: `Click::removedTrackingParams` is printed by `--explain` but not shown
-  in the picker. Cleaning already broke preference and gated pages once
-  (CHANGELOG, "Fixed").
-- Done: one quiet line ("Removed 3 tracking parameters", "Unwrapped Outlook
-  link") and a keyboard action to open the original instead.
-- Risks: clutter in a 440 px card; long parameter lists.
-- Tests: `test_qml`, `test_pickerhints`.
-
-### 8. Snap browsers and their profiles (S; L)
-- Problem: Ubuntu's default Firefox is a Snap, and Lane does not look for its
-  profiles under `~/snap`.
-- Evidence: no Snap path in `discovery.cpp`; Silo, a new Linux picker, handles
-  Snap (https://github.com/no-faff/Silo). Not reproduced on a Snap system.
-- Done: fixtures for Firefox and Chromium Snaps list each profile and launch
-  through the snap with that profile.
-- Risks: confinement may refuse a profile path; verify on a real system.
-- Tests: `test_discovery` fixtures.
-
-### 9. Profiles for newer browsers: Helium, Dia, Comet, Mullvad, Yandex (S; L M W)
-- Problem: these show as a single entry with no profiles.
-- Evidence: not in the fingerprint table in `discovery.cpp`; requests at
-  https://github.com/mertizci/browser-picker/issues/15; Silo lists Helium, Yandex
-  and Mullvad (https://github.com/no-faff/Silo).
-- Done: one table row and one fixture per browser whose data directory is
-  confirmed from the vendor or a real install. Skip any that cannot be confirmed.
-- Risks: guessed paths; Dia may ignore `--profile-directory` (unconfirmed).
-- Tests: `test_discovery`, `test_discovery_mac`.
-
 ### 10. "Always for links from this app" in the picker (S, after 4; M W)
 - Problem: writing an app rule means visiting Settings.
 - Evidence: rule-from-the-prompt is praised in Velja
@@ -131,42 +41,6 @@ clipboard routing, path-scoped memory, containers, hold bar.
   creates an app rule and it appears in Rules.
 - Risks: a broad rule made by one stray keypress; show it in the toast.
 - Tests: `test_clickpath`, `test_qml`.
-
-### 11. Back up, export and import Lane's config (S; L M W)
-- Problem: moving machines or undoing a bad edit means knowing where the JSON is.
-- Evidence: Velja has rule import and export (https://sindresorhus.com/velja).
-- Done: Export and Import in Settings. Import validates, keeps a backup of the old
-  file, and lists rules whose destination does not exist here for remapping.
-- Risks: custom targets run commands: show them and confirm before import.
-- Tests: `test_config` round trip and hostile input.
-
-### 12. Open in a new window from the picker (S; L M W)
-- Problem: some links should not land among the tabs already open.
-- Evidence: https://github.com/johnste/finicky/issues/282.
-- Done: Alt+N (Option+N) on Gecko and Chromium rows passes `--new-window`; other
-  rows say it is unavailable, like Alt+P does.
-- Risks: Gecko containers and `--new-window` together are unconfirmed.
-- Tests: `test_launcher` argv.
-
-### 13. Edit the link before opening it (S; L M W)
-- Problem: fixing a wrapped, truncated or over-specific link means copy, paste,
-  edit in the browser, after it has already loaded.
-- Evidence: a listed Junction feature (https://apps.gnome.org/Junction/).
-- Done: Alt+L turns the URL line into a field; Enter applies it and re-runs
-  checks; anything but safe http(s) is refused with a visible reason.
-- Risks: keyboard handling against type-to-filter.
-- Tests: `test_qml`, `test_url`.
-
-### 14. First-run checklist (S; L M W)
-- Problem: a new user has to find default browser, autostart, hiding and a test
-  run across Settings.
-- Evidence: Finicky users question an unexplained first launch
-  (https://github.com/johnste/finicky/issues/581); Silo has a Welcome page
-  (https://github.com/no-faff/Silo).
-- Done: first run shows four steps with live ticks (make default, start at login,
-  hide what you do not use, try the picker), skippable, never shown again.
-- Risks: keep it on the Overview page; no wizard window.
-- Tests: `test_firstrun`, `test_qml`.
 
 ### 15. Import rules from other choosers (M; W and M)
 - Problem: switching means retyping every rule.
@@ -178,6 +52,116 @@ clipboard routing, path-scoped memory, containers, hold bar.
 - Risks: formats not confirmed; do not write a parser from guesswork. Finicky
   configs are JavaScript and will not be executed.
 - Tests: fixture files.
+
+Items 16 to 22 come from reading the code as a new user on 2026-12-24. Their
+behaviour claims were not reproduced unless a fix has landed since.
+
+### 16. The documented rule example never matches (S; L M W)
+- Problem: a user writes `github.com/bitskc`, as the README says, and nothing happens, with no
+  explanation. Separately, a Domain rule `x.com` also catches `dropbox.com`.
+- Evidence: README.md:167-172 says pattern `github.com/bitskc`, "Look at: Path". Path scope
+  compares only the path and query (src/core/matcher.cpp:27, src/core/urlutil.cpp:119-125),
+  so `/bitskc/lane` does not contain it. AGENTS.md:106-107 has the same example. A new rule
+  defaults to Domain (src/app/RuleModel.cpp, `addRule`), where a pasted path or `https://` URL
+  cannot match either. Domain matching is a plain substring (matcher.cpp:75). An invalid regex
+  is silently skipped (matcher.cpp:70). A Hurl user was lost in rule syntax:
+  https://github.com/U-C-S/Hurl/issues/91.
+- Done: for non-regex rules, a pattern with a `/` matches host plus path prefix (scheme
+  ignored) in Domain and Path scope; old path-only patterns such as `/bitskc` keep working.
+  A Domain pattern containing a dot matches that host and its subdomains only; a pattern
+  without a dot stays a substring (existing test `domainSubstring`). The rule row says when a
+  regex is invalid. README example passes "Test a link".
+- Risks: changes what some existing rules match (someone may rely on `google.` or `.co`
+  substrings: patterns with a leading or trailing dot should stay substrings). Say it in the
+  changelog.
+- Tests: `test_matcher`, `test_rulespage`.
+
+### 17. "Always" keeps the wrong key for many links (S; L M W)
+- Problem: "Always for this site" on a news article, a shop page or a Reddit thread remembers a
+  folder or a single page, so the next link from the same site asks again. It looks as if Lane
+  forgot.
+- Evidence: any first path segment not in a fixed word list counts as a "tenant" and the key
+  narrows to it (src/core/destination.cpp:187-204). So `/2026/12/story` gives `host/2026`,
+  `/r/kde` gives `reddit.com/r`, `/dp/...` gives `amazon.com/dp`, `/my-article` gives that one
+  page. The checkbox shows the key, elided in the middle (src/qml/Picker.qml:815, :828).
+- Done: the default is the host, except on a short list of hosts where the first segment names
+  an owner (github.com, gitlab.com, bitbucket.org, codeberg.org) and for a scoped web app.
+  Comma and period work as now. Saved entries are not touched.
+- Risks: a product change to path-scoped memory, which the README presents as a feature; people
+  on self-hosted forges must press comma. If the owner prefers the current idea, the smaller
+  fix is to treat numeric, one- and two-letter and locale segments as not tenants.
+- Tests: `test_destination`.
+
+### 18. Changing a remembered choice from the picker (S; L M W)
+- Problem: after "Always" picked the wrong browser, the next forced picker (Shift, recent links,
+  Esc on the hold bar) does not say a choice is stored. Picking another browser does not change
+  it, and unticked "Always" cannot remove it, so the wrong one opens again.
+- Evidence: the box starts unticked for every link (src/app/Controller.cpp:953) and memory is
+  written only when ticked (:1038-1040). "Suggested" prefers a web app over the remembered
+  target (src/core/router.cpp:187-190) although routing prefers memory (:266-275), so it can
+  point at the wrong row. In Settings a remembered row can only be forgotten, at once, by
+  clicking it (src/qml/pages/RulesPage.qml:338-341).
+- Done: when an entry applies, the picker says "Always opens in X" with a "Forget" button, and
+  ticking "Always" and picking replaces that entry (the matched key, not a narrower new one).
+  "Suggested" follows memory first. Settings rows get a destination combo beside Forget.
+- Risks: one more line in a picker that was just made quieter; show it only when an entry
+  applies.
+- Tests: `test_router`, `test_remembered`, `test_qml`.
+
+### 19. The "Always" controls say what will really happen (S; L M W)
+- Problem: three cases where the screen promises something else.
+- Evidence: (a) for `localhost` or a LAN address the ticked box saves nothing and says nothing
+  (Controller.cpp:1038-1039). (b) If a rule matches the link, the entry is saved but the rule
+  wins every time (router.cpp: rules before memory). (c) Preferences offers "Always ask"
+  (src/qml/pages/PreferencesPage.qml:12), but remembered sites and web apps still open without
+  asking (router.cpp:266-292 returns before the policy).
+- Done: in (a) the box is disabled with "Not remembered for local addresses"; in (b) it is
+  disabled with "A rule already decides this link"; in (c) the label and description say rules,
+  remembered sites and web apps still open directly. Routing does not change.
+- Risks: (b) a forced picker with a matching rule must still open the picked browser once.
+- Tests: `test_clickpath`, `test_qml`, `test_pickerhints`.
+
+### 20. A browser that fails to start loses the link (S; L M W)
+- Problem: a browser is uninstalled or moved while Lane runs. It is still offered; choosing it,
+  or a rule pointing at it, gives only "Could not open in X" and the link must be clicked again.
+- Evidence: src/app/Controller.cpp:1608-1617 notifies and returns. Targets are rescanned only
+  at start, on opening Settings, Rediscover or import.
+- Done: after a failed launch Lane rescans and shows the picker for the same link with "Could
+  not open in X". A private-window pick keeps its no-fallback rule: the picker returns, nothing
+  opens by itself.
+- Risks: avoid a loop (show the picker once, never auto-launch from the retry). Inference: on
+  macOS `/usr/bin/open` routes may report success for a missing app, so this may not cover them.
+- Tests: `test_clickpath` with a target whose exec does not exist.
+
+### 21. "Choose again" on the notification after a silent open (S; L M W)
+- Problem: a link opens in the wrong browser from memory, a web app or the fallback. The
+  notification names the browser but offers no way to fix it.
+- Evidence: `toast()` passes no action (Controller.cpp:1663-1672) although `notify` supports one
+  and the takeover alert uses it (:applyDefaultHandlerState). The hold bar is off by default,
+  and recent links is three steps away in the tray.
+- Done: for `remembered`, `pwa`, `default` and `rule`, the toast has "Choose again", which shows
+  the picker for that link (with item 18, the stored choice can be fixed there). The body says
+  why ("remembered for github.com/bitskc"). No action on private opens; nothing when toasts
+  are off.
+- Risks: the URL is held in memory until the notification is answered; keep only the newest.
+  Windows has no buttons, so clicking the message is the action. Notification behaviour per
+  desktop is inference until tried.
+- Tests: `test_clickpath` with a fake platform `notify`, `test_notifymap`.
+
+### 22. A newly installed browser appears without "Rediscover" (M; L M)
+- Problem: the user installs a browser, clicks a link, and it is not in the picker. Nothing on
+  the picker says to rescan (Alt+R works only when the list is empty, Picker.qml:124-128).
+- Evidence: discovery runs only from `reload()` (start, Settings, Rediscover, import). The only
+  file watcher is for the default handler (src/app/DefaultBrowserWatcher.cpp). Junction users
+  report browsers not shown, though that is about detection, not refresh
+  (https://github.com/sonnyp/Junction/issues/197).
+- Done: watch the application folders discovery already reads (XDG `applications`,
+  `/Applications`) and call the rate-limited `rediscover()`. A new browser profile is picked up
+  the same way only if its profile index file is watched too; do that in the same change or
+  say it is not covered. Do not rescan under an open picker.
+- Risks: Flatpak updates cause bursts (the existing rate limit helps). Windows lists browsers in
+  the registry and needs separate work, left out.
+- Tests: temporary application folder; a real install on macOS needs hardware.
 
 ## Needs a person at real hardware
 - macOS: sender app seen for links from Slack, Mail, Terminal, VS Code (item 4).
@@ -193,6 +177,8 @@ clipboard routing, path-scoped memory, containers, hold bar.
   Passing https to an app is fine; app schemes break the http/https-only rule.
 - Signing, notarization and channels (Homebrew, winget, AUR, Flathub). Probably
   the biggest first-run win, and costs money and accounts.
+- Should "Always for this site" remember the whole site by default, instead of
+  the first part of the path (item 17)?
 - Keep recent links across restarts.
 - Picker beside the pointer on macOS and Windows
   (https://github.com/rgdevment/LinkUnbound does this).
