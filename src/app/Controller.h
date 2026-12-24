@@ -45,6 +45,7 @@ class Controller : public QObject
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
     Q_PROPERTY(bool quitShortcutEnabled READ quitShortcutEnabled CONSTANT)
     Q_PROPERTY(QString currentUrl READ currentUrl NOTIFY currentChanged)
+    Q_PROPERTY(QString editableUrl READ editableUrl NOTIFY currentChanged)
     Q_PROPERTY(QString currentHost READ currentHost NOTIFY currentChanged)
     Q_PROPERTY(QString currentPrettyUrl READ currentPrettyUrl NOTIFY currentChanged)
     Q_PROPERTY(bool currentSecure READ currentSecure NOTIFY currentChanged)
@@ -162,6 +163,7 @@ public:
     QVariantList availableActivities() const;
 
     QString currentUrl() const { return m_click.openUrl; }
+    QString editableUrl() const { return m_click.editUrl; }
     QString currentHost() const { return m_click.host; }
     QString currentPrettyUrl() const;
     bool currentSecure() const;

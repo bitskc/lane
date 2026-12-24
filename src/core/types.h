@@ -147,6 +147,9 @@ struct Click {
     QString originalUrl;
     QString matchUrl;
     QString openUrl;
+    // openUrl before link rewrites: what the picker lets you edit, so that
+    // running the edited address again does not rewrite it twice.
+    QString editUrl;
     QString host;
     QString path;
     QString processName;

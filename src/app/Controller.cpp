@@ -857,6 +857,9 @@ void Controller::openUrl(const QString &url, bool forcePicker)
 
 bool Controller::editLink(const QString &text)
 {
+    if (text == m_click.editUrl) {
+        return true; // nothing changed
+    }
     const QString url = clipboardUrlCandidate(text); // adds https:// to a bare host
     if (url.isEmpty() || !isSafeOpenUrl(normalizeInput(url))) {
         m_pickerNotice = QStringLiteral("Enter an http or https address, without a user name or password");
@@ -874,6 +877,9 @@ bool Controller::editLink(const QString &text)
     m_resolving.waited = false;
     m_resolving.expanded.clear();
     resolveClick();
+    if (m_gate.inFlight()) {
+        hidePicker(); // a short link: the rows still belong to the old one
+    }
     return true;
 }
 

@@ -157,6 +157,7 @@ Click runPipeline(const QString &rawUrl, const Config &config, const UnshortenFn
         }
     }
 
+    const QString beforeRewrites = working;
     for (const auto &sub : config.substitutions) {
         if (sub.find.isEmpty() || sub.find.size() > 128) {
             continue;
@@ -184,11 +185,14 @@ Click runPipeline(const QString &rawUrl, const Config &config, const UnshortenFn
     const bool wrapped = isO365Wrapper(click.originalUrl);
     if (wrapped && !config.openUnwrapped) {
         click.openUrl = click.originalUrl;
+        click.editUrl = click.originalUrl;
         click.expanded = false;
     } else {
         QStringList removed;
         click.openUrl = config.stripTrackingParams ? stripTrackingParams(working, &removed, true) : working;
         click.removedFromOpen = removed.size();
+        click.editUrl = config.stripTrackingParams ? stripTrackingParams(beforeRewrites, &removed, true)
+                                                   : beforeRewrites;
         click.unwrapped = unwrapped;
     }
 
