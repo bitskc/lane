@@ -13,6 +13,16 @@ version is 0, minor releases may still contain breaking changes.
   choice, a rule, a web app or the fallback) and has "Choose again", which
   shows the picker for that link. On Windows, click the message. Private opens
   have no such action.
+- The picker says when a choice is already stored for the link, with "Forget".
+  Ticking "Always" replaces it.
+- Remembered destinations under Rules can be sent somewhere else.
+
+### Fixed
+
+- "Suggested" now marks what Lane would really open: a rule, then your stored
+  choice, then a web app.
+
+### Added
 
 - A browser you install or remove shows up in Lane a few seconds later,
   without Rediscover. A new profile inside a browser still needs Rediscover or

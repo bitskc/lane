@@ -510,6 +510,33 @@ private Q_SLOTS:
         QCOMPARE(ranked.at(0).suggested, false);
     }
 
+    // "Suggested" is what routing would do: a rule, then memory, then a web app.
+    void pickerSuggestsWhatRoutingWouldOpen()
+    {
+        QList<Target> targets{makeBrowser(QStringLiteral("a"), QStringLiteral("A"), true),
+                              makeBrowser(QStringLiteral("b"), QStringLiteral("B")),
+                              makePwa(QStringLiteral("pwa:gh"), QStringLiteral("GitHub"), QStringLiteral("https://github.com/"))};
+        Config cfg;
+        cfg.remembered.insert(QStringLiteral("github.com"), QStringLiteral("b"));
+        Click c;
+        c.matchUrl = QStringLiteral("https://github.com/x");
+        c.host = QStringLiteral("github.com");
+        const auto suggested = [&] {
+            for (const auto &row : rankForPicker(c, targets, cfg)) {
+                if (row.suggested) {
+                    return row.id;
+                }
+            }
+            return QString();
+        };
+        QCOMPARE(suggested(), QStringLiteral("b"));
+        Rule rule;
+        rule.pattern = QStringLiteral("github.com");
+        rule.targetId = QStringLiteral("a");
+        cfg.rules.append(rule);
+        QCOMPARE(suggested(), QStringLiteral("a"));
+    }
+
     // The forced picker must suggest the same target route() would have
     // auto-opened: a dangling longer key cannot hide the live shorter one
     // from the Suggested badge and the initial selection.

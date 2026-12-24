@@ -90,6 +90,8 @@ know where you want it yet, so the picker overlay appears.
    Lane skips the picker and opens it there directly.
    The box is greyed out, with the reason, where it would do nothing: local
    addresses and links a rule already decides.
+   When a choice is already stored for the link, the picker says "Always opens
+   in ..." with a "Forget" button, and ticking the box replaces it.
 4. The checkbox remembers the path, not just the host. Checking "Always
    for github.com/bitskc" remembers `github.com/bitskc` by default, not
    all of `github.com`. Press comma to narrow the path further, for

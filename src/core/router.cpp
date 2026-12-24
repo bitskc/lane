@@ -214,18 +214,21 @@ static QList<QPair<const Rule *, const Target *>> matchingRules(const Click &cli
 QList<Target> rankForPicker(const Click &click, const QList<Target> &targets, const Config &config)
 {
     // The suggestion is what route() would auto-open if the picker were
-    // not in the way -- a web app whose scope covers the clicked site,
-    // else the remembered target for this host. It earns the "Suggested"
+    // not in the way -- a rule, else the remembered target, else a web app
+    // whose scope covers the clicked site. It earns the "Suggested"
     // badge and the initial selection, but it does NOT float to row 0:
     // row order is the user's list from Settings (config.targetOrder)
     // followed by unlisted targets in discovery order, so a matching PWA
     // can sit below a browser the user dragged above it.
     QString suggestedId;
+    const auto rules = matchingRules(click, targets, config);
     const auto pwas = pwaMatches(click, targets);
-    if (!pwas.isEmpty()) {
-        suggestedId = pwas.front()->id;
+    if (!rules.isEmpty()) {
+        suggestedId = rules.front().second->id;
     } else if (const Target *t = firstLiveRemembered(targets, config, click.matchUrl)) {
         suggestedId = t->id;
+    } else if (!pwas.isEmpty()) {
+        suggestedId = pwas.front()->id;
     }
 
     QList<Target> ranked;
