@@ -8,6 +8,10 @@
 #include <QSet>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <shellapi.h>
+#endif
 
 namespace Lane
 {
@@ -69,6 +73,11 @@ const QSet<QString> &blockedInterpreters()
         QStringLiteral("wscript.exe"),
         QStringLiteral("cscript.exe"),
         QStringLiteral("mshta.exe"),
+        QStringLiteral("rundll32.exe"),
+        QStringLiteral("wsl.exe"),
+        QStringLiteral("conhost.exe"),
+        QStringLiteral("wt.exe"),
+        QStringLiteral("forfiles.exe"),
         // re-exec / process-wrapper binaries: each one's whole job is to
         // run something else, named in its own argv rather than in exec
         QStringLiteral("env"),
@@ -321,6 +330,11 @@ bool isBlockedInterpreter(const QString &exec)
     if (blockedInterpreters().contains(name)) {
         return true;
     }
+    // Windows runs these through cmd.exe, which reads an & in a link as the
+    // start of another command.
+    if (name.endsWith(QLatin1String(".bat")) || name.endsWith(QLatin1String(".cmd"))) {
+        return true;
+    }
     // python3.12, lua5.4, node.exe: same program, versioned or suffixed.
     static const QRegularExpression suffix(QStringLiteral("(-?[0-9][0-9.]*)?(\\.exe)?$"));
     name.remove(suffix);
@@ -469,6 +483,14 @@ bool launchTarget(const Target &target, const QString &url, const QString &activ
         }
         return QProcess::startDetached(QStringLiteral("/usr/bin/open"), *openArgs);
     }
+#elif defined(Q_OS_WIN)
+    if (target.kind == Kind::Action && target.id == QLatin1String("action:email")) {
+        // The same encoded mailto link as on macOS, opened by the mail program.
+        const auto mail = macFixedOpenArgs(target, open);
+        const std::wstring link = mail->first().toStdWString();
+        return reinterpret_cast<INT_PTR>(
+                   ShellExecuteW(nullptr, L"open", link.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+    }
 #endif
     if (target.exec.isEmpty()) {
         return false;
@@ -515,7 +537,18 @@ bool launchTarget(const Target &target, const QString &url, const QString &activ
         env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), activationToken);
     }
     process.setProcessEnvironment(env);
+#ifdef Q_OS_WIN
+    // Lane may take the foreground because of the click it was handed. Pass
+    // that on, or the browser opens behind the window the click was in.
+    qint64 pid = 0;
+    const bool started = process.startDetached(&pid);
+    if (started) {
+        AllowSetForegroundWindow(DWORD(pid));
+    }
+    return started;
+#else
     return process.startDetached();
+#endif
 }
 
 } // namespace Lane

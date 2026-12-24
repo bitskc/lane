@@ -14,9 +14,14 @@
 #include <cstring>
 #include <csignal>
 #include <exception>
+#ifdef Q_OS_WIN
+#include <ctime>
+#include <qt_windows.h>
+#else
 #include <fcntl.h>
 #include <time.h>
 #include <unistd.h>
+#endif
 
 namespace Lane::CrashLog
 {
@@ -39,9 +44,50 @@ Line g_lines[kRingSize];
 std::atomic<unsigned> g_count{0};
 char g_prefix[1024]{};
 volatile sig_atomic_t g_writing = 0;
+
+#ifdef Q_OS_WIN
+using File = HANDLE;
+const File kNoFile = INVALID_HANDLE_VALUE;
+
+unsigned long long epochSeconds() { return static_cast<unsigned long long>(std::time(nullptr)); }
+unsigned long long processId() { return GetCurrentProcessId(); }
+
+File createLog(const char *path)
+{
+    // The folder is in the user's profile, which other users cannot read.
+    wchar_t wide[1100];
+    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, int(std::size(wide)))) return kNoFile;
+    return CreateFileW(wide, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
+void writeAll(File file, const char *data, size_t size)
+{
+    DWORD written = 0;
+    WriteFile(file, data, DWORD(size), &written, nullptr);
+}
+
+void closeLog(File file) { CloseHandle(file); }
+#else
+using File = int;
+constexpr File kNoFile = -1;
 alignas(16) char g_signalStack[64 * 1024];
 
-void writeAll(int fd, const char *data, size_t size)
+unsigned long long epochSeconds()
+{
+    timespec now{};
+    ::clock_gettime(CLOCK_REALTIME, &now);
+    return static_cast<unsigned long long>(now.tv_sec);
+}
+unsigned long long processId() { return static_cast<unsigned long long>(::getpid()); }
+
+File createLog(const char *path)
+{
+    return ::open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+}
+
+void closeLog(File fd) { ::close(fd); }
+
+void writeAll(File fd, const char *data, size_t size)
 {
     while (size > 0) {
         const ssize_t written = ::write(fd, data, size);
@@ -51,6 +97,7 @@ void writeAll(int fd, const char *data, size_t size)
         size -= size_t(written);
     }
 }
+#endif
 
 char *appendNumber(char *out, unsigned long long number)
 {
@@ -71,15 +118,13 @@ void writeCrashLog(const char *reason)
     char path[1100];
     char *out = path;
     for (const char *in = g_prefix; *in; ++in) *out++ = *in;
-    timespec now{};
-    ::clock_gettime(CLOCK_REALTIME, &now);
-    out = appendNumber(out, static_cast<unsigned long long>(now.tv_sec));
+    out = appendNumber(out, epochSeconds());
     *out++ = '-';
-    out = appendNumber(out, static_cast<unsigned long long>(::getpid()));
+    out = appendNumber(out, processId());
     for (const char *in = ".log"; *in; ++in) *out++ = *in;
     *out = '\0';
-    const int fd = ::open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd < 0) return;
+    const File fd = createLog(path);
+    if (fd == kNoFile) return;
     size_t reasonSize = 0;
     while (reason[reasonSize]) ++reasonSize;
     writeAll(fd, reason, reasonSize);
@@ -99,7 +144,7 @@ void writeCrashLog(const char *reason)
         writeAll(fd, copy, size);
         writeAll(fd, "\n", 1);
     }
-    ::close(fd);
+    closeLog(fd);
 }
 
 void messageHandler(QtMsgType type, const QMessageLogContext &context, const QString &msg)
@@ -126,6 +171,21 @@ void messageHandler(QtMsgType type, const QMessageLogContext &context, const QSt
     std::abort();
 }
 
+#ifdef Q_OS_WIN
+void abortHandler(int)
+{
+    writeCrashLog("SIGABRT"); // abort() ends the process when this returns
+}
+
+LONG WINAPI exceptionFilter(EXCEPTION_POINTERS *info)
+{
+    char reason[] = "unhandled exception 0x00000000";
+    DWORD code = info->ExceptionRecord->ExceptionCode;
+    for (char *digit = reason + sizeof(reason) - 2; code; code >>= 4) *digit-- = "0123456789ABCDEF"[code & 15];
+    writeCrashLog(reason);
+    return EXCEPTION_CONTINUE_SEARCH; // Windows Error Reporting still runs
+}
+#else
 void fatalSignalHandler(int sig, siginfo_t *info, void *)
 {
     const char *name = "unknown fatal signal";
@@ -142,6 +202,7 @@ void fatalSignalHandler(int sig, siginfo_t *info, void *)
     // to be queued again, because returning would otherwise resume.
     if (!info || info->si_code <= 0) ::kill(::getpid(), sig);
 }
+#endif
 } // namespace
 
 void install()
@@ -153,6 +214,12 @@ void install()
         std::memcpy(g_prefix, prefix.constData(), size_t(prefix.size() + 1));
     qInstallMessageHandler(messageHandler);
     std::set_terminate(terminateHandler);
+#ifdef Q_OS_WIN
+    ULONG reserve = 64 * 1024; // so that a stack overflow can still be logged
+    SetThreadStackGuarantee(&reserve);
+    SetUnhandledExceptionFilter(exceptionFilter);
+    std::signal(SIGABRT, abortHandler);
+#else
     stack_t stack{};
     stack.ss_sp = g_signalStack;
     stack.ss_size = sizeof(g_signalStack);
@@ -162,5 +229,6 @@ void install()
     action.sa_flags = SA_RESETHAND | SA_SIGINFO | SA_ONSTACK;
     sigemptyset(&action.sa_mask);
     for (int sig : {SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE}) ::sigaction(sig, &action, nullptr);
+#endif
 }
 } // namespace Lane::CrashLog

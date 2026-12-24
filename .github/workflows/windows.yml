@@ -1,0 +1,42 @@
+# Builds, tests and packages Lane for Windows. Called by ci.yml and release.yml.
+name: Windows
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      QT_VERSION: 6.8.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt
+        shell: pwsh
+        run: |
+          pip install aqtinstall==3.3.0
+          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 -O "$env:RUNNER_TEMP\Qt"
+          "QT_DIR=$env:RUNNER_TEMP\Qt\$env:QT_VERSION\msvc2022_64" >> $env:GITHUB_ENV
+      - name: Configure
+        shell: pwsh
+        run: cmake -S . -B build -A x64 "-DCMAKE_PREFIX_PATH=$env:QT_DIR"
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:QT_DIR\bin;$env:PATH"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120
+      - name: Package
+        shell: pwsh
+        run: cpack --config build/CPackConfig.cmake -G ZIP -C Release -B dist
+      - name: Run the package without Qt on the path
+        shell: pwsh
+        run: packaging/windows/smoke.ps1 -Zip (Get-Item dist/lane-*.zip).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lane-windows-x86_64
+          path: |
+            dist/lane-*.zip
+            dist/lane-*.sha256
+          if-no-files-found: error

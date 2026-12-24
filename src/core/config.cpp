@@ -164,14 +164,16 @@ static bool targetFromJson(const QJsonObject &o, Target *out)
     return true;
 }
 
+// Generic: on Windows ConfigLocation also contains the application name, which
+// is not set yet when migrateLegacyConfig() runs. Elsewhere both are the same.
 QString defaultConfigPath()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/lane/config.json");
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/lane/config.json");
 }
 
 static QString legacyConfigPath()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/tern/config.json");
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/tern/config.json");
 }
 
 void migrateLegacyConfig(const QString &oldPath, const QString &newPath)

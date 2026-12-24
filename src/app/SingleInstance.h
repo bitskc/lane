@@ -27,7 +27,8 @@ namespace Lane
 // connect to. Exported for tests. On macOS the path is
 // <confstr(_CS_DARWIN_USER_TEMP_DIR)>lane-<uid>.sock and an empty return
 // means it exceeded 103 bytes (callers must fail, not pick a fallback);
-// XDG_RUNTIME_DIR overrides the base directory so tests stay sandboxed.
+// XDG_RUNTIME_DIR overrides the base directory so tests stay sandboxed. On
+// Windows it is a pipe name, which LANE_TEST_PIPE extends for tests.
 QString singleInstanceSocketPath();
 
 

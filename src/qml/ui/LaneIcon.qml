@@ -19,8 +19,9 @@ Image {
     sourceSize: Qt.size(64, 64)
     fillMode: Image.PreserveAspectFit
     // bundle: icons go through QFileIconProvider, whose macOS backend talks
-    // to AppKit. That has to stay on the GUI thread. Theme icons stay async.
-    asynchronous: !iconName.startsWith("bundle:")
+    // to AppKit. That has to stay on the GUI thread. The same goes for exe:
+    // icons and the Windows shell. Theme icons stay async.
+    asynchronous: !iconName.startsWith("bundle:") && !iconName.startsWith("exe:")
     // True once a theme icon actually loaded; callers that want a
     // collapsing slot (button rows) bind visible to this.
     readonly property bool loaded: iconName !== "" && status === Image.Ready

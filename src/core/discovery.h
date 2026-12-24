@@ -20,6 +20,12 @@ struct DiscoveryPaths {
     // tests without a real macOS filesystem.
     QStringList bundleDirs;
     QString applicationSupport;
+    // Windows only: registry keys that list installed browsers, and the two
+    // AppData folders. A non-empty localAppData selects the Windows side of
+    // the profile-root table.
+    QStringList browserKeys;
+    QString localAppData;
+    QString roamingAppData;
 };
 
 DiscoveryPaths defaultDiscoveryPaths();

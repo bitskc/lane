@@ -512,7 +512,13 @@ struct Fingerprint {
 Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
 {
     Fingerprint fp;
-    const QString exec = firstToken(app.execLine).toLower();
+    const bool winRoots = !paths.localAppData.isEmpty();
+    QString exec = firstToken(app.execLine).toLower();
+    if (winRoots) {
+        // Browsers often live in the user's folder there, and a user called
+        // Zendaya does not make Chrome a Zen.
+        exec = QFileInfo(exec).fileName();
+    }
     const QString name = app.name.toLower();
     const QString id = app.id.toLower();
     const QString blob = exec + QLatin1Char(' ') + name + QLatin1Char(' ') + id + QLatin1Char(' ') + app.wmClass.toLower();
@@ -590,48 +596,60 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
         const char *macBrand = nullptr;
         std::initializer_list<RootCandidate> linux;
         std::initializer_list<const char *> mac; // relative to applicationSupport
+        const char *win;                         // relative to AppData
         const char *flatpakRel = "";             // ~/.var/app/<id>/<flatpakRel>, gecko only
     };
     static const RootRule rootRules[] = {
         {{"zen"}, nullptr, Engine::Gecko, "Zen", nullptr,
-         {{RootBase::ConfigHome, "zen"}, {RootBase::Home, ".zen"}}, {"zen", "Zen"}, ".zen"},
+         {{RootBase::ConfigHome, "zen"}, {RootBase::Home, ".zen"}}, {"zen", "Zen"}, "Roaming/zen", ".zen"},
         {{"librewolf"}, nullptr, Engine::Gecko, "LibreWolf", nullptr,
          {{RootBase::ConfigHome, "librewolf"}, {RootBase::Home, ".librewolf"}}, {"LibreWolf"},
-         ".librewolf"},
+         "Roaming/librewolf", ".librewolf"},
         {{"floorp"}, nullptr, Engine::Gecko, "Floorp", nullptr,
-         {{RootBase::Home, ".floorp"}, {RootBase::ConfigHome, "floorp"}}, {"Floorp"}, ".floorp"},
+         {{RootBase::Home, ".floorp"}, {RootBase::ConfigHome, "floorp"}}, {"Floorp"}, "Roaming/Floorp", ".floorp"},
         {{"waterfox"}, nullptr, Engine::Gecko, "Waterfox", nullptr,
-         {{RootBase::Home, ".waterfox"}}, {"Waterfox"}, ".waterfox"},
+         {{RootBase::Home, ".waterfox"}}, {"Waterfox"}, "Roaming/Waterfox", ".waterfox"},
         {{"firefox"}, "pwa", Engine::Gecko, "Firefox", nullptr,
          {{RootBase::ConfigHome, "mozilla/firefox"}, {RootBase::Home, ".mozilla/firefox"}},
-         {"Firefox"}, ".mozilla/firefox"},
+         {"Firefox"}, "Roaming/Mozilla/Firefox", ".mozilla/firefox"},
         {{"brave", "browser.beta"}, nullptr, Engine::Chromium, "Brave", "Brave Beta",
-         {{RootBase::ConfigHome, "BraveSoftware/Brave-Browser"}}, {"BraveSoftware/Brave-Browser-Beta"}},
+         {{RootBase::ConfigHome, "BraveSoftware/Brave-Browser"}}, {"BraveSoftware/Brave-Browser-Beta"},
+         "Local/BraveSoftware/Brave-Browser-Beta/User Data"},
         {{"brave"}, nullptr, Engine::Chromium, "Brave", nullptr,
-         {{RootBase::ConfigHome, "BraveSoftware/Brave-Browser"}}, {"BraveSoftware/Brave-Browser"}},
+         {{RootBase::ConfigHome, "BraveSoftware/Brave-Browser"}}, {"BraveSoftware/Brave-Browser"},
+         "Local/BraveSoftware/Brave-Browser/User Data"},
         {{"google-chrome"}, nullptr, Engine::Chromium, "Chrome", nullptr,
-         {{RootBase::ConfigHome, "google-chrome"}}, {"Google/Chrome"}},
+         {{RootBase::ConfigHome, "google-chrome"}}, {"Google/Chrome"}, "Local/Google/Chrome/User Data"},
         {{"google chrome"}, nullptr, Engine::Chromium, "Chrome", nullptr,
-         {{RootBase::ConfigHome, "google-chrome"}}, {"Google/Chrome"}},
+         {{RootBase::ConfigHome, "google-chrome"}}, {"Google/Chrome"}, "Local/Google/Chrome/User Data"},
         {{"chromium"}, nullptr, Engine::Chromium, "Chromium", nullptr,
-         {{RootBase::ConfigHome, "chromium"}}, {"Chromium"}},
+         {{RootBase::ConfigHome, "chromium"}}, {"Chromium"}, "Local/Chromium/User Data"},
         {{"microsoft-edge"}, nullptr, Engine::Chromium, "Edge", nullptr,
-         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}},
+         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}, "Local/Microsoft/Edge/User Data"},
         {{"microsoft edge"}, nullptr, Engine::Chromium, "Edge", nullptr,
-         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}},
+         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}, "Local/Microsoft/Edge/User Data"},
         {{"msedge"}, nullptr, Engine::Chromium, "Edge", nullptr,
-         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}},
+         {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}, "Local/Microsoft/Edge/User Data"},
         {{"vivaldi"}, nullptr, Engine::Chromium, "Vivaldi", nullptr,
-         {{RootBase::ConfigHome, "vivaldi"}}, {"Vivaldi"}},
+         {{RootBase::ConfigHome, "vivaldi"}}, {"Vivaldi"}, "Local/Vivaldi/User Data"},
         {{"opera"}, nullptr, Engine::Chromium, "Opera", nullptr,
-         {{RootBase::ConfigHome, "opera"}}, {"com.operasoftware.Opera"}},
+         {{RootBase::ConfigHome, "opera"}}, {"com.operasoftware.Opera"},
+         "Roaming/Opera Software/Opera Stable"},
         {{"thorium"}, nullptr, Engine::Chromium, "Thorium", nullptr,
-         {{RootBase::ConfigHome, "thorium"}}, {"Thorium"}},
+         {{RootBase::ConfigHome, "thorium"}}, {"Thorium"}, "Local/Thorium/User Data"},
     };
 
     const bool macRoots = !paths.applicationSupport.isEmpty();
+    auto winRoot = [&](const RootRule &r) -> QString {
+        const QString rel = QLatin1String(r.win);
+        return (rel.startsWith(QLatin1String("Local/")) ? paths.localAppData : paths.roamingAppData)
+            + rel.mid(rel.indexOf(QLatin1Char('/')));
+    };
     auto candidatesFor = [&](const RootRule &r) {
         QStringList out;
+        if (winRoots) {
+            return QStringList{winRoot(r)};
+        }
         if (macRoots) {
             for (const char *rel : r.mac) {
                 out << paths.applicationSupport + QLatin1Char('/') + QLatin1String(rel);
@@ -690,6 +708,12 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
         if (!matched || (r.antiNeedle && blob.contains(QLatin1String(r.antiNeedle)))) {
             continue;
         }
+        // Beta, Dev and Canary keep their profiles in folders of their own,
+        // where the names from the stable one would create empty profiles.
+        static const QRegularExpression preview(QStringLiteral("\\b(beta|dev|developer|nightly|canary|sxs|gx)\\b"));
+        if (winRoots && r.engine == Engine::Chromium && name.contains(preview)) {
+            break;
+        }
         const QString brand =
             QString::fromLatin1(macRoots && r.macBrand ? r.macBrand : r.brand);
         if (r.engine == Engine::Gecko) {
@@ -699,6 +723,9 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
                 ? QLatin1String(*r.mac.begin())
                 : QLatin1String(r.linux.begin()->rel);
             chromium(brand, relDir);
+            if (winRoots) {
+                fp.dataDir = winRoot(r);
+            }
         } else {
             fp.engine = Engine::Generic;
             fp.brand = brand;
@@ -1136,7 +1163,9 @@ QList<Target> chromiumProfiles(const DesktopApp &app, const Fingerprint &fp)
         // verified on the port machine); its private flag is --inprivate.
         // Linux Edge keeps --incognito: the flag check is keyed on
         // bundleId, which only .app targets carry.
+        // Windows Edge documents --inprivate.
         const QString privateFlag = app.bundleId == QLatin1String("com.microsoft.edgemac")
+                || (app.id.startsWith(QLatin1String("winapp:")) && fp.brand == QLatin1String("Edge"))
             ? QStringLiteral("--inprivate")
             : QStringLiteral("--incognito");
         inc.args = argPrefix
@@ -1206,7 +1235,13 @@ QList<Target> discoverPwas(const DiscoveryPaths &paths)
     }
     const auto doc = QJsonDocument::fromJson(f.readAll());
     const auto sites = doc.object().value(QStringLiteral("sites")).toObject();
-    const QString exe = QStandardPaths::findExecutable(QStringLiteral("firefoxpwa"));
+    QString exe = QStandardPaths::findExecutable(QStringLiteral("firefoxpwa"));
+#ifdef Q_OS_WIN
+    if (exe.isEmpty()) { // its installer leaves PATH alone
+        exe = QStandardPaths::findExecutable(QStringLiteral("firefoxpwa"),
+                                             {qEnvironmentVariable("ProgramFiles") + QStringLiteral("/FirefoxPWA")});
+    }
+#endif
     for (auto it = sites.begin(); it != sites.end(); ++it) {
         const auto site = it.value().toObject();
         const auto manifest = site.value(QStringLiteral("manifest")).toObject();
@@ -1490,6 +1525,40 @@ QList<DesktopApp> scanMacBundles(const QStringList &dirs)
     return apps;
 }
 
+// Reads the browsers Windows lists under Default apps. Each key holds a name
+// and the command that starts the browser.
+QList<DesktopApp> scanWindowsBrowsers(const QStringList &registryKeys)
+{
+    QList<DesktopApp> apps;
+    for (const QString &key : registryKeys) {
+        const QSettings clients(key, QSettings::NativeFormat);
+        const QStringList ids = clients.childGroups();
+        for (const QString &id : ids) {
+            const QString command = clients.value(id + QStringLiteral("/shell/open/command/Default")).toString().trimmed();
+            // "C:\Program Files\...\x.exe" or, unquoted, up to the first .exe.
+            static const QRegularExpression program(QStringLiteral("^(?:\"([^\"]+)\"|(.+?\\.exe)\\b)"),
+                                                    QRegularExpression::CaseInsensitiveOption);
+            const auto match = program.match(command);
+            const QString exe = QDir::fromNativeSeparators(match.captured(1) + match.captured(2));
+            const QString file = QFileInfo(exe).fileName().toLower();
+            // Internet Explorer is still listed, but only opens Edge.
+            if (!QFileInfo(exe).isFile() || file == QLatin1String("lane.exe") || file == QLatin1String("iexplore.exe")) {
+                continue;
+            }
+            DesktopApp app;
+            app.id = QStringLiteral("winapp:") + id;
+            app.name = clients.value(id + QStringLiteral("/Default")).toString();
+            if (app.name.isEmpty()) {
+                app.name = id;
+            }
+            app.icon = QStringLiteral("exe:") + exe;
+            app.execLine = QLatin1Char('"') + exe + QLatin1Char('"');
+            apps.append(app);
+        }
+    }
+    return apps;
+}
+
 QList<Target> actionTargets()
 {
     Target copy;
@@ -1516,6 +1585,8 @@ QList<Target> actionTargets()
     // no leftover Linux argv.
     mail.exec = QStringLiteral("/usr/bin/open");
     mail.args = {QStringLiteral("$url")};
+#elif defined(Q_OS_WIN)
+    mail.exec = QStringLiteral("mailto:"); // launchTarget() has its own route
 #else
     mail.exec = QStringLiteral("xdg-email");
     mail.args = {QStringLiteral("--body"), QStringLiteral("$url")};
@@ -1581,6 +1652,15 @@ DiscoveryPaths defaultDiscoveryPaths()
     p.home = QDir::homePath();
     p.configHome = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
     p.dataHome = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+#ifdef Q_OS_WIN
+    // The user's own installs first. HKLM covers 32-bit programs as well.
+    p.browserKeys = {QStringLiteral("HKEY_CURRENT_USER\\Software\\Clients\\StartMenuInternet"),
+                     QStringLiteral("HKEY_LOCAL_MACHINE\\Software\\Clients\\StartMenuInternet")};
+    p.localAppData = QDir::fromNativeSeparators(qEnvironmentVariable("LOCALAPPDATA"));
+    p.roamingAppData = QDir::fromNativeSeparators(qEnvironmentVariable("APPDATA"));
+    p.dataHome = p.roamingAppData; // firefoxpwa
+    return p;
+#endif
     p.applicationDirs = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
 #ifdef Q_OS_MACOS
     // ~/Library/Application Support is also GenericDataLocation's
@@ -1632,6 +1712,7 @@ QList<Target> discoverTargets(const DiscoveryPaths &paths)
     QList<Target> out;
     auto apps = scanDesktopFiles(paths.applicationDirs);
     apps += scanMacBundles(paths.bundleDirs);
+    apps += scanWindowsBrowsers(paths.browserKeys);
 
     // Two desktop files can point at the same browser install and profile
     // store (e.g. an AUR "zen-bin" package shipping zen.desktop while a

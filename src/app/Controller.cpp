@@ -101,13 +101,14 @@ Controller::Controller(QObject *parent)
         }
     });
     m_tray->show();
+    platform()->setTrayIcon(m_tray);
 
     connect(m_updateChecker, &UpdateChecker::statusChanged, this, &Controller::updateStateChanged);
 
-    // Quit Lane (task D2): macOS only. On Linux the daemon owns routing
-    // and the tray spec forbids Quit; on macOS LaunchServices relaunches
-    // Lane for each link anyway, so Quit is safe and expected.
-#ifdef Q_OS_MACOS
+    // Quit Lane (task D2): not on Linux, where the daemon owns routing
+    // and the tray spec forbids Quit. macOS and Windows start Lane again
+    // for each link, so Quit is safe and expected there.
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     menu->addSeparator();
     menu->addAction(QStringLiteral("Quit Lane"), this, &Controller::requestQuit);
 #endif
@@ -443,7 +444,11 @@ QString Controller::autostartMessage() const
     const auto s = platform()->autostartStatus();
     switch (s.error) {
     case Platform::AutostartError::RequiresApproval:
+#ifdef Q_OS_WIN
+        return QStringLiteral("Turned off in Task Manager > Startup apps. Turn Lane on there");
+#else
         return QStringLiteral("Approval needed in System Settings > General > Login Items");
+#endif
     case Platform::AutostartError::InvalidSignature:
         return QStringLiteral("This build is unsigned, so macOS cannot register a login item");
     default:

@@ -31,6 +31,9 @@ LaneUi.ScrollableFormPage {
         LaneUi.FormDelegateSeparator {}
         LaneUi.FormButtonDelegate {
             text: controller.isDefaultBrowser ? "Default browser is set" : "Use Lane as default browser"
+            description: Qt.platform.os === "windows" && !controller.isDefaultBrowser
+                         ? "Opens Windows Settings. Choose Lane there for both HTTP and HTTPS."
+                         : ""
             iconName: controller.isDefaultBrowser ? "security-high" : "checkmark"
             enabled: !controller.isDefaultBrowser
             onClicked: controller.makeDefaultBrowser()

@@ -129,7 +129,7 @@ Release from the `main` branch after the changes you want are merged.
    ```
 
 10. **GitHub Release.** Pushing a `v*` tag triggers
-    `.github/workflows/release.yml`. It has two jobs:
+    `.github/workflows/release.yml`. It has three jobs:
 
     - `package` builds, tests, and packs Lane on every Linux
       architecture in its matrix: `x86_64` (`ubuntu-latest`) and
@@ -143,7 +143,10 @@ Release from the `main` branch after the changes you want are merged.
       `ci.yml` and `release.yml` together, and update every
       `Fedora 44` or `fedora:44` in `README.md` and in this file. The build
       dependencies are listed in `packaging/linux/fedora-build-deps.txt`.
-    - `release` waits for every `package` entry, then creates the
+    - `windows` builds, tests and packs the Windows zip through
+      `.github/workflows/windows.yml`, which `ci.yml` also uses. The zip is
+      not signed. The Qt version is pinned in that file.
+    - `release` waits for `windows` and every `package` entry, then creates the
       GitHub Release for the tag as a draft, fills the release notes
       from the matching `## [x.y.z]` section of `CHANGELOG.md`, and
       attaches `lane-<version>-linux-x86_64.tar.gz`,

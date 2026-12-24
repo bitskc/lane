@@ -201,6 +201,7 @@ QVariantList TargetModel::browsers() const
         if (sameName > 1) {
             QString install = b.id;
             install.remove(QLatin1String("macapp:"));
+            install.remove(QLatin1String("winapp:"));
             if (b.flatpak) {
                 install = QStringLiteral("Flatpak, ") + install;
             }

@@ -13,7 +13,9 @@
 
 #include <atomic>
 
+#ifndef Q_OS_WIN
 #include <sys/stat.h>
+#endif
 #ifdef Q_OS_MACOS
 #include <unistd.h>
 #endif
@@ -83,6 +85,7 @@ QByteArray frameFor(const QJsonObject &payload)
     return QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n';
 }
 
+#ifndef Q_OS_WIN // a pipe is not a file
 // Inode identity of the bound socket: the point of the claim lock is
 // that a live primary's socket file is never unlinked and rebound.
 ino_t inodeOf(const QString &path)
@@ -93,6 +96,7 @@ ino_t inodeOf(const QString &path)
     }
     return st.st_ino;
 }
+#endif
 
 } // namespace
 
@@ -112,6 +116,7 @@ private Q_SLOTS:
     {
         QVERIFY(m_runtime.isValid());
         qputenv("XDG_RUNTIME_DIR", m_runtime.path().toUtf8());
+        qputenv("LANE_TEST_PIPE", QByteArray::number(QCoreApplication::applicationPid())); // Windows
     }
 
     void cleanup()
@@ -129,8 +134,10 @@ private Q_SLOTS:
             delivered = payload.contains(QStringLiteral("args"));
         };
         QVERIFY(first.claim());
+#ifndef Q_OS_WIN
         const ino_t bound = inodeOf(socketPath());
         QVERIFY(bound != 0);
+#endif
 
         // A second instance must forward and report "not primary".
         ClaimRunner second;
@@ -143,7 +150,26 @@ private Q_SLOTS:
         // The live primary's socket must still be the one on disk: a
         // forwarding instance that unlinks and rebinds leaves the real
         // daemon listening on an orphaned inode.
+#ifndef Q_OS_WIN
         QCOMPARE(inodeOf(socketPath()), bound);
+#endif
+    }
+
+    // A primary that is drawing its first picker does not read for a while.
+    // On Windows a write to its pipe waits for that read.
+    void busyPrimaryStillGetsTheLink()
+    {
+        SingleInstance first;
+        bool delivered = false;
+        first.onMessage = [&delivered](const QJsonObject &) { delivered = true; };
+        QVERIFY(first.claim());
+
+        ClaimRunner second;
+        second.start();
+        QThread::msleep(3000); // blocks the primary's event loop
+        QTRY_VERIFY_WITH_TIMEOUT(second.done.load(), 15000);
+        QVERIFY(!second.claimed.load());
+        QVERIFY(delivered);
     }
 
     // A secondary LSUIElement relaunch has only argv[0]. A forwarded command
@@ -158,6 +184,17 @@ private Q_SLOTS:
         QVERIFY(!isBareForwardedInvocation({QStringLiteral("lane"), QStringLiteral("--rediscover")}));
         QVERIFY(!isBareForwardedInvocation({QStringLiteral("lane"), QStringLiteral("--pick")}));
         QVERIFY(!isBareForwardedInvocation({QStringLiteral("lane"), QStringLiteral("https://example.com")}));
+    }
+
+    void aQuoteInALinkCannotAddOptions()
+    {
+        const QString link = QStringLiteral("https://example.com/");
+        QVERIFY(hasOptionsAfterLink({link, QStringLiteral("-platformpluginpath"), QStringLiteral("//evil/share")}));
+        QVERIFY(hasOptionsAfterLink({QStringLiteral("HTTP://x"), QStringLiteral("y"), QStringLiteral("--config-path")}));
+        QVERIFY(!hasOptionsAfterLink({link}));
+        QVERIFY(!hasOptionsAfterLink({link, link}));
+        QVERIFY(!hasOptionsAfterLink({QStringLiteral("--pick"), link}));
+        QVERIFY(!hasOptionsAfterLink({}));
     }
 
     void concurrentClaimsYieldExactlyOnePrimary()
@@ -189,6 +226,7 @@ private Q_SLOTS:
         QVERIFY(winner.wait(5000));
     }
 
+#ifndef Q_OS_WIN // a pipe goes away with its process
     void staleSocketIsReclaimed()
     {
         auto *first = new SingleInstance;
@@ -215,6 +253,7 @@ private Q_SLOTS:
         QVERIFY(client.waitForConnected(1000));
         client.disconnectFromServer();
     }
+#endif
 
     void forwardedPayloadCarriesToken()
     {

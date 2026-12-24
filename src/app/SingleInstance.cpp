@@ -16,7 +16,14 @@
 #ifdef Q_OS_MACOS
 #include <unistd.h>
 #endif
+#ifdef Q_OS_WIN
+#include <QDir>
+#include <qt_windows.h>
+#include <aclapi.h>
+#include <sddl.h>
+#else
 #include <sys/stat.h>
+#endif
 
 namespace Lane
 {
@@ -33,11 +40,16 @@ constexpr char kAckError[] = "err\n";
 constexpr qsizetype kMaxPayloadBytes = 64 * 1024;
 
 constexpr int kConnectTimeoutMs = 500;
-constexpr int kWriteTimeoutMs = 2000;
 // The primary acks from its event loop, which at startup is still behind
 // a discovery scan and an xdg-settings subprocess; wait that out rather
 // than declaring a healthy daemon dead and rebinding over it.
 constexpr int kAckTimeoutMs = 10000;
+#ifdef Q_OS_WIN
+// A pipe has no buffer: the write itself waits until the primary reads.
+constexpr int kWriteTimeoutMs = kAckTimeoutMs;
+#else
+constexpr int kWriteTimeoutMs = 2000;
+#endif
 // Server side: a connection that never produces a frame is abandoned.
 constexpr int kClientIdleTimeoutMs = 10000;
 // Hold the lock only for connect/remove/bind, never for delivery/ack.
@@ -59,6 +71,55 @@ QString socketPath()
 }
 
 
+#ifdef Q_OS_WIN
+// The SID of the user Lane runs as, as text.
+QString userSid()
+{
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return {};
+    alignas(TOKEN_USER) BYTE buffer[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
+    DWORD size = 0;
+    QString sid;
+    LPWSTR text = nullptr;
+    if (GetTokenInformation(token, TokenUser, buffer, sizeof(buffer), &size)
+        && ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER *>(buffer)->User.Sid, &text)) {
+        sid = QString::fromWCharArray(text);
+        LocalFree(text);
+    }
+    CloseHandle(token);
+    return sid;
+}
+
+// Any user can create a pipe with any free name, so ask who made this one
+// before handing it a link. Administrators own what an elevated Lane makes.
+bool pipeIsTrusted(HANDLE pipe)
+{
+    PSID owner = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    if (GetSecurityInfo(pipe, SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr, nullptr,
+                        &descriptor) != ERROR_SUCCESS) {
+        return false;
+    }
+    bool trusted = IsWellKnownSid(owner, WinBuiltinAdministratorsSid);
+    LPWSTR text = nullptr;
+    if (!trusted && ConvertSidToStringSidW(owner, &text)) {
+        trusted = QString::fromWCharArray(text) == userSid();
+        LocalFree(text);
+    }
+    LocalFree(descriptor);
+    return trusted;
+}
+#endif
+
+QString lockPath(const QString &socket)
+{
+#ifdef Q_OS_WIN
+    return QDir::tempPath() + QLatin1Char('/') + socket + QLatin1String(".lock"); // a pipe is not a file
+#else
+    return socket + QLatin1String(".lock");
+#endif
+}
+
 enum class ForwardResult {
     // The primary read the payload and acknowledged it.
     Forwarded,
@@ -79,6 +140,7 @@ ForwardResult forwardToPrimary(const QString &path, QLockFile *claimLock = nullp
         const auto err = probe.error();
         if (err == QLocalSocket::ServerNotFoundError || err == QLocalSocket::ConnectionRefusedError)
             return ForwardResult::NoPrimary;
+#ifndef Q_OS_WIN
         // macOS reports ENOTSOCK (UnknownSocketError, errno 38) when a
         // stale regular file sits at the socket path, where Linux gives
         // ConnectionRefusedError. A path that exists but is not a socket
@@ -87,10 +149,24 @@ ForwardResult forwardToPrimary(const QString &path, QLockFile *claimLock = nullp
         struct stat st;
         if (::stat(path.toLocal8Bit().constData(), &st) == 0 && !S_ISSOCK(st.st_mode))
             return ForwardResult::NoPrimary;
+#endif
         qWarning("Lane: could not determine whether the primary is available: %s", qPrintable(probe.errorString()));
         return ForwardResult::Failed;
     }
     if (claimLock) claimLock->unlock();
+#ifdef Q_OS_WIN
+    const auto pipe = reinterpret_cast<HANDLE>(probe.socketDescriptor());
+    if (!pipeIsTrusted(pipe)) {
+        qWarning("Lane: another user owns Lane's pipe; not sending it the link");
+        return ForwardResult::Failed;
+    }
+    // The click gave this process the right to come to the front. Pass it to
+    // the running Lane, which shows the picker or starts the browser.
+    ULONG server = 0;
+    if (GetNamedPipeServerProcessId(pipe, &server)) {
+        AllowSetForegroundWindow(server);
+    }
+#endif
 
     QJsonObject payload;
     payload.insert(QStringLiteral("args"), QJsonArray::fromStringList(QCoreApplication::arguments()));
@@ -143,6 +219,13 @@ ForwardResult forwardToPrimary(const QString &path, QLockFile *claimLock = nullp
 
 QString singleInstanceSocketPath()
 {
+#ifdef Q_OS_WIN
+    // A pipe name. One per user and session, because each session has its own
+    // desktop to show the picker on.
+    DWORD session = 0;
+    ProcessIdToSessionId(GetCurrentProcessId(), &session);
+    return QStringLiteral("lane-%1-%2%3").arg(userSid()).arg(session).arg(qEnvironmentVariable("LANE_TEST_PIPE"));
+#else
     QString dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
     if (dir.isEmpty()) {
 #ifdef Q_OS_MACOS
@@ -173,6 +256,7 @@ QString singleInstanceSocketPath()
     }
 #endif
     return path;
+#endif
 }
 
 SingleInstance::SingleInstance(QObject *parent)
@@ -202,11 +286,11 @@ bool SingleInstance::claim()
     // together would both unlink and rebind, and the loser of that race
     // keeps listening on an unlinked inode that no client can ever
     // reach again. Serialize clear-and-bind across processes.
-    QLockFile lock(path + QLatin1String(".lock"));
+    QLockFile lock(lockPath(path));
     lock.setStaleLockTime(0); // A live owner's age never makes the lock stale.
     if (!lock.tryLock(kLockWaitMs)) {
-        fatal(QStringLiteral("Lane: could not take the single-instance claim lock at %1.lock (error %2)")
-                  .arg(path).arg(int(lock.error())));
+        fatal(QStringLiteral("Lane: could not take the single-instance claim lock at %1 (error %2)")
+                  .arg(lockPath(path)).arg(int(lock.error())));
     }
 
     // Re-probe under the lock: another instance may have finished
@@ -236,6 +320,18 @@ bool SingleInstance::claim()
     return true;
 }
 
+// Ends a connection after its ack. Closing a Windows pipe discards what the
+// client has not read yet, so there the client closes first.
+static void finishClient(QLocalSocket *socket)
+{
+    socket->flush();
+#ifdef Q_OS_WIN
+    QTimer::singleShot(kClientIdleTimeoutMs, socket, &QLocalSocket::abort);
+#else
+    socket->disconnectFromServer();
+#endif
+}
+
 void SingleInstance::handleNewConnection()
 {
     struct ClientState {
@@ -252,7 +348,7 @@ void SingleInstance::handleNewConnection()
             if (state->buffer.size() > kMaxPayloadBytes) {
                 state->handled = true;
                 socket->write(kAckError);
-                socket->disconnectFromServer();
+                finishClient(socket);
                 return;
             }
             if (end < 0) return;
@@ -262,15 +358,14 @@ void SingleInstance::handleNewConnection()
             const QJsonDocument doc = QJsonDocument::fromJson(state->buffer, &error);
             if (error.error != QJsonParseError::NoError || !doc.isObject() || !onMessage) {
                 socket->write(kAckError);
-                socket->disconnectFromServer();
+                finishClient(socket);
                 return;
             }
             // Acknowledge before dispatch: handleArgs can run a nested
             // event loop. Never touch the socket after onMessage, since
             // the nested loop may have processed its deferred deletion.
             socket->write(kAckOk);
-            socket->flush();
-            socket->disconnectFromServer();
+            finishClient(socket);
             onMessage(doc.object());
         };
         connect(socket, &QLocalSocket::readyRead, socket, readFrame);

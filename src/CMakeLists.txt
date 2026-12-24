@@ -52,6 +52,10 @@ elseif(LANE_MAC_DESKTOP)
     list(APPEND LANE_APP_SRCS
         app/platform/platform_macos.mm
     )
+elseif(LANE_WIN_DESKTOP)
+    list(APPEND LANE_APP_SRCS
+        app/platform/platform_windows.cpp
+    )
 endif()
 
 add_library(lane-app STATIC ${LANE_APP_SRCS})
@@ -65,6 +69,9 @@ qt_add_resources(lane-app "icons"
     BASE "${CMAKE_SOURCE_DIR}/data/icons"
     FILES ${LANE_ICON_FILES}
 )
+if(LANE_WIN_DESKTOP)
+    target_link_libraries(lane-app PRIVATE shlwapi)
+endif()
 if(LANE_KDE_DESKTOP)
     target_link_libraries(lane-app PRIVATE Qt6::DBus)
     # These defines gate code in lane-app sources (platform_linux.cpp's
@@ -101,7 +108,7 @@ if(LANE_KDE_DESKTOP)
     endif()
 endif()
 
-if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP)
+if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP OR LANE_WIN_DESKTOP)
 
     # UI module: local FormCard/Kirigami replacements, no KDE QML at
     # runtime. Static target so the app links it without a separate
@@ -190,12 +197,17 @@ if(LANE_KDE_DESKTOP)
     )
 
     install(TARGETS lane ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
-elseif(LANE_MAC_DESKTOP)
+elseif(LANE_MAC_DESKTOP OR LANE_WIN_DESKTOP)
     set(lane_SRCS
         app/main.cpp
     )
+    if(LANE_WIN_DESKTOP)
+        configure_file(${CMAKE_SOURCE_DIR}/data/windows/lane.rc.in ${CMAKE_BINARY_DIR}/lane.rc @ONLY)
+        list(APPEND lane_SRCS ${CMAKE_BINARY_DIR}/lane.rc)
+    endif()
 
-    qt_add_executable(lane MACOSX_BUNDLE ${lane_SRCS})
+    # Each keyword only has an effect on its own system.
+    qt_add_executable(lane MACOSX_BUNDLE WIN32 ${lane_SRCS})
     target_include_directories(lane PRIVATE ${CMAKE_BINARY_DIR})
     target_link_libraries(lane PRIVATE lane-app laneuiplugin)
 
@@ -229,16 +241,22 @@ elseif(LANE_MAC_DESKTOP)
             Qt6::Widgets
             Qt6::Network
             Qt6::Svg
-            "-framework AppKit"
-            "-framework UserNotifications"
-            "-framework ServiceManagement"
-            "-framework CoreServices"
     )
 
-    set_target_properties(lane PROPERTIES
-        MACOSX_BUNDLE_BUNDLE_NAME "Lane"
-        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/data/mac/Info.plist.in"
-        MACOSX_BUNDLE_GUI_IDENTIFIER "app.lane.Lane"
-    )
-    target_compile_definitions(lane PRIVATE LANE_MACOS_BUNDLE=1)
+    if(LANE_MAC_DESKTOP)
+        target_link_libraries(lane
+            PRIVATE
+                "-framework AppKit"
+                "-framework UserNotifications"
+                "-framework ServiceManagement"
+                "-framework CoreServices"
+        )
+
+        set_target_properties(lane PROPERTIES
+            MACOSX_BUNDLE_BUNDLE_NAME "Lane"
+            MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/data/mac/Info.plist.in"
+            MACOSX_BUNDLE_GUI_IDENTIFIER "app.lane.Lane"
+        )
+        target_compile_definitions(lane PRIVATE LANE_MACOS_BUNDLE=1)
+    endif()
 endif()
