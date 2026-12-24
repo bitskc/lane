@@ -11,7 +11,6 @@
 #include <QStandardPaths>
 #include <QTimer>
 
-#include <cstdlib>
 #include <memory>
 #ifdef Q_OS_MACOS
 #include <unistd.h>
@@ -54,22 +53,6 @@ constexpr int kWriteTimeoutMs = 2000;
 constexpr int kClientIdleTimeoutMs = 10000;
 // Hold the lock only for connect/remove/bind, never for delivery/ack.
 constexpr int kLockWaitMs = 5000;
-
-[[noreturn]] void fatal(const QString &message)
-{
-    qCritical("%s", qPrintable(message));
-    std::_Exit(1);
-}
-
-QString socketPath()
-{
-    const QString path = singleInstanceSocketPath();
-    if (path.isEmpty()) {
-        fatal(QStringLiteral("Lane: the instance socket path exceeds 103 bytes; refusing to pick a fallback"));
-    }
-    return path;
-}
-
 
 #ifdef Q_OS_WIN
 // The SID of the user Lane runs as, as text.
@@ -265,9 +248,20 @@ SingleInstance::SingleInstance(QObject *parent)
 {
 }
 
+bool SingleInstance::fail(const QString &message)
+{
+    qCritical("%s", qPrintable(message));
+    failure = message;
+    return false;
+}
+
 bool SingleInstance::claim()
 {
-    const QString path = socketPath();
+    QString path = singleInstanceSocketPath();
+    if (path.isEmpty()) {
+        return fail(QStringLiteral("Lane: the instance socket path exceeds 103 bytes; refusing to pick a fallback"));
+    }
+    path += socketSuffix;
 
     // Do not listen() first: QLocalServer unlinks and rebinds an
     // existing filesystem socket path without checking whether a live
@@ -275,8 +269,8 @@ bool SingleInstance::claim()
     // unlinked inode and makes it unreachable. Probe the path first.
     ForwardResult forwarded = forwardToPrimary(path, shiftHeld);
     if (forwarded == ForwardResult::Failed) {
-        fatal(QStringLiteral("Lane: could not safely forward this invocation via %1; "
-                              "refusing to replay it or replace the endpoint").arg(path));
+        return fail(QStringLiteral("Lane: could not safely forward this invocation via %1; "
+                                     "refusing to replay it or replace the endpoint").arg(path));
     }
     if (forwarded == ForwardResult::Forwarded) {
         return false;
@@ -290,8 +284,8 @@ bool SingleInstance::claim()
     QLockFile lock(lockPath(path));
     lock.setStaleLockTime(0); // A live owner's age never makes the lock stale.
     if (!lock.tryLock(kLockWaitMs)) {
-        fatal(QStringLiteral("Lane: could not take the single-instance claim lock at %1 (error %2)")
-                  .arg(lockPath(path)).arg(int(lock.error())));
+        return fail(QStringLiteral("Lane: could not take the single-instance claim lock at %1 (error %2)")
+                         .arg(lockPath(path)).arg(int(lock.error())));
     }
 
     // Re-probe under the lock: another instance may have finished
@@ -299,8 +293,8 @@ bool SingleInstance::claim()
     // must survive.
     forwarded = forwardToPrimary(path, shiftHeld, &lock);
     if (forwarded == ForwardResult::Failed) {
-        fatal(QStringLiteral("Lane: could not safely forward this invocation via %1; "
-                              "refusing to replay it or replace the endpoint").arg(path));
+        return fail(QStringLiteral("Lane: could not safely forward this invocation via %1; "
+                                     "refusing to replay it or replace the endpoint").arg(path));
     }
     if (forwarded == ForwardResult::Forwarded) {
         return false;
@@ -313,8 +307,8 @@ bool SingleInstance::claim()
     if (!m_server->listen(path)) {
         // The claim lock prevents another cooperating instance from
         // binding here. Never report a failed bind as a delivered URL.
-        fatal(QStringLiteral("Lane: could not listen on the single-instance socket at %1: %2")
-                  .arg(path, m_server->errorString()));
+        return fail(QStringLiteral("Lane: could not listen on the single-instance socket at %1: %2")
+                         .arg(path, m_server->errorString()));
     }
 
     connect(m_server, &QLocalServer::newConnection, this, &SingleInstance::handleNewConnection);

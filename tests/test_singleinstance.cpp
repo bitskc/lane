@@ -1,15 +1,22 @@
+#include <QApplication>
+#include <QClipboard>
 #include <QCoreApplication>
+#include <QDialog>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QLocalServer>
 #include <QLocalSocket>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSemaphore>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+#include <QTimer>
 
 #include <atomic>
 
@@ -21,6 +28,7 @@
 #endif
 
 #include "../src/app/ForwardedInvocation.h"
+#include "../src/app/HandoffNotice.h"
 #include "../src/app/SingleInstance.h"
 
 using namespace Lane;
@@ -61,6 +69,7 @@ public:
         }
         instance.shiftHeld = shiftHeld;
         claimed = instance.claim();
+        m_failure = instance.failure;
         if (claimed) {
             // Primary: serve forwarded payloads until the test stops us.
             exec();
@@ -77,12 +86,14 @@ public:
     QString token() const { return m_token; }
     int argCount() const { return m_args; }
     bool shift() const { return m_shift; }
+    QString failure() const { return m_failure; }
 
 private:
     QSemaphore *m_gate = nullptr;
     QString m_token;
     int m_args = 0;
     bool m_shift = false;
+    QString m_failure;
 };
 
 QByteArray frameFor(const QJsonObject &payload)
@@ -129,6 +140,7 @@ private Q_SLOTS:
         qunsetenv("XDG_RUNTIME_DIR");
         QFile::remove(socketPath());
         QFile::remove(socketPath() + QStringLiteral(".lock"));
+        QFile::remove(socketPath() + QStringLiteral("-notice.lock"));
     }
 
     void primaryClaimsAndHolds()
@@ -233,6 +245,62 @@ private Q_SLOTS:
 
         winner.quit();
         QVERIFY(winner.wait(5000));
+    }
+
+    // Hung, or not ours: it takes the connection and never answers. The caller
+    // gets the reason back instead of the process ending with the link.
+    void silentPrimaryIsReportedToTheCaller()
+    {
+        QLocalServer silent;
+        QVERIFY(silent.listen(socketPath()));
+
+        ClaimRunner second;
+        second.start();
+        QTRY_VERIFY_WITH_TIMEOUT(second.done.load(), 30000);
+        QVERIFY(second.wait(5000));
+        QVERIFY(!second.claimed.load());
+        QVERIFY(!second.failure().isEmpty());
+    }
+
+    void handoffLinksAreTheLinksOfACommandLine()
+    {
+        QCOMPARE(handoffLinks({QStringLiteral("lane"), QStringLiteral("--pick"), QStringLiteral("https://a.example/"),
+                               QStringLiteral("lane://open?url=https%3A%2F%2Fb.example%2F")}),
+                 (QStringList{QStringLiteral("https://a.example/"), QStringLiteral("https://b.example/")}));
+    }
+
+    // One window: a later failure adds its link to it, and Copy takes them all.
+    void noticeGathersLaterLinks()
+    {
+        const QString first = QStringLiteral("https://a.example/");
+        const QString later = QStringLiteral("https://b.example/");
+        QLocalSocket client;
+        QString shown;
+        QString copied;
+        QTimer::singleShot(0, this, [&] {
+            client.connectToServer(socketPath() + QStringLiteral("-notice"));
+            QVERIFY(client.waitForConnected(1000));
+            QJsonObject payload;
+            payload.insert(QStringLiteral("args"), QJsonArray{QStringLiteral("lane"), later});
+            client.write(frameFor(payload));
+            client.flush();
+        });
+        QTimer::singleShot(1000, this, [&] {
+            QWidget *dialog = QApplication::activeModalWidget();
+            QVERIFY(dialog);
+            shown = dialog->findChild<QPlainTextEdit *>()->toPlainText();
+            for (QPushButton *button : dialog->findChildren<QPushButton *>()) {
+                if (button->text() == QLatin1String("Copy link")) {
+                    button->click();
+                }
+            }
+            copied = QGuiApplication::clipboard()->text();
+            dialog->close();
+        });
+        showHandoffNotice({QStringLiteral("lane"), first});
+        const QString both = first + QLatin1Char('\n') + later;
+        QCOMPARE(shown, both);
+        QCOMPARE(copied, both);
     }
 
 #ifndef Q_OS_WIN // a pipe goes away with its process
