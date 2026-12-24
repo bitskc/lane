@@ -605,6 +605,8 @@ private Q_SLOTS:
         sql(QStringLiteral("UPDATE Profiles SET name='Work' WHERE name='Job'")); // not left locked
         QCOMPARE(rows(), all);
         closeWriter();
+        QFile::remove(dbFile + QStringLiteral("-wal"));
+        QFile::remove(dbFile + QStringLiteral("-shm"));
 
         // Anything unreadable falls back to what profiles.ini says.
         const QStringList iniOnly{QStringLiteral("aaaa.default-release=Original profile*"), QStringLiteral("eeee.extra=extra")};

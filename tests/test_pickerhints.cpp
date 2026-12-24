@@ -224,6 +224,18 @@ void PickerHintsTest::questionMarkListsEveryAction()
     }
 
     // Private window has no other control, so its row in the list must work.
+    // It acts on the current row, which must be the seeded one: on macOS the
+    // real installed browsers come first and would be launched.
+    QObject *list = window->findChild<QObject *>(QStringLiteral("pickerList"));
+    QVERIFY(list);
+    int customRow = -1;
+    for (int i = 0; i < c.pickerModel()->rowCount(); ++i) {
+        if (c.pickerModel()->targetAt(i).id == QLatin1String("custom:test-browser")) {
+            customRow = i;
+        }
+    }
+    QVERIFY(customRow >= 0);
+    QVERIFY(list->setProperty("currentIndex", customRow));
     auto *button = window->findChild<QQuickItem *>(QStringLiteral("keysButton"));
     QVERIFY(button);
     QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene({button->width() / 2, button->height() / 2}).toPoint());
