@@ -82,7 +82,8 @@ bool RuleModel::setData(const QModelIndex &index, const QVariant &value, int rol
 
 Qt::ItemFlags RuleModel::flags(const QModelIndex &index) const
 {
-    return QAbstractListModel::flags(index) | Qt::ItemIsEditable;
+    const Qt::ItemFlags base = QAbstractListModel::flags(index);
+    return index.isValid() ? base | Qt::ItemIsEditable : base;
 }
 
 QHash<int, QByteArray> RuleModel::roleNames() const

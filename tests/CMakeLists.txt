@@ -43,6 +43,10 @@ add_executable(test_targetmodel test_targetmodel.cpp ${CMAKE_SOURCE_DIR}/src/app
 target_link_libraries(test_targetmodel PRIVATE lane-core Qt6::Test)
 add_test(NAME test_targetmodel COMMAND test_targetmodel)
 
+add_executable(test_rulemodel test_rulemodel.cpp ${CMAKE_SOURCE_DIR}/src/app/RuleModel.cpp)
+target_link_libraries(test_rulemodel PRIVATE lane-core Qt6::Test)
+add_test(NAME test_rulemodel COMMAND test_rulemodel)
+
 add_executable(test_autostart test_autostart.cpp ${CMAKE_SOURCE_DIR}/src/app/Autostart.cpp)
 target_link_libraries(test_autostart PRIVATE lane-core Qt6::Test)
 add_test(NAME test_autostart COMMAND test_autostart)
@@ -72,6 +76,10 @@ if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP)
     add_executable(test_urlevents test_urlevents.cpp ${CMAKE_SOURCE_DIR}/src/app/UrlEventFilter.cpp)
     target_link_libraries(test_urlevents PRIVATE lane-core Qt6::Test Qt6::Gui)
     add_test(NAME test_urlevents COMMAND test_urlevents)
+
+    add_executable(test_crashlog test_crashlog.cpp ${CMAKE_SOURCE_DIR}/src/app/CrashLog.cpp)
+    target_link_libraries(test_crashlog PRIVATE lane-core Qt6::Test)
+    add_test(NAME test_crashlog COMMAND test_crashlog)
 
     add_executable(test_notifymap test_notifymap.cpp)
     target_link_libraries(test_notifymap PRIVATE lane-core Qt6::Test)
@@ -140,4 +148,6 @@ if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP)
     lane_add_qml_test(test_firstrun)
     lane_add_qml_test(test_pickerhints)
     lane_add_qml_test(test_remembered)
+    # openUrl and argv through routing, picker and hold to a child process.
+    lane_add_qml_test(test_clickpath)
 endif()
