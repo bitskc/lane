@@ -21,3 +21,7 @@ The UI SHALL use the Fusion Qt Quick Controls style for its widgets and SHALL ta
 #### Scenario: Icon missing from the theme
 - **WHEN** the system icon theme has no icon by the requested name
 - **THEN** Lane draws its own symbol in the text color instead of a blank gap
+
+#### Scenario: Semantic text contrast
+- **WHEN** a warning or error text is shown on a light or dark window background
+- **THEN** its contrast is at least 4.5:1
