@@ -8,6 +8,8 @@
 #include <QList>
 #include <QMap>
 
+#include <optional>
+
 namespace Lane
 {
 
@@ -213,6 +215,9 @@ struct Config {
     // customTargets entries refused at load. Never offered or launched, only
     // written back, so a stricter rule does not delete what the user wrote.
     QJsonArray refusedTargets;
+    // Manual steps of the first-run checklist already done. Present only while
+    // the checklist is showing, so a config that predates it never gets one.
+    std::optional<QStringList> firstRunSteps;
     // Off by default: Activity-scoped rules and activityDefaults only
     // take effect when the user opts in and a current Plasma Activity is
     // known (the Controller stamps Click::activityId/activityName only

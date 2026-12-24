@@ -81,6 +81,11 @@ Controller::Controller(QObject *parent)
     m_expandingDelay.setInterval(150);
     connect(&m_expandingDelay, &QTimer::timeout, this, &Controller::showExpanding);
     reload();
+    if (m_firstRun) {
+        // Saved at once, so quitting half way does not lose the checklist.
+        m_config.firstRunSteps = QStringList();
+        persist();
+    }
 #ifdef Q_OS_MACOS
     // App icon stays the color highway SVG (Info.plist / .icns). The status
     // item uses a separate monochrome road glyph so setIsMask stays readable
@@ -1410,6 +1415,26 @@ void Controller::hidePicker()
     if (m_pickerWindow) {
         m_pickerWindow->hide();
     }
+}
+
+void Controller::completeFirstRunStep(const QString &step)
+{
+    if (!m_config.firstRunSteps || m_config.firstRunSteps->contains(step)) {
+        return;
+    }
+    m_config.firstRunSteps->append(step);
+    persist();
+    Q_EMIT settingsChanged();
+}
+
+void Controller::endFirstRunChecklist()
+{
+    if (!m_config.firstRunSteps) {
+        return;
+    }
+    m_config.firstRunSteps.reset();
+    persist();
+    Q_EMIT settingsChanged();
 }
 
 void Controller::maybeFirstRunSettings()

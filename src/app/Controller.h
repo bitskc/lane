@@ -73,6 +73,8 @@ class Controller : public QObject
     Q_PROPERTY(bool showUrl READ showUrl WRITE setShowUrl NOTIFY settingsChanged)
     Q_PROPERTY(QString defaultTargetId READ defaultTargetId WRITE setDefaultTargetId NOTIFY settingsChanged)
     Q_PROPERTY(int targetCount READ targetCount NOTIFY settingsChanged)
+    Q_PROPERTY(bool firstRunChecklist READ firstRunChecklist NOTIFY settingsChanged)
+    Q_PROPERTY(QStringList firstRunSteps READ firstRunSteps NOTIFY settingsChanged)
     Q_PROPERTY(QStringList targetIds READ targetIds NOTIFY settingsChanged)
     Q_PROPERTY(QStringList targetNames READ targetNames NOTIFY settingsChanged)
     // Empty unless the chosen fallback target is turned off.
@@ -248,6 +250,11 @@ public:
     // Test seam, not a QML API: the flag is otherwise only observable by
     // whether Settings happens to open.
     bool firstRunPending() const { return m_firstRun; }
+    bool firstRunChecklist() const { return m_config.firstRunSteps.has_value(); }
+    QStringList firstRunSteps() const { return m_config.firstRunSteps.value_or(QStringList()); }
+    Q_INVOKABLE void completeFirstRunStep(const QString &step);
+    // Done or skipped: the checklist does not come back.
+    Q_INVOKABLE void endFirstRunChecklist();
     QWindow *settingsWindow() const { return m_settingsWindow; }
     QWindow *pickerWindow() const { return m_pickerWindow; }
     Q_INVOKABLE void hideTarget(const QString &id, bool hidden);

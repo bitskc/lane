@@ -213,6 +213,12 @@ inside an `ext+container:name=...&url=...` query value rather than
 passed on its own. You don't need to do anything with this when
 writing a rule; just set `targetId` to the container's ID.
 
+### firstRunSteps
+
+Written only for a new install, while the first-run checklist is on the
+Overview page. Do not add it to an existing config. Removing it dismisses the
+checklist.
+
 ### hiddenBrowsers
 
 Array of browsers that are turned off as a whole. Every profile,

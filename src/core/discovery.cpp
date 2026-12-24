@@ -1763,6 +1763,27 @@ QList<Target> discoverTargets(const DiscoveryPaths &paths)
     return out;
 }
 
+QString desktopEntryName(const QStringList &dirs, const QString &desktopId)
+{
+    for (const QString &dir : dirs) {
+        QFile f(QDir(dir).filePath(desktopId));
+        if (!f.open(QIODevice::ReadOnly)) {
+            continue;
+        }
+        bool inEntry = false;
+        while (!f.atEnd()) {
+            const QString line = QString::fromUtf8(f.readLine()).trimmed();
+            if (line.startsWith(QLatin1Char('['))) {
+                inEntry = line == QLatin1String("[Desktop Entry]");
+            } else if (inEntry && line.startsWith(QLatin1String("Name="))) {
+                return line.mid(5);
+            }
+        }
+        break; // the first directory that has the file wins
+    }
+    return desktopId.endsWith(QLatin1String(".desktop")) ? desktopId.chopped(8) : desktopId;
+}
+
 QList<Target> applyConfigToTargets(QList<Target> targets, const Config &config)
 {
     QSet<QString> hidden(config.hiddenTargetIds.begin(), config.hiddenTargetIds.end());

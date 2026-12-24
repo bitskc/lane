@@ -108,6 +108,13 @@
             },
             "description": "Target IDs hidden from the picker"
         },
+        "firstRunSteps": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Steps done in the first-run checklist. Present only while the checklist shows on the Overview page; delete it to dismiss the list"
+        },
         "hiddenBrowsers": {
             "type": "array",
             "items": {
