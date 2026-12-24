@@ -1,0 +1,3 @@
+- [x] Keep the last 10 links in memory and list them in the tray
+- [x] Clear entry, `recentLinks` setting, schema and docs
+- [x] Test: labels, blocked, not saved, reopen, clear, off

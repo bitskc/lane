@@ -100,6 +100,14 @@ else (a browser opens its own new window, an editor extends the selection), so
 the link never reaches Lane there. Linux cannot do this: Wayland does not let
 a background app see which keys are down.
 
+### Open a recent link again
+
+"Recent links" in the tray menu lists the last 10 links, newest first.
+Choosing one shows the picker for it. The list shows the address without user
+name or query string, is kept in memory only and is gone when Lane quits.
+"Clear" empties it, and Preferences can turn it off. Blocked links are not
+listed, and a link opened in a private window is left out or removed.
+
 ### Stop a silent open
 
 When "Pause before opening" is enabled in Preferences, Lane shows a hold

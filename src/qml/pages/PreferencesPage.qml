@@ -100,6 +100,13 @@ LaneUi.ScrollableFormPage {
             checked: controller.activityRoutingEnabled
             onToggled: controller.activityRoutingEnabled = checked
         }
+        LaneUi.FormDelegateSeparator {}
+        LaneUi.FormSwitchDelegate {
+            text: "Recent links in the tray menu"
+            description: "The last 10 links, kept in memory only. Links opened in a private window are left out. Turning this off clears the list."
+            checked: controller.recentLinks
+            onToggled: controller.recentLinks = checked
+        }
     }
 
     LaneUi.FormHeader {

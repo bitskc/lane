@@ -49,6 +49,7 @@ Top-level keys:
   "pickerPolicy": "no-rule",
   "closeOnFocusLoss": true,
   "showUrl": true,
+  "recentLinks": true,
   "toast": true,
   "unwrapO365": true,
   "unshorten": true,

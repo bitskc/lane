@@ -104,6 +104,8 @@ Controller::Controller(QObject *parent)
     // Clipboard open is the first entry so the hot path stays at the top.
     auto *clipAction = menu->addAction(QStringLiteral("Open clipboard URL"),
                                        this, [this]() { openClipboardUrl(); });
+    m_recentMenu = menu->addMenu(QStringLiteral("Recent links"));
+    updateRecentMenu();
     menu->addAction(QStringLiteral("Settings"), this, &Controller::openSettings);
     // Read the clipboard only when the menu opens. Change signals do not
     // reach an unfocused app on Plasma Wayland or macOS, and a read without a
@@ -493,6 +495,70 @@ void Controller::setShowUrl(bool on)
     Q_EMIT settingsChanged();
 }
 
+void Controller::setRecentLinks(bool on)
+{
+    m_config.recentLinks = on;
+    persist();
+    updateRecentMenu();
+    Q_EMIT settingsChanged();
+}
+
+void Controller::rememberRecent(const QString &url, const QString &shown)
+{
+    if (!m_config.recentLinks) {
+        return;
+    }
+    // Host and path only: user info and query strings often carry secrets.
+    QString label = QUrl(shown).toDisplayString(QUrl::RemoveScheme | QUrl::RemoveUserInfo | QUrl::RemoveQuery
+                                                | QUrl::RemoveFragment);
+    if (label.startsWith(QLatin1String("//"))) {
+        label.remove(0, 2);
+    }
+    if (label.size() > 60) {
+        label = label.left(40) + QChar(0x2026) + label.right(19);
+    }
+    m_recent.removeIf([&url](const Recent &r) { return r.url == url; });
+    m_recent.prepend({url, label});
+    if (m_recent.size() > 10) {
+        m_recent.removeLast();
+    }
+    updateRecentMenu();
+}
+
+void Controller::forgetRecent(const QString &url)
+{
+    if (m_recent.removeIf([&url](const Recent &r) { return r.url == url; })) {
+        updateRecentMenu();
+    }
+}
+
+void Controller::updateRecentMenu()
+{
+    if (!m_config.recentLinks) {
+        m_recent.clear();
+    }
+    if (!m_recentMenu) {
+        return; // the constructor loads the config before it builds the tray
+    }
+    m_recentMenu->clear();
+    for (const Recent &r : std::as_const(m_recent)) {
+        // "&&" is a literal ampersand; a single one would mark a mnemonic.
+        QString text = r.label;
+        text.replace(QLatin1Char('&'), QLatin1String("&&"));
+        m_recentMenu->addAction(text, this, [this, url = r.url] {
+            // Queued: opening it rebuilds the menu this action belongs to.
+            QMetaObject::invokeMethod(this, [this, url] { openUrl(url, true); }, Qt::QueuedConnection);
+        });
+    }
+    m_recentMenu->addSeparator();
+    m_recentMenu->addAction(QStringLiteral("Clear"), this, [this] {
+        m_recent.clear();
+        QMetaObject::invokeMethod(this, &Controller::updateRecentMenu, Qt::QueuedConnection);
+    });
+    m_recentMenu->menuAction()->setVisible(m_config.recentLinks);
+    m_recentMenu->setEnabled(!m_recent.isEmpty());
+}
+
 void Controller::setDefaultTargetId(const QString &id)
 {
     m_config.defaultTargetId = id;
@@ -863,6 +929,9 @@ void Controller::finishClick(Click click)
     m_alwaysForHost = false;
 
     const Decision d = route(m_click, m_targets, m_config);
+    if (d.reason != QLatin1String("blocked")) {
+        rememberRecent(m_click.originalUrl, m_click.matchUrl);
+    }
 
     m_destinationLadder = Lane::destinationLadder(m_click.matchUrl);
     const Target *suggested = d.action == Decision::Action::Launch ? &d.target : nullptr;
@@ -1341,6 +1410,7 @@ void Controller::reload()
 {
     m_config = loadConfig(m_configPath);
     m_config.autostart = platform()->autostartEnabled();
+    updateRecentMenu();
     m_targets = applyConfigToTargets(discoverTargets(defaultDiscoveryPaths()), m_config);
     if (m_config.defaultTargetId.isEmpty()) {
         if (const Target *t = defaultTarget(m_targets, m_config)) {
@@ -1470,6 +1540,9 @@ void Controller::launch(const Target &target, const QString &reason, const QStri
     // d.target from an existing Target (router.cpp), and the only callers
     // of launch() -- applyDecision() and requestActivationAndLaunch() --
     // pass that already-resolved target through unchanged.
+    if (target.incognito) {
+        forgetRecent(click.originalUrl); // a private visit leaves no trace
+    }
     if (!isSafeOpenUrl(click.openUrl)) {
         notifyBlocked();
         return;

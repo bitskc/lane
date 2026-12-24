@@ -15,6 +15,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QAction>
+#include <QMenu>
 #include <QQuickItem>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -220,6 +222,78 @@ private Q_SLOTS:
         QVERIFY(visible(c.pickerWindow()));
         QTest::qWait(200);
         QVERIFY(launched().isEmpty());
+    }
+
+    void recentLinksListWhatWasOpenedWithoutSecrets()
+    {
+        Controller c;
+        const auto entries = [&c] {
+            QStringList texts;
+            for (const QAction *a : c.recentMenu()->actions()) {
+                if (!a->isSeparator()) {
+                    texts << a->text();
+                }
+            }
+            return texts;
+        };
+        QVERIFY(!c.recentMenu()->isEnabled());
+
+        c.openUrl(QStringLiteral("https://rule.example/a?token=hunter2#frag"));
+        c.openUrl(QStringLiteral("https://user:hunter2@blocked.example/"));
+        c.openUrl(QStringLiteral("https://other.example/b"));
+        const QStringList both{QStringLiteral("other.example/b"), QStringLiteral("rule.example/a"),
+                               QStringLiteral("Clear")};
+        QCOMPARE(entries(), both);
+
+        QFile config(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                     + QStringLiteral("/lane/config.json"));
+        c.setCloseOnFocusLoss(true); // saves the config
+        QVERIFY(config.open(QIODevice::ReadOnly));
+        QVERIFY(!config.readAll().contains("rule.example/a"));
+
+        c.pickerWindow()->hide();
+        QTRY_COMPARE(launched().size(), 1);
+        c.recentMenu()->actions().at(1)->trigger();
+        QTRY_VERIFY(visible(c.pickerWindow()));
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://rule.example/a?token=hunter2#frag"));
+        QCOMPARE(entries().first(), QStringLiteral("rule.example/a"));
+
+        c.recentMenu()->actions().last()->trigger();
+        QTRY_COMPARE(entries(), QStringList{QStringLiteral("Clear")});
+        c.openUrl(QStringLiteral("https://other.example/c"));
+        c.setRecentLinks(false);
+        QCOMPARE(entries(), QStringList{QStringLiteral("Clear")});
+        QVERIFY(!c.recentMenu()->menuAction()->isVisible());
+        c.openUrl(QStringLiteral("https://other.example/d"));
+        QCOMPARE(entries(), QStringList{QStringLiteral("Clear")});
+    }
+
+    void privateLaunchesLeaveNoRecentLink()
+    {
+        Controller c;
+        const auto listed = [&c] { return c.recentMenu()->actions().size() - 2; }; // separator, Clear
+        const QString link = QStringLiteral("https://other.example/a?utm_source=x");
+        c.openUrl(link); // ordinary open first
+        c.pickId(QStringLiteral("custom:fake"));
+        QTRY_COMPARE(launched().size(), 1);
+        QCOMPARE(listed(), 1);
+
+        for (auto &t : c.m_targets) {
+            t.incognito = true;
+        }
+        // Alt+P from the picker.
+        c.openUrl(link);
+        c.pickPrivate(QStringLiteral("custom:fake"));
+        QTRY_COMPARE(listed(), 0);
+        // A rule whose target is private.
+        c.openUrl(QStringLiteral("https://rule.example/secret"));
+        QTRY_COMPARE(listed(), 0);
+        // "Open original".
+        c.openUrl(link, /*forcePicker=*/true);
+        c.pickOriginal(QStringLiteral("custom:fake"));
+        QTRY_COMPARE(listed(), 0);
+        // Every browser has written, so none spills into the next test.
+        QTRY_COMPARE(launched().size(), 4);
     }
 
     void pickerOffersTheOriginalLink()

@@ -192,6 +192,7 @@ struct Config {
     PickerPolicy pickerPolicy = PickerPolicy::NoRule;
     bool closeOnFocusLoss = true;
     bool showUrl = true;
+    bool recentLinks = true; // the list itself is never saved
     bool toast = true;
     bool unwrapO365 = true;
     bool unshorten = true;

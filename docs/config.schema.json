@@ -32,6 +32,11 @@
             "default": true,
             "description": "Show the full URL in the picker"
         },
+        "recentLinks": {
+            "type": "boolean",
+            "default": true,
+            "description": "List the last 10 links in the tray menu. The list is held in memory only and never saved"
+        },
         "toast": {
             "type": "boolean",
             "default": true,
