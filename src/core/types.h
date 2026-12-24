@@ -78,6 +78,13 @@ struct Target {
     QColor color;
     QString customName;
     bool hidden = false;
+    // The installed browser a "browser:" target came from (the desktop app
+    // id) and that app's icon. Set by discovery, never written to config.json.
+    QString browserId;
+    QString browserIcon;
+    // browserId is in hiddenBrowsers. `hidden` is set too; this one also
+    // takes the row out of the Settings lists.
+    bool browserHidden = false;
     bool isBrowserDefault = false;
     bool incognito = false;
     bool frameless = false;
@@ -190,6 +197,9 @@ struct Config {
     bool autostart = false;
     QString defaultTargetId;
     QStringList hiddenTargetIds;
+    // Browsers turned off as a whole, by Target::browserId. Kept apart from
+    // hiddenTargetIds so turning one back on restores the per-row choices.
+    QStringList hiddenBrowsers;
     QList<Rule> rules;
     QStringList targetOrder;
     QMap<QString, QString> targetAliases;

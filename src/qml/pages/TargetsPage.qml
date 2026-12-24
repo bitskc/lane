@@ -34,7 +34,7 @@ LaneUi.ScrollableFormPage {
     }
 
     function totalMatchCount() {
-        return matchCount(allModel) + matchCount(privateModel)
+        return matchCount(browserModel) + matchCount(allModel) + matchCount(privateModel)
     }
 
     LaneUi.RenameQueue {
@@ -44,6 +44,7 @@ LaneUi.ScrollableFormPage {
 
     LaneUi.ModelSync { id: modelSync }
 
+    ListModel { id: browserModel }
     ListModel { id: allModel }
     ListModel { id: privateModel }
 
@@ -208,7 +209,52 @@ LaneUi.ScrollableFormPage {
         }
     }
 
+    Component {
+        id: browserDelegate
+        QQC.ItemDelegate {
+            width: browserList.width
+            height: page.matchesSearch(model.name, "") ? page.rowHeight : 0
+            visible: height > 0
+            horizontalPadding: LaneUi.Theme.horizontalPadding
+            verticalPadding: 0
+            contentItem: RowLayout {
+                spacing: LaneUi.Theme.largeSpacing
+                LaneUi.LaneIcon {
+                    iconName: model.iconName
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                    Layout.alignment: Qt.AlignVCenter
+                }
+                ColumnLayout {
+                    spacing: 0
+                    Layout.fillWidth: true
+                    QQC.Label {
+                        text: model.name
+                        font.pointSize: 13
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                    QQC.Label {
+                        text: model.detail
+                        font.pointSize: 11
+                        opacity: 0.7
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
+                QQC.Switch {
+                    objectName: "browser-" + model.browserId
+                    checked: !model.hidden
+                    Accessible.name: "Use " + model.name + ", " + model.detail
+                    onToggled: controller.hideBrowser(model.browserId, !checked)
+                    Layout.alignment: Qt.AlignVCenter
+                }
+            }
+        }
+    }
+
     function syncModels() {
+        modelSync.sync(browserModel, controller.targetModel.browsers(), "browserId")
         modelSync.sync(allModel, controller.targetModel.orderableTargets(), "targetId")
         modelSync.sync(privateModel, controller.targetModel.incognitoTargets(), "targetId")
     }
@@ -262,8 +308,41 @@ LaneUi.ScrollableFormPage {
             text: "Fallback target"
             description: "Used when Lane does not ask and no rule matches"
             model: controller.targetNames
-            currentIndex: Math.max(0, controller.targetIds.indexOf(controller.defaultTargetId))
+            currentIndex: controller.fallbackNotice.length > 0
+                ? -1 : Math.max(0, controller.targetIds.indexOf(controller.defaultTargetId))
             onActivated: controller.defaultTargetId = controller.targetIds[currentIndex]
+        }
+        LaneUi.FormTextDelegate {
+            visible: controller.fallbackNotice.length > 0
+            text: controller.fallbackNotice
+        }
+    }
+
+    LaneUi.FormHeader {
+        visible: browserModel.count > 0
+        title: "Browsers"
+    }
+    QQC.Label {
+        visible: browserModel.count > 0
+        text: "Turn a browser off to remove all of its profiles, containers and private windows from Lane."
+        font.pointSize: 12
+        opacity: 0.8
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
+        Layout.leftMargin: LaneUi.Theme.largeSpacing
+        Layout.rightMargin: LaneUi.Theme.largeSpacing
+        Layout.bottomMargin: LaneUi.Theme.smallSpacing
+    }
+    LaneUi.FormCard {
+        visible: page.matchCount(browserModel) > 0
+        ListView {
+            id: browserList
+            model: browserModel
+            interactive: false
+            spacing: 0
+            Layout.fillWidth: true
+            implicitHeight: contentHeight
+            delegate: browserDelegate
         }
     }
 

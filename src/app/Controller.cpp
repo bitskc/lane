@@ -513,6 +513,18 @@ QStringList Controller::targetNames() const
     return names;
 }
 
+QString Controller::fallbackNotice() const
+{
+    const Target *chosen = findTarget(m_targets, m_config.defaultTargetId);
+    if (!chosen || !chosen->hidden) {
+        return {};
+    }
+    const Target *used = defaultTarget(m_targets, m_config);
+    const QString off = chosen->displayName() + QStringLiteral(" is turned off, so it is not used as the fallback. ");
+    return used ? QString(off + QStringLiteral("Lane uses ") + used->displayName() + QStringLiteral(" instead."))
+                : QString(off + QStringLiteral("There is nothing else to fall back to."));
+}
+
 QStringList Controller::rememberedHosts() const
 {
     return m_config.remembered.keys();
@@ -979,6 +991,18 @@ void Controller::hideTarget(const QString &id, bool hidden)
     // Hiding cannot change what is installed, so reapply config onto the
     // already-discovered list instead of re-scanning every desktop file,
     // Gecko profile, Chromium Local State, and PWA manifest again.
+    m_targets = applyConfigToTargets(m_targets, m_config);
+    m_targetModel->setTargets(m_targets);
+    Q_EMIT settingsChanged();
+}
+
+void Controller::hideBrowser(const QString &browserId, bool hidden)
+{
+    m_config.hiddenBrowsers.removeAll(browserId);
+    if (hidden) {
+        m_config.hiddenBrowsers.append(browserId);
+    }
+    persist();
     m_targets = applyConfigToTargets(m_targets, m_config);
     m_targetModel->setTargets(m_targets);
     Q_EMIT settingsChanged();

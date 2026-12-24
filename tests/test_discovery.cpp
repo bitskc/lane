@@ -760,6 +760,38 @@ private Q_SLOTS:
         QCOMPARE(result, QStringList({QStringLiteral("brave"), QStringLiteral("firefox"), QStringLiteral("zen")}));
     }
 
+    // A turned-off browser hides every row it has, by browserId and not by
+    // parsing ids, and keeps its rows' places out of a reorder.
+    void hiddenBrowserHidesItsRowsAndKeepsTheirSlots()
+    {
+        const auto row = [](const char *id, const char *browser) {
+            Target t;
+            t.id = QString::fromLatin1(id);
+            t.browserId = QString::fromLatin1(browser);
+            return t;
+        };
+        const QList<Target> targets = {row("browser:macapp:x:default", "macapp:x"), row("browser:ff:a", "ff"),
+                                       row("browser:ff:a:container:1", "ff"), row("browser:ch:Default", "ch")};
+        Config cfg;
+        cfg.hiddenBrowsers = {QStringLiteral("ff")};
+        cfg.hiddenTargetIds = {QStringLiteral("browser:ch:Default")};
+        auto result = applyConfigToTargets(targets, cfg);
+        QVERIFY(!result.at(0).hidden);
+        QVERIFY(result.at(1).hidden && result.at(1).browserHidden);
+        QVERIFY(result.at(2).hidden && result.at(2).browserHidden);
+        QVERIFY(result.at(3).hidden && !result.at(3).browserHidden);
+
+        // Index 1 counts only the rows the list shows.
+        QCOMPARE(moveIdAmongSiblings(result, QStringLiteral("browser:macapp:x:default"), 1),
+                 (QStringList{QStringLiteral("browser:ch:Default"), QStringLiteral("browser:ff:a"),
+                              QStringLiteral("browser:ff:a:container:1"), QStringLiteral("browser:macapp:x:default")}));
+
+        cfg.hiddenBrowsers.clear();
+        result = applyConfigToTargets(result, cfg);
+        QVERIFY(!result.at(1).hidden && !result.at(2).hidden && !result.at(1).browserHidden);
+        QVERIFY(result.at(3).hidden);
+    }
+
     void nativeExecFlagsDoNotLeakIntoArgv()
     {
         // Regression for issue #12: a native Exec= line's own flags must

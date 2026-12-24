@@ -108,6 +108,13 @@
             },
             "description": "Target IDs hidden from the picker"
         },
+        "hiddenBrowsers": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Browsers turned off as a whole, by desktop app id"
+        },
         "remembered": {
             "type": "object",
             "description": "Destination key to target ID. Keys are host or host/path (e.g. github.com/bitskc).",
