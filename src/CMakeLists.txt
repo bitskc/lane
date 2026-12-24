@@ -37,6 +37,8 @@ set(LANE_APP_SRCS
     app/ThemeIconProvider.cpp
     app/ThemeIconProvider.h
     app/SingleInstance.cpp
+    app/HandoffNotice.cpp
+    app/HandoffNotice.h
     app/UrlEventFilter.cpp
     app/CrashLog.cpp
     app/DefaultBrowserWatcher.cpp   # safe on macOS: only enabled when

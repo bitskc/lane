@@ -2,6 +2,7 @@
 #include "app/CrashLog.h"
 #include "app/ForwardedInvocation.h"
 #include "app/platform/platform.h"
+#include "app/HandoffNotice.h"
 #include "app/SingleInstance.h"
 #ifdef Q_OS_MACOS
 #include "app/UrlEventFilter.h"
@@ -239,7 +240,14 @@ int main(int argc, char **argv)
     Lane::SingleInstance instance;
     instance.shiftHeld = shift;
     if (!instance.claim()) {
-        return 0;
+        if (instance.failure.isEmpty()) {
+            return 0;
+        }
+        // A background start has no link and nobody waiting for it.
+        if (!parser.isSet(daemonOpt)) {
+            Lane::showHandoffNotice(QCoreApplication::arguments());
+        }
+        return 1;
     }
 
 #ifdef Q_OS_MACOS

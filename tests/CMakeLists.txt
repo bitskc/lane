@@ -74,8 +74,9 @@ add_test(NAME test_watchdog COMMAND test_watchdog)
 # source directly. It is cross-platform (XDG_RUNTIME_DIR on Linux,
 # confstr temp dir on macOS).
 if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP OR LANE_WIN_DESKTOP)
-    add_executable(test_singleinstance test_singleinstance.cpp ${CMAKE_SOURCE_DIR}/src/app/SingleInstance.cpp)
-    target_link_libraries(test_singleinstance PRIVATE lane-core Qt6::Test Qt6::Network)
+    add_executable(test_singleinstance test_singleinstance.cpp ${CMAKE_SOURCE_DIR}/src/app/SingleInstance.cpp
+        ${CMAKE_SOURCE_DIR}/src/app/HandoffNotice.cpp)
+    target_link_libraries(test_singleinstance PRIVATE lane-core Qt6::Test Qt6::Network Qt6::Widgets)
     add_test(NAME test_singleinstance COMMAND test_singleinstance)
 
     # UrlEventFilter is a QObject-only filter; the test feeds it fake

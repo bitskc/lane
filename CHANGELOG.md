@@ -141,6 +141,10 @@ version is 0, minor releases may still contain breaking changes.
 - Browsers & apps follows the system font size like the other settings pages,
   its lists sit in the same bordered cards, and a name too long for its row ends
   in an ellipsis and shows in full on hover.
+- When the Lane that is already running does not take a link, a window now says
+  so and keeps the link for you to copy. It used to vanish without a word.
+  Lane opens no browser by itself.
+
 - Long destination names show their start, and the section arrows under
   Browsers & apps are drawn on macOS and Windows.
 
