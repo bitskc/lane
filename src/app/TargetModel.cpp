@@ -210,6 +210,9 @@ QVariantList TargetModel::browsers() const
         QVariantMap m;
         m[QStringLiteral("browserId")] = b.id;
         m[QStringLiteral("name")] = b.name;
+        // The page's search reads this on every list; a row without the role
+        // makes the card's visible binding loop.
+        m[QStringLiteral("discoveredName")] = b.name;
         m[QStringLiteral("iconName")] = b.icon;
         m[QStringLiteral("detail")] = text;
         m[QStringLiteral("hidden")] = b.hidden;
