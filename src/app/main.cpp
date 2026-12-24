@@ -74,7 +74,7 @@ static const char *actionName(Lane::Decision::Action action)
     return "pick";
 }
 
-static int explainUrl(const QString &url)
+static int explainUrl(const QString &url, const QString &sender)
 {
     const auto cfg = Lane::loadConfig(Lane::defaultConfigPath());
     const auto targets = Lane::applyConfigToTargets(Lane::discoverTargets(Lane::defaultDiscoveryPaths()), cfg);
@@ -84,7 +84,7 @@ static int explainUrl(const QString &url)
     if (cfg.unshorten) {
         unshorten = [](const QString &u) { return Lane::unshortenSync(u, 1800); };
     }
-    const auto [click, d] = Lane::explainLink(url, targets, cfg, unshorten);
+    const auto [click, d] = Lane::explainLink(url, targets, cfg, unshorten, {}, {}, sender);
     std::fprintf(stdout, "url\t%s\n", qPrintable(click.originalUrl));
     std::fprintf(stdout, "match\t%s\n", qPrintable(click.matchUrl));
     std::fprintf(stdout, "open\t%s\n", qPrintable(click.openUrl));
@@ -116,6 +116,11 @@ int main(int argc, char **argv)
     bool shift = false;
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     shift = Lane::platform()->shiftHeld();
+#endif
+    // Also here: only this process's parent is the app that opened the link.
+    QString sender;
+#ifdef Q_OS_WIN
+    sender = Lane::platform()->linkSender();
 #endif
 #ifdef Q_OS_WIN
     // Before QApplication, which acts on Qt's own options.
@@ -187,6 +192,9 @@ int main(int argc, char **argv)
     parser.addOption(pickOpt);
     parser.addOption(listOpt);
     parser.addOption(explainOpt);
+    QCommandLineOption fromOpt(QStringLiteral("from"), QStringLiteral("With --explain: the app the link came from"),
+                               QStringLiteral("app"));
+    parser.addOption(fromOpt);
     parser.addOption(settingsOpt);
     parser.addOption(rediscoverOpt);
     parser.addOption(configPathOpt);
@@ -229,7 +237,11 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "lane --explain needs a URL\n");
             return 1;
         }
-        return explainUrl(urls.first());
+        return explainUrl(urls.first(), parser.value(fromOpt));
+    }
+    if (parser.isSet(fromOpt)) {
+        std::fprintf(stderr, "lane --from only works with --explain\n");
+        return 1;
     }
 
     // Unique-instance must be claimed before Controller does its startup
@@ -239,6 +251,7 @@ int main(int argc, char **argv)
     // anything spent building a Controller here is wasted.
     Lane::SingleInstance instance;
     instance.shiftHeld = shift;
+    instance.sender = sender;
     if (!instance.claim()) {
         if (instance.failure.isEmpty()) {
             return 0;
@@ -283,7 +296,8 @@ int main(int argc, char **argv)
         // from the picker that command just opened.
         const bool bareRelaunch = Lane::isBareForwardedInvocation(args);
 #endif
-        controller.handleArgs(args, payload.value(QStringLiteral("shift")).toBool());
+        controller.handleArgs(args, payload.value(QStringLiteral("shift")).toBool(),
+                              payload.value(QStringLiteral("sender")).toString());
 #ifdef Q_OS_MACOS
         if (bareRelaunch) {
             controller.openSettings();
@@ -305,7 +319,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    controller.handleArgs(QCoreApplication::arguments(), shift);
+    controller.handleArgs(QCoreApplication::arguments(), shift, sender);
 
 #ifdef Q_OS_MACOS
     // Any URL events queued during startup dispatch here, in order,

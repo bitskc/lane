@@ -116,7 +116,8 @@ LaneUi.ScrollableFormPage {
                 readonly property string spokenName: "rule " + (ruleIndex + 1)
                     + (pattern.trim() === "" ? "" : ", " + pattern)
                 readonly property string summary: (ruleIndex + 1) + ". "
-                    + (pattern.trim() === "" ? "Nothing to match yet" : pattern)
+                    + (pattern.trim() === "" ? "Nothing to match yet"
+                       : location === "process" ? "Links from " + pattern : pattern)
                     + " opens in " + targetName + (ruleEnabled ? "" : " (off)")
                 function edit() {
                     expanded = true
@@ -212,15 +213,24 @@ LaneUi.ScrollableFormPage {
                     LaneUi.FormTextFieldDelegate {
                         id: patternField
                         objectName: "rulePattern"
-                        label: "When the link matches"
+                        label: location === "process" ? "When the link comes from" : "When the link matches"
                         accessibleName: label + ", " + rule.spokenName
-                        placeholderText: "For example github.com"
+                        placeholderText: location === "process" ? "For example slack.exe" : "For example github.com"
                         text: pattern
                         onEditingFinished: controller.ruleModel.setPattern(ruleIndex, text)
                     }
                     LaneUi.FormSectionText {
-                        visible: location !== "url"
+                        visible: location === "title" || (location === "process" && !controller.canReadSender)
                         text: "This rule looks at the program or window a link came from. Lane cannot see that on this system, so the rule never applies."
+                    }
+                    LaneUi.FormComboBoxDelegate {
+                        objectName: "ruleLocation"
+                        visible: controller.canReadSender && location !== "title"
+                        text: "Match"
+                        accessibleName: text + ", " + rule.spokenName
+                        model: ["The link", "The app it came from"]
+                        currentIndex: location === "process" ? 1 : 0
+                        onActivated: controller.ruleModel.setLocation(ruleIndex, currentIndex === 1 ? "process" : "url")
                     }
                     LaneUi.FormComboBoxDelegate {
                         visible: location === "url"
@@ -251,7 +261,8 @@ LaneUi.ScrollableFormPage {
                     LaneUi.FormSwitchDelegate {
                         text: "Regular expression"
                         Accessible.name: text + ", " + rule.spokenName
-                        description: "Must match the whole domain, path, or URL"
+                        description: location === "process" ? "Must match the whole app name"
+                                                            : "Must match the whole domain, path, or URL"
                         checked: isRegex
                         onToggled: controller.ruleModel.setRegex(ruleIndex, checked)
                     }

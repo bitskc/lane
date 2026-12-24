@@ -161,9 +161,12 @@ private Q_SLOTS:
         const QJsonObject rule{{QStringLiteral("pattern"), QStringLiteral("rule.example")},
                                {QStringLiteral("scope"), QStringLiteral("domain")},
                                {QStringLiteral("targetId"), id}};
+        const QJsonObject appRule{{QStringLiteral("pattern"), QStringLiteral("slack")},
+                                  {QStringLiteral("location"), QStringLiteral("process")},
+                                  {QStringLiteral("targetId"), id}};
         const QJsonObject config{
             {QStringLiteral("customTargets"), QJsonArray{target}},
-            {QStringLiteral("rules"), QJsonArray{rule}},
+            {QStringLiteral("rules"), QJsonArray{rule, appRule}},
             {QStringLiteral("remembered"),
              QJsonObject{{QStringLiteral("first.example"), id}, {QStringLiteral("second.example"), id}}},
             {QStringLiteral("holdAutoOpen"), true},
@@ -174,6 +177,20 @@ private Q_SLOTS:
         writeFile(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                       + QStringLiteral("/lane/config.json"),
                   QJsonDocument(config).toJson());
+    }
+
+    void appRuleFollowsTheSender()
+    {
+        Controller c;
+        c.openUrl(QStringLiteral("https://other.example/a"));
+        QVERIFY(visible(c.pickerWindow())); // unknown sender: no source rule
+        c.pickerWindow()->close();
+        c.openUrl(QStringLiteral("https://other.example/b"), false, QStringLiteral("slack.exe"));
+        QTRY_COMPARE(launched(), QStringList{QStringLiteral("https://other.example/b")});
+        // As the running Lane gets it from the process the click started.
+        c.handleArgs({QStringLiteral("lane"), QStringLiteral("https://other.example/c")}, false,
+                     QStringLiteral("slack.exe"));
+        QTRY_COMPARE(launched().size(), 2);
     }
 
     void ruleLaunchesWithoutPicker()

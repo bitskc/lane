@@ -63,10 +63,11 @@ public:
     // Shift as this process found it, forwarded with the invocation: the
     // primary would read the key too late.
     bool shiftHeld = false;
+    QString sender;
 
     // Invoked on the primary instance for every payload a later `lane`
     // invocation forwards. Payload shape:
-    // {"args": [...], "activationToken": "...", "shift": false}
+    // {"args": [...], "activationToken": "...", "shift": false, "sender": ""}
     std::function<void(const QJsonObject &)> onMessage;
 
 private:

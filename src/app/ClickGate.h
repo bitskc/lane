@@ -26,6 +26,7 @@ public:
         QString url;
         bool forcePicker = false;
         QString activationToken;
+        QString sender; // app the link came from, empty when unknown
     };
 
     enum class Entry {

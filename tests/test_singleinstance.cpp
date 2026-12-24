@@ -62,12 +62,14 @@ public:
             m_token = payload.value(QStringLiteral("activationToken")).toString();
             m_args = payload.value(QStringLiteral("args")).toArray().size();
             m_shift = payload.value(QStringLiteral("shift")).toBool();
+            m_sender = payload.value(QStringLiteral("sender")).toString();
             received = true;
         };
         if (m_gate) {
             m_gate->acquire();
         }
         instance.shiftHeld = shiftHeld;
+        instance.sender = sender;
         claimed = instance.claim();
         m_failure = instance.failure;
         if (claimed) {
@@ -78,6 +80,7 @@ public:
     }
 
     bool shiftHeld = false;
+    QString sender;
     std::atomic<bool> claimed{false};
     std::atomic<bool> received{false};
     std::atomic<bool> done{false};
@@ -94,6 +97,8 @@ private:
     int m_args = 0;
     bool m_shift = false;
     QString m_failure;
+
+    QString m_sender;
 };
 
 QByteArray frameFor(const QJsonObject &payload)
@@ -148,9 +153,11 @@ private Q_SLOTS:
         SingleInstance first;
         bool delivered = false;
         bool shift = false;
-        first.onMessage = [&delivered, &shift](const QJsonObject &payload) {
+        QString sender;
+        first.onMessage = [&delivered, &shift, &sender](const QJsonObject &payload) {
             delivered = payload.contains(QStringLiteral("args"));
             shift = payload.value(QStringLiteral("shift")).toBool();
+            sender = payload.value(QStringLiteral("sender")).toString();
         };
         QVERIFY(first.claim());
 #ifndef Q_OS_WIN
@@ -161,12 +168,14 @@ private Q_SLOTS:
         // A second instance must forward and report "not primary".
         ClaimRunner second;
         second.shiftHeld = true;
+        second.sender = QStringLiteral("slack.exe");
         second.start();
         QTRY_VERIFY_WITH_TIMEOUT(second.done.load(), 15000);
         QVERIFY(second.wait(5000));
         QCOMPARE(second.claimed.load(), false);
         QVERIFY(delivered);
         QVERIFY(shift);
+        QCOMPARE(sender, QStringLiteral("slack.exe"));
 
         // The live primary's socket must still be the one on disk: a
         // forwarding instance that unlinks and rebinds leaves the real

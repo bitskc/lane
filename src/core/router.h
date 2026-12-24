@@ -16,7 +16,7 @@ struct Explanation {
 };
 Explanation explainLink(const QString &url, const QList<Target> &targets, const Config &config,
                         const UnshortenFn &unshorten = {}, const QString &activityId = QString(),
-                        const QString &activityName = QString());
+                        const QString &activityName = QString(), const QString &sender = QString());
 QList<Target> rankForPicker(const Click &click, const QList<Target> &targets, const Config &config);
 const Target *findTarget(const QList<Target> &targets, const QString &id);
 // Resolves the fallback target. When activityId names the current Plasma

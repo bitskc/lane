@@ -1,7 +1,6 @@
 #include "Controller.h"
 
 #include "platform/platform.h"
-#include "SourceInfo.h"
 #include "ThemeIconProvider.h"
 #include "core/config.h"
 #include "core/destination.h"
@@ -669,7 +668,12 @@ bool Controller::canReadShift() const
     return platform()->canReadShift();
 }
 
-void Controller::handleArgs(const QStringList &args, bool shiftHeld)
+bool Controller::canReadSender() const
+{
+    return platform()->canReadSender();
+}
+
+void Controller::handleArgs(const QStringList &args, bool shiftHeld, const QString &sender)
 {
     QStringList rest = args;
     // Both callers pass argv verbatim (QCoreApplication::arguments() at
@@ -707,9 +711,9 @@ void Controller::handleArgs(const QStringList &args, bool shiftHeld)
         forcePicker = forcePicker || shiftHeld;
         const QString first = urls.takeFirst();
         for (const QString &u : std::as_const(urls)) {
-            m_waitingUrls.append({u, forcePicker, QString()});
+            m_waitingUrls.append({u, forcePicker, QString(), sender});
         }
-        openUrl(first, forcePicker);
+        openUrl(first, forcePicker, sender);
         return;
     }
 #ifndef Q_OS_MACOS
@@ -744,7 +748,7 @@ void Controller::openNextWaitingUrl()
         qputenv("XDG_ACTIVATION_TOKEN", next.activationToken.toLocal8Bit());
     }
     m_nextClickWaited = true;
-    openUrl(next.url, next.forcePicker);
+    openUrl(next.url, next.forcePicker, next.sender);
     m_nextClickWaited = false;
 }
 
@@ -778,7 +782,7 @@ void Controller::openClipboardUrl(bool forcePicker)
     });
 }
 
-void Controller::openUrl(const QString &url, bool forcePicker)
+void Controller::openUrl(const QString &url, bool forcePicker, const QString &sender)
 {
     // lane:open?url=<encoded> arrives through the registered lane://
     // scheme (desktop Action on Linux, LaunchServices on macOS). Unwrap
@@ -787,7 +791,7 @@ void Controller::openUrl(const QString &url, bool forcePicker)
     // isSafeOpenUrl; a wrapped value that fails is a silent drop.
     const QString unwrapped = unwrapLaneUrl(url);
     if (!unwrapped.isEmpty()) {
-        return openUrl(unwrapped, forcePicker);
+        return openUrl(unwrapped, forcePicker, sender);
     }
 
     // KDBusService sets XDG_ACTIVATION_TOKEN in Lane's own environment for
@@ -813,7 +817,7 @@ void Controller::openUrl(const QString &url, bool forcePicker)
     }
 
     QString dropped;
-    switch (m_gate.enter({url, forcePicker, token}, &dropped)) {
+    switch (m_gate.enter({url, forcePicker, token, sender}, &dropped)) {
     case ClickGate::Entry::Quit:
         // Lane is quitting. A click arriving now would start a full resolve
         // (a network round trip per shortener hop) only to be discarded,
@@ -842,9 +846,9 @@ void Controller::openUrl(const QString &url, bool forcePicker)
         hideHold();
     }
 
-    // Source and Activity are those of the moment of the click, not of
+    // Sender and Activity are those of the moment of the click, not of
     // whenever the expansion answers.
-    m_resolving = {url, forcePicker, m_nextClickWaited, activeSource(), {}, {}, {}};
+    m_resolving = {url, forcePicker, m_nextClickWaited, sender, {}, {}, {}, {}};
     // Activity context rides on the click, not the config: while routing
     // is off or no Activity is known both fields stay empty, and matcher/
     // router treat that as "no Activity in effect".
@@ -867,10 +871,10 @@ bool Controller::editLink(const QString &text)
         return false;
     }
     QString dropped;
-    if (m_gate.enter({url, true, QString()}, &dropped) != ClickGate::Entry::Run) {
+    if (m_gate.enter({url, true, QString(), QString()}, &dropped) != ClickGate::Entry::Run) {
         return false;
     }
-    // The same click with another address: source app and Activity stay.
+    // The same click with another address: sender and Activity stay.
     m_resolving.editedFrom << m_click.originalUrl;
     m_resolving.url = url;
     m_resolving.forcePicker = true;
@@ -952,8 +956,7 @@ void Controller::finishClick(Click click)
     }
     m_click = std::move(click);
     m_click.forcePicker = m_resolving.forcePicker;
-    m_click.processName = m_resolving.source.processName;
-    m_click.windowTitle = m_resolving.source.windowTitle;
+    m_click.processName = m_resolving.sender;
     m_click.activityId = m_resolving.activityId;
     m_click.activityName = m_resolving.activityName;
     m_alwaysForHost = false;
@@ -999,7 +1002,7 @@ void Controller::finishClick(Click click)
         if (!queued.activationToken.isEmpty()) {
             qputenv("XDG_ACTIVATION_TOKEN", queued.activationToken.toLocal8Bit());
         }
-        openUrl(queued.url, queued.forcePicker);
+        openUrl(queued.url, queued.forcePicker, queued.sender);
     }
     QMetaObject::invokeMethod(this, &Controller::openNextWaitingUrl, Qt::QueuedConnection);
 }

@@ -166,6 +166,7 @@ behaviour claims were not reproduced unless a fix has landed since.
 ## Needs a person at real hardware
 - macOS: sender app seen for links from Slack, Mail, Terminal, VS Code (item 4).
 - macOS and Windows: Shift timing at click (item 5, built); focus on picker open.
+- Windows: sender app seen for links from Slack, Outlook, Teams, VS Code (item 4, built).
 - Windows: everything that PR 165 cannot prove in CI: default-app registration,
   elevated source apps, high-DPI and multi-monitor picker placement.
 - Linux: Snap launch (item 8); a real new-style Firefox profile (item 1);

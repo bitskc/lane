@@ -59,6 +59,25 @@ private Q_SLOTS:
         QVERIFY(!ruleMatches(r, c));
     }
 
+    // The sender is the parent process, and only when that is certainly an app.
+    void senderIsKnownOnlyWhenCertain()
+    {
+        const auto sender = [](const char *path) { return senderFromParent(QString::fromLatin1(path), 100, 200); };
+        QCOMPARE(sender("C:\\Users\\a\\AppData\\slack\\slack.exe"), QStringLiteral("slack.exe"));
+        QCOMPARE(sender("C:\\Program Files\\Microsoft Office\\OUTLOOK.EXE"), QStringLiteral("OUTLOOK.EXE"));
+        // Shells and brokers pass links on for somebody else.
+        for (const char *path : {"C:\\Windows\\explorer.exe", "C:\\Windows\\System32\\svchost.exe",
+                                 "C:\\Windows\\System32\\RuntimeBroker.exe", "C:\\Windows\\System32\\CMD.EXE",
+                                 "C:\\x\\powershell.exe", "C:\\x\\msedgewebview2.exe", "C:\\x\\rundll32.exe",
+                                 "C:\\x\\lane.exe", ""}) {
+            QVERIFY2(sender(path).isEmpty(), path);
+        }
+        // A process newer than this one has only taken over the parent's id.
+        QVERIFY(senderFromParent(QStringLiteral("C:\\x\\slack.exe"), 300, 200).isEmpty());
+        QVERIFY(senderFromParent(QStringLiteral("C:\\x\\slack.exe"), 0, 200).isEmpty());
+        QVERIFY(senderFromParent(QStringLiteral("C:\\x\\slack.exe"), 100, 0).isEmpty());
+    }
+
     void emptyPatternNeverMatches()
     {
         // A new rule starts empty; "" is contained in every string.
