@@ -1,0 +1,4 @@
+- [x] `RuleModel::move` with `beginMoveRows`
+- [x] First match wins in `route()`
+- [x] Rules page: summary rows, move buttons, empty Add rule
+- [x] Tests: model, router, page

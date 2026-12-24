@@ -239,37 +239,19 @@ Decision route(Click click, const QList<Target> &targets, const Config &config)
     }
 
     const auto rules = matchingRules(click, targets, config);
-    if (rules.size() == 1) {
-        d.action = Decision::Action::Launch;
-        d.target = *rules.front().second;
-        d.ruleId = rules.front().first->id;
-        d.reason = QStringLiteral("rule");
-        return d;
-    }
-    if (rules.size() > 1) {
-        const QString firstId = rules.front().second->id;
-        bool conflict = false;
-        for (const auto &r : rules) {
-            if (r.second->id != firstId) {
-                conflict = true;
-                break;
-            }
-        }
-        if (!conflict) {
-            d.action = Decision::Action::Launch;
-            d.target = *rules.front().second;
-            d.ruleId = rules.front().first->id;
-            d.reason = QStringLiteral("rule");
-            return d;
-        }
-        if (config.pickerPolicy != PickerPolicy::Never) {
+    if (!rules.isEmpty()) {
+        // The first matching rule wins. Only the two policies that ask for
+        // the picker here get it when matching rules disagree.
+        const bool askOnConflict = config.pickerPolicy == PickerPolicy::Conflict
+            || config.pickerPolicy == PickerPolicy::Always;
+        const bool conflict = std::any_of(rules.begin(), rules.end(), [&rules](const auto &r) {
+            return r.second->id != rules.front().second->id;
+        });
+        if (askOnConflict && conflict) {
             d.action = Decision::Action::Pick;
             d.reason = QStringLiteral("conflict");
             return d;
         }
-        // pickerPolicy is Never: the user asked to never see the picker, so
-        // a genuine conflict still honors the first matching rule rather
-        // than falling through past it.
         d.action = Decision::Action::Launch;
         d.target = *rules.front().second;
         d.ruleId = rules.front().first->id;

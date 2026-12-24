@@ -31,6 +31,8 @@ public:
     QList<Rule> rules() const { return m_rules; }
     Q_INVOKABLE void addRule(const QString &pattern, const QString &targetId);
     Q_INVOKABLE void removeAt(int row);
+    // Order is priority: the first matching rule wins.
+    Q_INVOKABLE void move(int from, int to);
     Q_INVOKABLE void setPattern(int row, const QString &pattern);
     Q_INVOKABLE void setTargetId(int row, const QString &targetId);
     Q_INVOKABLE void setEnabledAt(int row, bool enabled);
