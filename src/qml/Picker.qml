@@ -27,6 +27,22 @@ Window {
     readonly property string hintAltS: mac ? "⌥S" : "alt+s"
     readonly property string hintAltR: mac ? "⌥R" : "alt+r"
     readonly property string hintAltO: mac ? "⌥O" : "alt+o"
+    readonly property string hintAltL: mac ? "⌥L" : "alt+l"
+    // The address line is a text field while this is set. Everything that would
+    // act on the link as it was is disabled meanwhile.
+    property bool editing: false
+
+    function startEditing() {
+        editing = true
+        editField.text = controller.currentUrl
+        editField.forceActiveFocus()
+        editField.selectAll()
+    }
+    function stopEditing() {
+        editing = false
+        controller.clearPickerNotice()
+        filterField.forceActiveFocus()
+    }
     // Hints read better in the system UI font than monospace on macOS.
     readonly property string hintFont: mac ? "" : "monospace"
     // Digits, Ctrl+C, comma and period are bound to the filter field's
@@ -51,6 +67,7 @@ Window {
     Connections {
         target: controller
         function onPickerOpened() {
+            root.editing = false
             filterField.text = ""
             // The suggestion is a flag on a row now, not the pinned head:
             // select it so Enter still opens it even when the user's
@@ -75,7 +92,9 @@ Window {
         // When the filter has text, Esc clears it first instead of
         // dismissing the overlay; a second Esc on an empty filter cancels.
         onActivated: {
-            if (filterField.text.length > 0) {
+            if (root.editing) {
+                root.stopEditing()
+            } else if (filterField.text.length > 0) {
                 filterField.text = ""
             } else {
                 controller.cancelPicker()
@@ -100,7 +119,10 @@ Window {
     // the selected row. A shortcut takes the key before the button sees it.
     function confirm() {
         const item = root.activeFocusItem
-        if (item && item.visualFocus && item !== alwaysBox)
+        if (editing) {
+            if (controller.editLink(editField.text))
+                stopEditing()
+        } else if (item && item.visualFocus && item !== alwaysBox)
             item.clicked()
         else if (list.count > 0)
             controller.pick(list.currentIndex)
@@ -121,16 +143,17 @@ Window {
             controller.clearPickerNotice()
         }
     }
+    Shortcut { sequence: "Alt+L"; onActivated: root.startEditing() }
     Shortcut { sequence: "Alt+A"; onActivated: controller.alwaysForHost = !controller.alwaysForHost }
     Shortcut {
         sequence: "Alt+P"
-        enabled: list.currentIndex >= 0 && list.currentItem !== null
+        enabled: !root.editing && list.currentIndex >= 0 && list.currentItem !== null
         onActivated: controller.pickPrivate(list.currentItem.targetId)
     }
-    Shortcut { sequence: "Alt+E"; onActivated: controller.emailCurrent() }
+    Shortcut { sequence: "Alt+E"; enabled: !root.editing; onActivated: controller.emailCurrent() }
     Shortcut {
         sequence: "Alt+O"
-        enabled: controller.linkChanges.length > 0 && list.currentItem !== null
+        enabled: !root.editing && controller.linkChanges.length > 0 && list.currentItem !== null
         onActivated: controller.pickOriginal(list.currentItem.targetId)
     }
 
@@ -206,18 +229,61 @@ Window {
                     }
                     QQC.Label {
                         width: parent.width
-                        visible: controller.showUrl && controller.currentPrettyUrl.length > 0
+                        visible: !root.editing && controller.showUrl && controller.currentPrettyUrl.length > 0
                         text: controller.currentPrettyUrl
                         opacity: 0.7
                         font.pixelSize: LaneUi.Theme.px(11)
                         elide: Text.ElideMiddle
                     }
+                    QQC.TextField {
+                        id: editField
+                        objectName: "linkEdit"
+                        width: parent.width
+                        visible: root.editing
+                        font.pixelSize: LaneUi.Theme.px(11)
+
+                        Accessible.role: Accessible.EditableText
+                        Accessible.name: "Link address"
+                        Accessible.description: "Enter applies the edited address, Escape restores it"
+                    }
+                }
+                QQC.AbstractButton {
+                    id: editButton
+                    objectName: "editLink"
+                    Layout.preferredWidth: editLabel.implicitWidth + 8
+                    Layout.preferredHeight: LaneUi.Theme.px(18)
+                    focusPolicy: Qt.TabFocus
+                    visible: !root.editing
+                    onClicked: root.startEditing()
+
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Edit link"
+                    Accessible.description: "Change the address before opening it, shortcut "
+                                            + (root.mac ? "Option L" : "Alt L")
+
+                    background: Rectangle {
+                        radius: 4
+                        color: "transparent"
+                        border.width: editButton.visualFocus ? 2 : 0
+                        border.color: root.palette.highlight
+                    }
+                    contentItem: QQC.Label {
+                        id: editLabel
+                        text: "Edit " + root.hintAltL
+                        font.pixelSize: LaneUi.Theme.px(11)
+                        font.underline: editButton.hovered
+                        opacity: 0.7
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
             }
 
             RowLayout {
                 width: parent.width
                 spacing: 8
+                enabled: !root.editing
                 visible: controller.linkChanges.length > 0
 
                 QQC.Label {
@@ -425,6 +491,8 @@ Window {
                     id: list
                     objectName: "pickerList"
                     anchors.fill: parent
+                    enabled: !root.editing
+                    opacity: enabled ? 1 : 0.5
                     visible: count > 0
                     model: controller.pickerModel
                     clip: true
@@ -590,6 +658,7 @@ Window {
             ColumnLayout {
                 width: parent.width
                 spacing: 6
+                enabled: !root.editing
 
                 RowLayout {
                     Layout.fillWidth: true

@@ -108,6 +108,14 @@ name or query string, is kept in memory only and is gone when Lane quits.
 "Clear" empties it, and Preferences can turn it off. Blocked links are not
 listed, and a link opened in a private window is left out or removed.
 
+### Edit a link before opening it
+
+Press Alt+L (Option+L on macOS) or click "Edit" to turn the address into a
+text field. Enter applies the new address, which goes through the same
+cleaning, expanding and safety checks as a clicked link, and the picker shows
+it. Esc restores the old one. Only http and https addresses without a user
+name or password are accepted.
+
 ### Stop a silent open
 
 When "Pause before opening" is enabled in Preferences, Lane shows a hold

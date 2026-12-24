@@ -292,8 +292,50 @@ private Q_SLOTS:
         c.openUrl(link, /*forcePicker=*/true);
         c.pickOriginal(QStringLiteral("custom:fake"));
         QTRY_COMPARE(listed(), 0);
+        // An edited link, along with the one it was edited from.
+        c.openUrl(link, /*forcePicker=*/true);
+        QVERIFY(c.editLink(QStringLiteral("https://other.example/b")));
+        QCOMPARE(listed(), 2);
+        c.pickPrivate(QStringLiteral("custom:fake"));
+        QTRY_COMPARE(listed(), 0);
         // Every browser has written, so none spills into the next test.
-        QTRY_COMPARE(launched().size(), 4);
+        QTRY_COMPARE(launched().size(), 5);
+    }
+
+    void editedLinkGoesThroughThePipelineAgain()
+    {
+        Controller c;
+        c.openUrl(QStringLiteral("https://other.example/a"), /*forcePicker=*/true);
+        QWindow *window = c.pickerWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QObject *field = window->findChild<QObject *>(QStringLiteral("linkEdit"));
+        QVERIFY(field);
+
+        // Esc restores.
+        QTest::keyClick(window, Qt::Key_L, Qt::AltModifier);
+        QTRY_VERIFY(field->property("visible").toBool());
+        QCOMPARE(field->property("text").toString(), QStringLiteral("https://other.example/a"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!field->property("visible").toBool());
+        QVERIFY(visible(window));
+
+        // Refused: the reason shows, the field stays and the link is unchanged.
+        QTest::keyClick(window, Qt::Key_L, Qt::AltModifier);
+        field->setProperty("text", QStringLiteral("file:///etc/passwd"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(!c.pickerNotice().isEmpty());
+        QVERIFY(field->property("visible").toBool());
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://other.example/a"));
+
+        // Applied: cleaned like a clicked link, and nothing opens by itself.
+        field->setProperty("text", QStringLiteral("rule.example/b?utm_source=x"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!field->property("visible").toBool());
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://rule.example/b"));
+        QVERIFY(c.pickerNotice().isEmpty());
+        QVERIFY(visible(window));
+        QVERIFY(launched().isEmpty());
     }
 
     void pickerOffersTheOriginalLink()

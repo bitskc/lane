@@ -853,6 +853,28 @@ void Controller::openUrl(const QString &url, bool forcePicker)
     resolveClick();
 }
 
+bool Controller::editLink(const QString &text)
+{
+    const QString url = clipboardUrlCandidate(text); // adds https:// to a bare host
+    if (url.isEmpty() || !isSafeOpenUrl(normalizeInput(url))) {
+        m_pickerNotice = QStringLiteral("Enter an http or https address, without a user name or password");
+        Q_EMIT pickerNoticeChanged();
+        return false;
+    }
+    QString dropped;
+    if (m_gate.enter({url, true, QString()}, &dropped) != ClickGate::Entry::Run) {
+        return false;
+    }
+    // The same click with another address: source app and Activity stay.
+    m_resolving.editedFrom << m_click.originalUrl;
+    m_resolving.url = url;
+    m_resolving.forcePicker = true;
+    m_resolving.waited = false;
+    m_resolving.expanded.clear();
+    resolveClick();
+    return true;
+}
+
 void Controller::resolveClick()
 {
     // The pipeline is run again after each hop, against the answers so far, so
@@ -1542,6 +1564,11 @@ void Controller::launch(const Target &target, const QString &reason, const QStri
     // pass that already-resolved target through unchanged.
     if (target.incognito) {
         forgetRecent(click.originalUrl); // a private visit leaves no trace
+        if (click.originalUrl == m_click.originalUrl) {
+            for (const QString &earlier : std::as_const(m_resolving.editedFrom)) {
+                forgetRecent(earlier);
+            }
+        }
     }
     if (!isSafeOpenUrl(click.openUrl)) {
         notifyBlocked();
