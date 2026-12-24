@@ -51,6 +51,7 @@ find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS
     Core
     Gui
     Network
+    Sql
     Test
     Qml
     Quick

@@ -3,6 +3,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <algorithm>
 #include <QFile>
@@ -494,6 +496,126 @@ private Q_SLOTS:
         QCOMPARE(work->name, QStringLiteral("Work"));
         QCOMPARE(work->exec, QStringLiteral("/snap/bin/chromium"));
         QCOMPARE(work->profileDir, snapChromium + QStringLiteral("/Profile 1"));
+    }
+
+    void listsFirefoxProfileGroups()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        auto write = [](const QString &path, const QByteArray &data) {
+            QDir().mkpath(QFileInfo(path).path());
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(data);
+        };
+        write(root + QStringLiteral("/apps/firefox.desktop"),
+              "[Desktop Entry]\nName=Firefox\nExec=/usr/lib/firefox-bin/firefox %u\nType=Application\n"
+              "Categories=Network;WebBrowser;\n");
+
+        const QString data = root + QStringLiteral("/config/mozilla/firefox");
+        for (const char *dir : {"aaaa.default-release", "Profiles/bbbb.work", "cccc.play", "eeee.extra", "../outside"}) {
+            write(data + QLatin1Char('/') + QLatin1String(dir) + QStringLiteral("/prefs.js"), "");
+        }
+        // profiles.ini names one profile of the group: the one last in use.
+        auto writeIni = [&](const QByteArray &current, const QByteArray &storeId = "1a2b3c4d") {
+            write(data + QStringLiteral("/profiles.ini"),
+                  "[Profile0]\nName=default-release\nIsRelative=1\nPath=" + current + "\nDefault=1\nStoreID=" + storeId
+                      + "\n\n[Profile1]\nName=extra\nIsRelative=1\nPath=eeee.extra\n\n[Install4F96]\nDefault="
+                      + current + "\n");
+        };
+        writeIni("aaaa.default-release");
+
+        const QString groupDir = data + QStringLiteral("/Profile Groups");
+        const QString dbFile = groupDir + QStringLiteral("/1a2b3c4d.sqlite");
+        QDir().mkpath(groupDir);
+        const QString writer = QStringLiteral("test-writer");
+        auto openWriter = [&] {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), writer);
+            db.setDatabaseName(dbFile);
+            QVERIFY(db.open());
+        };
+        auto sql = [&](const QString &statement) {
+            QSqlQuery q(QSqlDatabase::database(writer));
+            QVERIFY2(q.exec(statement), qPrintable(statement));
+        };
+        auto closeWriter = [&] { QSqlDatabase::removeDatabase(writer); };
+        auto add = [&](const QString &path, const QString &name) {
+            sql(QStringLiteral("INSERT INTO Profiles(path, name) VALUES('%1', '%2')").arg(path, name));
+        };
+        openWriter();
+        sql(QStringLiteral("PRAGMA journal_mode=WAL"));
+        sql(QStringLiteral("CREATE TABLE Profiles(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL)"));
+        add(QStringLiteral("aaaa.default-release"), QStringLiteral("Personal"));
+        add(QDir::toNativeSeparators(QStringLiteral("Profiles/bbbb.work")), QStringLiteral("Work"));
+        add(QStringLiteral("cccc.play"), QStringLiteral("Play"));
+        add(QStringLiteral("../outside"), QStringLiteral("Escape"));
+        add(root + QStringLiteral("/config/mozilla/outside"), QStringLiteral("Absolute"));
+        add(QStringLiteral("gone"), QStringLiteral("Gone"));
+        closeWriter();
+
+        DiscoveryPaths p;
+        p.home = root + QStringLiteral("/home");
+        p.configHome = root + QStringLiteral("/config");
+        p.dataHome = root + QStringLiteral("/data");
+        p.applicationDirs = {root + QStringLiteral("/apps")};
+        // "id=name" of each normal profile row, the default marked.
+        auto rows = [&] {
+            QStringList out;
+            for (const auto &t : discoverTargets(p)) {
+                if (t.id.startsWith(QLatin1String("browser:firefox:")) && !t.incognito && t.containerName.isEmpty()) {
+                    out << t.id.mid(16) + QLatin1Char('=') + t.name + (t.isBrowserDefault ? QStringLiteral("*") : QString());
+                }
+            }
+            return out;
+        };
+        auto files = [&] { return QDir(groupDir).entryList(QDir::Files | QDir::Hidden, QDir::Name); };
+
+        // Firefox not running, in a folder that cannot be written.
+        const auto before = files();
+        QCOMPARE(before, QStringList{QStringLiteral("1a2b3c4d.sqlite")});
+        const auto permissions = QFile::permissions(groupDir);
+        QFile::setPermissions(groupDir, QFile::ReadOwner | QFile::ExeOwner);
+        const QStringList all{QStringLiteral("aaaa.default-release=Personal*"), QStringLiteral("bbbb.work=Work"),
+                              QStringLiteral("cccc.play=Play"), QStringLiteral("eeee.extra=extra")};
+        const auto readOnly = rows();
+        QFile::setPermissions(groupDir, permissions);
+        QCOMPARE(readOnly, all);
+        QCOMPARE(files(), before); // nothing created
+        const auto targets = discoverTargets(p);
+        QVERIFY(std::any_of(targets.begin(), targets.end(), [](const Target &t) {
+            return t.id == QLatin1String("browser:firefox:cccc.play:private");
+        }));
+
+        // Switching profile in Firefox rewrites profiles.ini: same ids, same order.
+        writeIni("Profiles/bbbb.work");
+        QCOMPARE(rows(), (QStringList{QStringLiteral("aaaa.default-release=Personal"), QStringLiteral("bbbb.work=Work*"),
+                                      all[2], all[3]}));
+        writeIni("aaaa.default-release");
+
+        // Firefox running: changes still in the write-ahead log show up.
+        openWriter();
+        sql(QStringLiteral("PRAGMA wal_autocheckpoint=0"));
+        sql(QStringLiteral("UPDATE Profiles SET name='Job' WHERE name='Work'"));
+        QVERIFY(QFile::exists(dbFile + QStringLiteral("-wal")));
+        QCOMPARE(rows()[1], QStringLiteral("bbbb.work=Job"));
+        sql(QStringLiteral("UPDATE Profiles SET name='Work' WHERE name='Job'")); // not left locked
+        QCOMPARE(rows(), all);
+        closeWriter();
+
+        // Anything unreadable falls back to what profiles.ini says.
+        const QStringList iniOnly{QStringLiteral("aaaa.default-release=Original profile*"), QStringLiteral("eeee.extra=extra")};
+        writeIni("aaaa.default-release", "../1a2b3c4d");
+        QCOMPARE(rows().size(), 2);
+        writeIni("aaaa.default-release");
+        write(dbFile, "not a database, but long enough to have a header to reject");
+        QCOMPARE(rows().size(), 2);
+        QVERIFY(QFile::remove(dbFile));
+        const auto missing = rows();
+        QCOMPARE(missing.size(), 2);
+        QCOMPARE(missing[0].section(QLatin1Char('='), 0, 0), iniOnly[0].section(QLatin1Char('='), 0, 0));
+        QCOMPARE(missing[1], iniOnly[1]);
+        QVERIFY(files().isEmpty());
     }
 
     void findsProfilesOfMoreBrowsers_data()
