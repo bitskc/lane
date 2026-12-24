@@ -88,6 +88,10 @@ know where you want it yet, so the picker overlay appears.
    all of `github.com`. Press comma to narrow the path further, for
    example down to a specific repo. Press period to widen it back out.
    The chevrons in the footer do the same thing with the mouse.
+5. When Lane changed the link (removed tracking parameters, unwrapped an
+   Outlook link or expanded a short link), a line under the address says so.
+   Press Alt+O or click "Open original" to open the link as you clicked it
+   in the selected destination.
 
 ### Stop a silent open
 

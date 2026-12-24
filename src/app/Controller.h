@@ -93,6 +93,8 @@ class Controller : public QObject
     Q_PROPERTY(QString updateErrorMessage READ updateErrorMessage NOTIFY updateStateChanged)
     Q_PROPERTY(QString updateLastChecked READ updateLastChecked NOTIFY updateStateChanged)
     Q_PROPERTY(QString pickerNotice READ pickerNotice NOTIFY pickerNoticeChanged)
+    // What Lane changed in the link the picker will open; empty when nothing.
+    Q_PROPERTY(QString linkChanges READ linkChanges NOTIFY currentChanged)
     // The hold card is on screen because a short link is slow to expand.
     Q_PROPERTY(bool expanding READ expanding NOTIFY expandingChanged)
     Q_PROPERTY(QString expandingHost READ expandingHost NOTIFY expandingChanged)
@@ -125,6 +127,7 @@ public:
     QString updateErrorMessage() const { return m_updateChecker->errorMessage(); }
     QString updateLastChecked() const;
     QString pickerNotice() const { return m_pickerNotice; }
+    QString linkChanges() const { return linkChangeSummary(m_click); }
     bool expanding() const { return m_expanding; }
     QString expandingHost() const;
     QWindow *holdWindow() const { return m_holdWindow; }
@@ -217,6 +220,9 @@ public:
     Q_INVOKABLE void openClipboardUrl(bool forcePicker = false);
     Q_INVOKABLE void pick(int row);
     Q_INVOKABLE void pickId(const QString &id);
+    // Alt+O: opens the link as it was clicked, without Lane's changes, in
+    // this target. Does nothing when nothing was changed.
+    Q_INVOKABLE void pickOriginal(const QString &targetId);
     // Alt+P from the picker: launches the highlighted target's private
     // counterpart (privateCounterpart() in router.cpp) instead of the
     // target itself. Bypasses pickId() entirely so it never touches

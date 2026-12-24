@@ -164,6 +164,11 @@ struct Click {
     // stripTrackingParams is off, the URL had no query, or nothing
     // matched the banned-key set.
     QStringList removedTrackingParams;
+    // How openUrl differs from originalUrl, for the picker to say so. All stay
+    // unset when an O365 wrapper opens as it was.
+    bool expanded = false;
+    bool unwrapped = false;
+    int removedFromOpen = 0;
 };
 
 struct Decision {

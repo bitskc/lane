@@ -23,4 +23,7 @@ QString stripTrackingParams(const QString &url, QStringList *removedKeys = nullp
 
 Click runPipeline(const QString &rawUrl, const Config &config, const UnshortenFn &unshorten = {});
 
+// One line naming what Lane changed in the link it will open, or empty.
+QString linkChangeSummary(const Click &click);
+
 } // namespace Lane

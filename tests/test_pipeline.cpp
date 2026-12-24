@@ -9,6 +9,26 @@ class PipelineTest : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    // The picker's line speaks about the URL that will open, not the one rules see.
+    void linkChangeSummaryNamesWhatChanged()
+    {
+        Config config;
+        const auto expand = [](const QString &u) {
+            return u == QLatin1String("https://bit.ly/a") ? QStringLiteral("https://example.com/?utm_source=x") : u;
+        };
+        QCOMPARE(linkChangeSummary(runPipeline(QStringLiteral("https://example.com/?a=1"), config, expand)), QString());
+        QCOMPARE(linkChangeSummary(runPipeline(QStringLiteral("https://bit.ly/a"), config, expand)),
+                 QStringLiteral("Expanded short link, removed 1 tracking parameter"));
+        // Identity keys are dropped for matching only, so nothing changed.
+        QCOMPARE(linkChangeSummary(runPipeline(QStringLiteral("https://example.com/?mc_eid=1"), config)), QString());
+
+        const QString wrapper = QStringLiteral(
+            "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.com%2F&data=x");
+        QCOMPARE(linkChangeSummary(runPipeline(wrapper, config)), QString()); // opens as the wrapper
+        config.openUnwrapped = true;
+        QCOMPARE(linkChangeSummary(runPipeline(wrapper, config)), QStringLiteral("Unwrapped Outlook link"));
+    }
+
     void o365MatchButOpenOriginal()
     {
         Config cfg;
