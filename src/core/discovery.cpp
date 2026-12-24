@@ -878,6 +878,49 @@ QString containerL10nName(const QString &l10nId)
     return names.value(l10nId);
 }
 
+// Time and size only: this runs on every click.
+QString containersStamp(const QString &profileDir)
+{
+    const QFileInfo info(profileDir + QStringLiteral("/containers.json"));
+    return QString::number(info.lastModified().toMSecsSinceEpoch()) + QLatin1Char(':') + QString::number(info.size());
+}
+
+// The identities of a profile. A browser may be rewriting the file, or have
+// left it half written, so the last list that could be read is kept.
+QJsonArray containerIdentities(const QString &profileDir)
+{
+    static QMutex mutex;
+    static QHash<QString, QJsonArray> lastGood;
+    const QMutexLocker lock(&mutex);
+    QFile f(profileDir + QStringLiteral("/containers.json"));
+    if (f.open(QIODevice::ReadOnly)) {
+        const QJsonValue identities = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("identities"));
+        if (identities.isArray()) {
+            lastGood.insert(profileDir, identities.toArray());
+        }
+    }
+    return lastGood.value(profileDir);
+}
+
+// The name a container is opened by, or nothing for one that is not the user's.
+QString containerIdentityName(const QJsonObject &id)
+{
+    if (!id.value(QStringLiteral("public")).toBool()) {
+        return {};
+    }
+    QString name = id.value(QStringLiteral("name")).toString().trimmed();
+    if (name.isEmpty()) {
+        name = containerL10nName(id.value(QStringLiteral("l10nId")).toString());
+    }
+    return name.startsWith(QLatin1String("userContextIdInternal")) ? QString() : name;
+}
+
+QString containerLinkArg(const QString &name)
+{
+    return QStringLiteral("ext+container:name=") + QString::fromUtf8(QUrl::toPercentEncoding(name))
+        + QStringLiteral("&url=$urlEncoded");
+}
+
 enum class ContainerHandlerStatus { Present, Absent, Unknown };
 
 // A profile's containers.json lists every contextual identity Firefox/Zen
@@ -916,12 +959,12 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
     if (profile.profileDir.isEmpty()) {
         return out;
     }
-    QFile f(profile.profileDir + QStringLiteral("/containers.json"));
-    if (!f.open(QIODevice::ReadOnly)) {
+    // Stamped before reading, so a write in between is seen as a change.
+    const QString stamp = containersStamp(profile.profileDir);
+    const QJsonArray identities = containerIdentities(profile.profileDir);
+    if (identities.isEmpty()) {
         return out;
     }
-    const auto doc = QJsonDocument::fromJson(f.readAll());
-    const auto identities = doc.object().value(QStringLiteral("identities")).toArray();
 
     const auto handlerStatus = containerHandlerStatus(profile.profileDir);
     if (handlerStatus == ContainerHandlerStatus::Absent) {
@@ -956,18 +999,12 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
     QStringList droppedDupes;
     for (const auto &v : identities) {
         const auto id = v.toObject();
-        if (!id.value(QStringLiteral("public")).toBool()) {
-            continue;
-        }
         const int userContextId = id.value(QStringLiteral("userContextId")).toInt();
         if (seenIds.contains(userContextId)) {
             continue;
         }
-        QString name = id.value(QStringLiteral("name")).toString().trimmed();
+        const QString name = containerIdentityName(id);
         if (name.isEmpty()) {
-            name = containerL10nName(id.value(QStringLiteral("l10nId")).toString());
-        }
-        if (name.isEmpty() || name.startsWith(QLatin1String("userContextIdInternal"))) {
             continue;
         }
         const QString targetId = profile.id + QStringLiteral(":container:") + QString::number(userContextId);
@@ -988,12 +1025,11 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
         t.subtitle = browserName + QStringLiteral(" · ") + name;
         t.exec = profile.exec;
         t.environment = profile.environment;
-        const QString encodedName = QString::fromUtf8(QUrl::toPercentEncoding(name));
         t.args = argPrefix + QStringList{
             QStringLiteral("--profile"),
             launchProfileDir,
             QStringLiteral("--new-tab"),
-            QStringLiteral("ext+container:name=") + encodedName + QStringLiteral("&url=$urlEncoded"),
+            containerLinkArg(name),
         };
         t.icon = profile.icon;
         t.bundleId = profile.bundleId;
@@ -1002,6 +1038,7 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
         t.profileDir = profile.profileDir;
         t.containerId = userContextId;
         t.containerName = name;
+        t.containersStamp = stamp;
         t.color = containerColor(id.value(QStringLiteral("color")).toString());
         out.append(t);
     }
@@ -1795,6 +1832,36 @@ QByteArray readStdoutBounded(QProcess &proc, qsizetype maxBytes, int timeoutMs)
         return {};
     }
     return out;
+}
+
+bool containersChanged(const QList<Target> &targets)
+{
+    return std::any_of(targets.begin(), targets.end(), [](const Target &t) {
+        return !t.containersStamp.isEmpty() && t.containersStamp != containersStamp(t.profileDir);
+    });
+}
+
+bool refreshContainer(Target &target)
+{
+    if (target.kind != Kind::Container || target.containersStamp.isEmpty()) {
+        return true;
+    }
+    const QJsonArray identities = containerIdentities(target.profileDir);
+    for (const auto &v : identities) {
+        const auto id = v.toObject();
+        const QString name = containerIdentityName(id);
+        if (name.isEmpty() || id.value(QStringLiteral("userContextId")).toInt() != target.containerId) {
+            continue;
+        }
+        target.name = target.containerName = name;
+        for (QString &arg : target.args) {
+            if (arg.startsWith(QLatin1String("ext+container:"))) {
+                arg = containerLinkArg(name);
+            }
+        }
+        return true;
+    }
+    return false;
 }
 
 QString macBundlePathForId(const QString &bundleId)

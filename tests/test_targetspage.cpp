@@ -59,6 +59,24 @@ QStringList ids(const QVariantList &rows)
     return out;
 }
 
+// Firefox's containers.json with these userContextId and name pairs.
+void writeContainers(const QList<std::pair<int, QString>> &containers)
+{
+    QStringList identities;
+    for (const auto &[id, name] : containers) {
+        identities << QStringLiteral(R"({"userContextId":%1,"public":true,"name":"%2","color":"blue"})").arg(id).arg(name);
+    }
+    writeFile(QDir::homePath() + QStringLiteral("/cfg/mozilla/firefox/abc.Work/containers.json"),
+              QByteArray(R"({"identities":[)") + identities.join(QLatin1Char(',')).toUtf8() + "]}");
+}
+
+// What the faked Firefox was started with.
+QString launched()
+{
+    QFile f(QDir::homePath() + QStringLiteral("/launched"));
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+}
+
 Config savedConfig()
 {
     return loadConfig(defaultConfigPath());
@@ -107,6 +125,8 @@ private Q_SLOTS:
     {
         QTest::failOnWarning(QRegularExpression(QStringLiteral("Binding loop")));
         QFile::remove(defaultConfigPath());
+        QFile::remove(QDir::homePath() + QStringLiteral("/launched"));
+        writeContainers({{1, QStringLiteral("Dev")}, {2, QStringLiteral("Dev")}});
     }
 
     void installedBrowserAppearsAfterThePickerCloses()
@@ -144,6 +164,65 @@ private Q_SLOTS:
         QAccessibleInterface *reader = QAccessible::queryAccessibleInterface(notice);
         QVERIFY(reader);
         QCOMPARE(reader->text(QAccessible::Name), text);
+    }
+
+    void containersEditedInTheBrowserShowAtTheNextClick()
+    {
+        Controller c;
+        c.renameTarget(kContainer, QStringLiteral("Mine"));
+        c.moveTarget(kContainer, 0);
+        c.hideTarget(kContainer, true);
+        const QString second = kFirefox + QStringLiteral(":container:2");
+        const QString third = kFirefox + QStringLiteral(":container:3");
+
+        writeContainers({{1, QStringLiteral("Office")}, {2, QStringLiteral("Dev")}, {3, QStringLiteral("Extra")}});
+        c.openUrl(QStringLiteral("https://example.com/"), /*forcePicker=*/true);
+        QVERIFY(c.targetIds().contains(second));
+        QVERIFY(c.targetIds().contains(third));
+        // Renamed in the browser, it keeps its id and so what was chosen for it.
+        QVERIFY(!c.targetIds().contains(kContainer));
+        const QVariantMap first = c.targetModel()->orderableTargets().constFirst().toMap();
+        QCOMPARE(first.value(QStringLiteral("targetId")).toString(), kContainer);
+        QCOMPARE(first.value(QStringLiteral("name")).toString(), QStringLiteral("Mine"));
+        QVERIFY(first.value(QStringLiteral("discoveredName")).toString().endsWith(QLatin1String("Office")));
+        c.cancelPicker();
+    }
+
+    void containerRenamedUnderThePickerOpensByItsNewName()
+    {
+        Controller c;
+        c.openUrl(QStringLiteral("https://example.com/"), /*forcePicker=*/true);
+        writeContainers({{1, QStringLiteral("Office")}});
+        c.pickId(kContainer);
+        QTRY_VERIFY(launched().contains(QLatin1String("ext+container:name=Office&")));
+        QVERIFY(!launched().contains(QLatin1String("name=Dev")));
+    }
+
+    void deletedContainerIsNotOpened()
+    {
+        Controller c;
+        c.openUrl(QStringLiteral("https://example.com/"), /*forcePicker=*/true);
+        writeContainers({{3, QStringLiteral("Other")}});
+        c.pickId(kContainer);
+        QTRY_VERIFY(c.pickerNotice().startsWith(QLatin1String("Could not open in ")));
+        QVERIFY(c.pickerWindow() && c.pickerWindow()->isVisible());
+        QVERIFY(!c.targetIds().contains(kContainer));
+        QVERIFY(launched().isEmpty()); // opening it by name would have created it
+        c.cancelPicker();
+    }
+
+    void unreadableContainersFileKeepsTheLastList()
+    {
+        Controller c;
+        const QString path = QDir::homePath() + QStringLiteral("/cfg/mozilla/firefox/abc.Work/containers.json");
+        // Not a raw string: moc loses its place in one with quotes inside a class.
+        writeFile(path, "{\"identities\":[{\"userCont");
+        c.rediscover();
+        QVERIFY(c.targetIds().contains(kContainer));
+        QVERIFY(QFile::remove(path));
+        QTest::qWait(2100); // past the rate limit, so this one runs at once
+        c.rediscover();
+        QVERIFY(c.targetIds().contains(kContainer));
     }
 
     void excludedBrowserDisappearsAndRestores()
@@ -340,6 +419,11 @@ int main(int argc, char **argv)
                       + " %u\nCategories=Network;WebBrowser;\nMimeType=x-scheme-handler/http;x-scheme-handler/https;\n");
     };
     desktop("firefox", "Firefox");
+    // A Firefox that only records what it was asked to open.
+    const QString bin = root + QStringLiteral("/bin");
+    writeFile(bin + QStringLiteral("/firefox"), "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$HOME/launched\"\n");
+    QFile::setPermissions(bin + QStringLiteral("/firefox"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    qputenv("PATH", QByteArray(bin.toUtf8() + ':' + qgetenv("PATH")));
     desktop("chromium", "Chromium");
     const QString gecko = root + QStringLiteral("/cfg/mozilla/firefox/");
     writeFile(gecko + QStringLiteral("profiles.ini"), "[Profile0]\nName=Work\nIsRelative=1\nPath=abc.Work\n");

@@ -136,6 +136,8 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Changed
 
+- Lane rereads Firefox and Zen containers when they have been edited, so new
+  and renamed ones show at the next click.
 - "Always for this site" no longer narrows to the first part of an address
   when that part is a number, one or two characters, or a language such as
   `en-us`: it offers the whole site. GitHub, GitLab, Bitbucket and Codeberg
@@ -204,6 +206,9 @@ version is 0, minor releases may still contain breaking changes.
 ### Fixed
 
 - The "?" list no longer pushes the picker off a short screen with large text.
+- A container renamed or deleted in Firefox or Zen no longer comes back as a
+  new, empty one. A renamed one opens by its new name, and a deleted one is not
+  opened: the picker asks again.
 - When two containers have the same name, Browsers & apps now says so and what
   to do, instead of listing one without a word.
 - "Suggested" now marks what Lane would really open: a rule, then your stored

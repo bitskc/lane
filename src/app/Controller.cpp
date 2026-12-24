@@ -916,6 +916,12 @@ void Controller::openUrl(const QString &url, bool forcePicker, const QString &se
 
     m_pendingActivationToken = token;
 
+    // A container made, renamed or deleted since the scan. Never under an open
+    // picker: launch() checks the one that is picked there.
+    if (!(m_pickerWindow && m_pickerWindow->isVisible()) && containersChanged(m_targets)) {
+        reload();
+    }
+
     if (m_holdAnimation && m_holdAnimation->state() == QAbstractAnimation::Running) {
         // Newest click wins: the in-flight hold's launch is discarded.
         // Deliberate policy (the user just asked about a different link),
@@ -1755,7 +1761,10 @@ void Controller::launch(const Target &target, const QString &reason, const QStri
                             QStringLiteral("dialog-error"));
         return;
     }
-    if (!launchTarget(target, click.openUrl, activationToken)) {
+    Target current = target;
+    const bool gone = !refreshContainer(current);
+    m_rescanOwed = m_rescanOwed || gone; // before the picker offers the link again
+    if (gone || !launchTarget(current, click.openUrl, activationToken)) {
         if (!click.retried) {
             m_failed.append({click, target.id, QString(QStringLiteral("Could not open in ") + target.displayName()),
                              target.incognito});
