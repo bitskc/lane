@@ -205,6 +205,18 @@ LaneUi.ScrollableFormPage {
                         wrapMode: Text.WordWrap
                     }
                 }
+                QQC.Label {
+                    objectName: "ruleBadRegex"
+                    visible: isRegex && pattern.trim() !== "" && !controller.regexUsable(pattern)
+                    Layout.fillWidth: true
+                    Layout.leftMargin: LaneUi.Theme.horizontalPadding
+                    Layout.rightMargin: LaneUi.Theme.horizontalPadding
+                    Layout.bottomMargin: LaneUi.Theme.smallSpacing
+                    text: "This regular expression is not valid (or is over 128 characters), so the rule never matches."
+                    color: LaneUi.Theme.neutralText(page.palette.window)
+                    font.pointSize: LaneUi.Theme.smallSize
+                    wrapMode: Text.WordWrap
+                }
                 ColumnLayout {
                     visible: rule.expanded
                     Layout.fillWidth: true

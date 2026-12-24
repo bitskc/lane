@@ -19,6 +19,17 @@ version is 0, minor releases may still contain breaking changes.
 - A screen reader's press on the picker's "Always for" box, and on the switches
   and checkboxes under Browsers & apps, now changes the setting and not only
   the drawing.
+- Rules: an address such as `github.com/bitskc` now works with "Look at"
+  Domain or Path, including a pasted `https://` link. It means that site
+  and that path or anything below it. Before, it never matched.
+- Rules: a Domain pattern with a dot now matches whole parts of a site name
+  only, so some rules match less. `x.com` no longer catches `dropbox.com`,
+  `hub.com` no longer catches `github.com`, and `google.co` no longer
+  catches `google.com`.
+- Rules: in Path scope a pattern with a dot before the first `/` (such as
+  `v1.0/api`) is now read as a site and path, not as text anywhere in the
+  path. Start it with `/` to match part of a path.
+- The Rules page says when a regular expression is not valid.
 
 ### Added
 

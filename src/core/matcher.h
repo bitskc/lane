@@ -11,6 +11,9 @@ bool ruleMatches(const Rule &rule, const Click &click);
 // its executable path and both start times. Empty when that is not certain.
 QString senderFromParent(const QString &parentExe, quint64 parentStarted, quint64 childStarted);
 
+// False for a regular expression that can never match: broken, or too long.
+bool regexUsable(const QString &pattern);
+
 // Plasma Activity scope gate for a rule. A rule with no activity set is
 // in scope everywhere. When no current Activity is known (routing
 // disabled, non-Plasma desktop, or the activities service still
