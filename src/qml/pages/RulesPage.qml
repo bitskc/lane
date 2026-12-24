@@ -38,10 +38,20 @@ LaneUi.ScrollableFormPage {
     LaneUi.FormHeader {
         title: "Match first, then remembered destinations, then apps"
     }
+    LaneUi.FormSectionText {
+        text: "Lane checks rules from top to bottom and uses the first one that matches."
+            + (controller.activityRoutingEnabled ? " A rule for the current Activity comes before rules for any Activity." : "")
+            + (controller.pickerPolicy === "conflict" || controller.pickerPolicy === "always"
+               ? " Your picker setting asks you when matching rules point to different places." : "")
+    }
     LaneUi.FormCard {
         Repeater {
+            id: ruleRepeater
             model: controller.ruleModel
             delegate: ColumnLayout {
+                id: rule
+                objectName: "ruleRow"
+                property bool expanded: false
                 required property int index
                 required property string pattern
                 required property string scope
@@ -60,40 +70,61 @@ LaneUi.ScrollableFormPage {
                     const i = controller.activityIndex(activity)
                     return i < 0 ? -1 : i + 1
                 }
+                readonly property string targetName: page.settingsRevision >= 0 ? controller.displayNameFor(targetId) : ""
+                readonly property string summary: (ruleIndex + 1) + ". "
+                    + (pattern.trim() === "" ? "Nothing to match yet" : pattern)
+                    + " opens in " + targetName + (ruleEnabled ? "" : " (off)")
+                function edit() {
+                    expanded = true
+                    patternField.textField.forceActiveFocus(Qt.TabFocusReason)
+                }
+                // The delegate moves with its rule, so focus stays on the button
+                // unless it just became disabled at the top or bottom.
+                function move(by, pressed, other) {
+                    controller.ruleModel.move(ruleIndex, ruleIndex + by)
+                    const next = pressed.enabled ? pressed : other
+                    next.forceActiveFocus(Qt.TabFocusReason)
+                }
                 spacing: 0
                 Layout.fillWidth: true
 
-                LaneUi.FormTextFieldDelegate {
-                    label: "When the link matches"
-                    text: pattern
-                    onEditingFinished: controller.ruleModel.setPattern(ruleIndex, text)
-                }
-                LaneUi.FormSectionText {
-                    visible: location !== "url"
-                    text: "This rule looks at the program or window a link came from. Lane cannot see that on this system, so the rule never applies."
-                }
-                LaneUi.FormComboBoxDelegate {
-                    visible: location === "url"
-                    text: "Look at"
-                    model: page.scopeLabels
-                    currentIndex: Math.max(0, page.scopes.indexOf(scope))
-                    onActivated: controller.ruleModel.setScope(ruleIndex, page.scopes[currentIndex])
-                }
-                LaneUi.FormComboBoxDelegate {
-                    visible: controller.activityRoutingEnabled
-                    text: "Only in Activity"
-                    description: "Restricts this rule to one Plasma Activity. With no Activity selected it applies everywhere."
-                    model: page.activityLabels
-                    currentIndex: activityChoice
-                    displayText: activityChoice < 0 ? "Unknown activity (" + activity + ")" : page.activityLabels[activityChoice]
-                    onActivated: controller.ruleModel.setActivity(ruleIndex, page.activityIds[currentIndex])
-                }
-                LaneUi.FormComboBoxDelegate {
-                    text: "Open in"
-                    model: controller.targetNames
-                    currentIndex: controller.targetIds.indexOf(controller.keptTargetId(targetId))
-                    displayText: targetMissing || targetHidden ? controller.displayNameFor(targetId) : currentText
-                    onActivated: controller.ruleModel.setTargetId(ruleIndex, controller.targetIds[currentIndex])
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: LaneUi.Theme.horizontalPadding
+                    Layout.rightMargin: LaneUi.Theme.horizontalPadding
+                    Layout.topMargin: LaneUi.Theme.smallSpacing
+                    Layout.bottomMargin: LaneUi.Theme.smallSpacing
+                    spacing: LaneUi.Theme.smallSpacing
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        text: rule.summary
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        font.pointSize: 14
+                        TapHandler { onTapped: rule.expanded = !rule.expanded }
+                    }
+                    QQC.Button {
+                        objectName: "ruleEdit"
+                        text: rule.expanded ? "Done" : "Edit"
+                        Accessible.name: text + " rule " + rule.summary
+                        onClicked: rule.expanded = !rule.expanded
+                    }
+                    QQC.Button {
+                        id: upButton
+                        objectName: "ruleUp"
+                        text: "Move up"
+                        Accessible.name: "Move up rule " + rule.summary
+                        enabled: rule.ruleIndex > 0
+                        onClicked: rule.move(-1, upButton, downButton)
+                    }
+                    QQC.Button {
+                        id: downButton
+                        objectName: "ruleDown"
+                        text: "Move down"
+                        Accessible.name: "Move down rule " + rule.summary
+                        enabled: rule.ruleIndex < ruleRepeater.count - 1
+                        onClicked: rule.move(1, downButton, upButton)
+                    }
                 }
                 RowLayout {
                     visible: targetMissing || targetHidden
@@ -117,29 +148,74 @@ LaneUi.ScrollableFormPage {
                         wrapMode: Text.WordWrap
                     }
                 }
-                LaneUi.FormSwitchDelegate {
-                    text: "Regular expression"
-                    description: "Must match the whole domain, path, or URL"
-                    checked: isRegex
-                    onToggled: controller.ruleModel.setRegex(ruleIndex, checked)
-                }
-                LaneUi.FormSwitchDelegate {
-                    text: "Enabled"
-                    checked: ruleEnabled
-                    onToggled: controller.ruleModel.setEnabledAt(ruleIndex, checked)
-                }
-                LaneUi.FormButtonDelegate {
-                    text: "Remove rule"
-                    iconName: "list-remove"
-                    onClicked: controller.ruleModel.removeAt(ruleIndex)
+                ColumnLayout {
+                    visible: rule.expanded
+                    Layout.fillWidth: true
+                    spacing: 0
+
+                    LaneUi.FormTextFieldDelegate {
+                        id: patternField
+                        objectName: "rulePattern"
+                        label: "When the link matches"
+                        placeholderText: "For example github.com"
+                        text: pattern
+                        onEditingFinished: controller.ruleModel.setPattern(ruleIndex, text)
+                    }
+                    LaneUi.FormSectionText {
+                        visible: location !== "url"
+                        text: "This rule looks at the program or window a link came from. Lane cannot see that on this system, so the rule never applies."
+                    }
+                    LaneUi.FormComboBoxDelegate {
+                        visible: location === "url"
+                        text: "Look at"
+                        model: page.scopeLabels
+                        currentIndex: Math.max(0, page.scopes.indexOf(scope))
+                        onActivated: controller.ruleModel.setScope(ruleIndex, page.scopes[currentIndex])
+                    }
+                    LaneUi.FormComboBoxDelegate {
+                        visible: controller.activityRoutingEnabled
+                        text: "Only in Activity"
+                        description: "Restricts this rule to one Plasma Activity. With no Activity selected it applies everywhere."
+                        model: page.activityLabels
+                        currentIndex: activityChoice
+                        displayText: activityChoice < 0 ? "Unknown activity (" + activity + ")" : page.activityLabels[activityChoice]
+                        onActivated: controller.ruleModel.setActivity(ruleIndex, page.activityIds[currentIndex])
+                    }
+                    LaneUi.FormComboBoxDelegate {
+                        text: "Open in"
+                        model: controller.targetNames
+                        currentIndex: controller.targetIds.indexOf(controller.keptTargetId(targetId))
+                        displayText: targetMissing || targetHidden ? controller.displayNameFor(targetId) : currentText
+                        onActivated: controller.ruleModel.setTargetId(ruleIndex, controller.targetIds[currentIndex])
+                    }
+                    LaneUi.FormSwitchDelegate {
+                        text: "Regular expression"
+                        description: "Must match the whole domain, path, or URL"
+                        checked: isRegex
+                        onToggled: controller.ruleModel.setRegex(ruleIndex, checked)
+                    }
+                    LaneUi.FormSwitchDelegate {
+                        text: "Enabled"
+                        checked: ruleEnabled
+                        onToggled: controller.ruleModel.setEnabledAt(ruleIndex, checked)
+                    }
+                    LaneUi.FormButtonDelegate {
+                        text: "Remove rule"
+                        iconName: "list-remove"
+                        onClicked: controller.ruleModel.removeAt(ruleIndex)
+                    }
                 }
                 LaneUi.FormDelegateSeparator {}
             }
         }
         LaneUi.FormButtonDelegate {
+            objectName: "addRule"
             text: "Add rule"
             iconName: "list-add"
-            onClicked: controller.ruleModel.addRule("example.com", controller.defaultTargetId)
+            onClicked: {
+                controller.ruleModel.addRule("", controller.defaultTargetId)
+                ruleRepeater.itemAt(ruleRepeater.count - 1).edit()
+            }
         }
     }
 

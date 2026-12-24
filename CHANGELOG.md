@@ -18,6 +18,9 @@ version is 0, minor releases may still contain breaking changes.
   "Use Lane as default browser" adds Lane to the Default apps page and opens
   it, because Windows lets only you make that choice. Releases carry an
   unsigned `lane-<version>-windows-x86_64.zip`; there is no installer yet.
+- Rules can be moved up and down on the Rules page. Each rule is a one-line
+  summary that opens for editing, and Add rule starts with an empty, focused
+  field instead of `example.com`.
 
 - Release builds for Linux on x86_64 and aarch64. Pushing a `v*` tag now
   builds and tests Lane on GitHub's x86_64 and native Arm runners (inside
@@ -264,6 +267,9 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Changed
 
+- When several rules match a link and point to different places, the first one
+  now wins, so the order on the Rules page decides. Lane still asks if the
+  picker is set to "Always ask" or "Ask only when rules disagree".
 - Lane now strips common tracking parameters (`utm_*`, `fbclid`,
   `gclid`, and friends, plus YouTube/Spotify's `si`) before matching a
   link against rules and before the browser opens it, and this is on

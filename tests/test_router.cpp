@@ -233,12 +233,21 @@ private Q_SLOTS:
         r1.targetId = QStringLiteral("a");
         Rule r2 = r1;
         r2.targetId = QStringLiteral("b");
+        r1.id = QStringLiteral("one");
+        r2.id = QStringLiteral("two");
         cfg.rules = {r1, r2};
         Click c;
         c.matchUrl = QStringLiteral("https://example.com");
-        const Decision d = route(c, targets, cfg);
-        QCOMPARE(d.action, Decision::Action::Pick);
-        QCOMPARE(d.reason, QStringLiteral("conflict"));
+        // Default policy: the order of the rules decides.
+        QCOMPARE(route(c, targets, cfg).ruleId, QStringLiteral("one"));
+        cfg.rules = {r2, r1};
+        QCOMPARE(route(c, targets, cfg).target.id, QStringLiteral("b"));
+        for (PickerPolicy policy : {PickerPolicy::Conflict, PickerPolicy::Always}) {
+            cfg.pickerPolicy = policy;
+            const Decision d = route(c, targets, cfg);
+            QCOMPARE(d.action, Decision::Action::Pick);
+            QCOMPARE(d.reason, QStringLiteral("conflict"));
+        }
     }
 
     void conflictHonorsFirstRuleWhenPickerNever()

@@ -46,6 +46,35 @@ private Q_SLOTS:
         QCOMPARE(changed.count(), 9);
     }
 
+    void moveKeepsEveryRuleAndItsOrder()
+    {
+        RuleModel m;
+        QAbstractItemModelTester tester(&m, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        for (const char *p : {"a", "b", "c"}) {
+            m.addRule(QString::fromLatin1(p), QStringLiteral("t"));
+        }
+        const auto order = [&m] {
+            QString s;
+            for (const Rule &r : m.rules()) {
+                s += r.pattern;
+            }
+            return s;
+        };
+        QSignalSpy changed(&m, &RuleModel::rulesChanged);
+        QSignalSpy moved(&m, &QAbstractItemModel::rowsMoved);
+        m.move(0, 2);
+        QCOMPARE(order(), QStringLiteral("bca"));
+        m.move(2, 1);
+        QCOMPARE(order(), QStringLiteral("bac"));
+        QCOMPARE(moved.count(), 2);
+        QCOMPARE(changed.count(), 2);
+        m.move(0, -1);
+        m.move(2, 3);
+        m.move(1, 1);
+        QCOMPARE(order(), QStringLiteral("bac"));
+        QCOMPARE(changed.count(), 2);
+    }
+
     void rowsOutOfRangeChangeNothing()
     {
         RuleModel m;

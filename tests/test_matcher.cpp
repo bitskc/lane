@@ -59,6 +59,24 @@ private Q_SLOTS:
         QVERIFY(!ruleMatches(r, c));
     }
 
+    void emptyPatternNeverMatches()
+    {
+        // A new rule starts empty; "" is contained in every string.
+        Click c;
+        c.matchUrl = QStringLiteral("https://example.com/a");
+        for (const char *pattern : {"", "   "}) {
+            for (MatchScope scope : {MatchScope::Any, MatchScope::Domain, MatchScope::Path}) {
+                for (bool regex : {false, true}) {
+                    Rule r;
+                    r.pattern = QString::fromLatin1(pattern);
+                    r.scope = scope;
+                    r.regex = regex;
+                    QVERIFY(!ruleMatches(r, c));
+                }
+            }
+        }
+    }
+
     void disabled()
     {
         Rule r;

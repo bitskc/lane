@@ -131,6 +131,18 @@ void RuleModel::removeAt(int row)
     Q_EMIT rulesChanged();
 }
 
+void RuleModel::move(int from, int to)
+{
+    if (from == to || from < 0 || from >= m_rules.size() || to < 0 || to >= m_rules.size()) {
+        return;
+    }
+    // beginMoveRows() wants the row to insert before, counted before the move.
+    beginMoveRows({}, from, from, {}, to > from ? to + 1 : to);
+    m_rules.move(from, to);
+    endMoveRows();
+    Q_EMIT rulesChanged();
+}
+
 void RuleModel::setPattern(int row, const QString &pattern)
 {
     setData(index(row, 0), pattern, PatternRole);

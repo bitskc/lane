@@ -615,3 +615,33 @@ Lane SHALL treat scheme-less clipboard text as a link only when its host is a pu
 #### Scenario: Deliberate address
 - **WHEN** the clipboard holds `example.zip/x`
 - **THEN** Lane opens `https://example.zip/x`
+
+### Requirement: Rule order is priority
+Lane SHALL use the first rule in the saved order that matches a link and has a usable target. When the picker policy is `conflict` or `always` and matching rules name different targets, Lane SHALL show the picker instead. Settings SHALL let the user move a rule up or down by keyboard and mouse and SHALL save the order. A rule with an empty pattern SHALL match nothing.
+
+#### Scenario: First match
+- **WHEN** two rules match a link, name different targets, and the picker policy is `no-rule`
+- **THEN** Lane opens the link in the target of the upper rule
+
+#### Scenario: Move a rule
+- **WHEN** the user presses Move down on a rule
+- **THEN** the rule and focus move together and the new order is saved
+
+#### Scenario: New rule
+- **WHEN** the user presses Add rule
+- **THEN** an empty rule appears with its pattern field focused, and it matches no link
+
+### Requirement: Excluding a browser
+Lane SHALL let the user turn off an installed browser as a whole. Every target of that browser, including ones discovered later, SHALL behave as a hidden target and SHALL be left out of the Destinations and Private windows lists. Per-target hidden choices SHALL NOT change.
+
+#### Scenario: Turn a browser off
+- **WHEN** the user switches Firefox off in the Browsers section
+- **THEN** none of its profiles, containers or private windows appear in the picker or the lists, and Firefox stays in the Browsers section
+
+#### Scenario: Turn it back on
+- **WHEN** the user switches it on again
+- **THEN** its targets return with the hidden choices they had before
+
+#### Scenario: The fallback target belongs to it
+- **WHEN** the chosen fallback target is in a turned-off browser
+- **THEN** Settings states that it is not used and names the target used instead

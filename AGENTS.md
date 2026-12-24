@@ -93,6 +93,8 @@ and shows the picker. Rules skip the hold and open immediately.
 ### rules
 
 Array of rule objects. Rules are checked in order. First match wins.
+With `pickerPolicy` `"conflict"` or `"always"`, matching rules that point
+to different targets open the picker instead.
 
 ```json
 {
