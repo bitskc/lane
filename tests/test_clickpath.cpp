@@ -316,6 +316,9 @@ private Q_SLOTS:
         QTest::keyClick(window, Qt::Key_L, Qt::AltModifier);
         QTRY_VERIFY(field->property("visible").toBool());
         QCOMPARE(field->property("text").toString(), QStringLiteral("https://other.example/a"));
+        // Alt+N would act on the link as it was.
+        QTest::keyClick(window, Qt::Key_N, Qt::AltModifier);
+        QCOMPARE(c.pickerNotice(), QString());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!field->property("visible").toBool());
         QVERIFY(visible(window));

@@ -148,7 +148,7 @@ Window {
     Shortcut { sequence: "Alt+A"; onActivated: controller.alwaysForHost = !controller.alwaysForHost }
     Shortcut {
         sequence: "Alt+N"
-        enabled: list.currentIndex >= 0 && list.currentItem !== null
+        enabled: !root.editing && list.currentIndex >= 0 && list.currentItem !== null
         onActivated: controller.pickNewWindow(list.currentItem.targetId)
     }
     Shortcut {
