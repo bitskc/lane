@@ -636,7 +636,7 @@ Window {
                                     anchors.centerIn: parent
                                     spacing: 4
                                     opacity: widenButton.enabled ? 1 : 0.35
-                                    QQC.Label { text: "‹"; anchors.verticalCenter: parent.verticalCenter }
+                                    QQC.Label { text: "‹"; font.pixelSize: LaneUi.Theme.px(15); anchors.verticalCenter: parent.verticalCenter }
                                     QQC.Label {
                                         objectName: "widenHintLabel"
                                         anchors.verticalCenter: parent.verticalCenter
@@ -666,7 +666,7 @@ Window {
                                     anchors.centerIn: parent
                                     spacing: 4
                                     opacity: narrowButton.enabled ? 1 : 0.35
-                                    QQC.Label { text: "›"; anchors.verticalCenter: parent.verticalCenter }
+                                    QQC.Label { text: "›"; font.pixelSize: LaneUi.Theme.px(15); anchors.verticalCenter: parent.verticalCenter }
                                     QQC.Label {
                                         objectName: "narrowHintLabel"
                                         anchors.verticalCenter: parent.verticalCenter
