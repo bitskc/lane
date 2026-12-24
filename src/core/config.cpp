@@ -155,7 +155,7 @@ static bool targetFromJson(const QJsonObject &o, Target *out)
         }
     }
     if (blocked) {
-        qWarning() << "Lane: dropping customTargets entry" << t.id
+        qWarning() << "Lane: ignoring customTargets entry" << t.id
                    << "because its exec is a blocked shell/interpreter, directly or via a symlink:" << t.exec;
         return false;
     }
@@ -316,6 +316,8 @@ Config loadConfig(const QString &path)
         Target t;
         if (targetFromJson(v.toObject(), &t)) {
             c.customTargets.append(t);
+        } else {
+            c.refusedTargets.append(v);
         }
     }
 
@@ -388,6 +390,9 @@ bool saveConfig(const QString &path, const Config &config)
     QJsonArray customs;
     for (const auto &t : config.customTargets) {
         customs.append(targetToJson(t));
+    }
+    for (const auto &v : config.refusedTargets) {
+        customs.append(v);
     }
     o[QStringLiteral("customTargets")] = customs;
 

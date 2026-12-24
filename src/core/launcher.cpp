@@ -4,6 +4,7 @@
 
 #include <QFileInfo>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QSet>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -49,6 +50,13 @@ const QSet<QString> &blockedInterpreters()
         QStringLiteral("nodejs"),
         QStringLiteral("lua"),
         QStringLiteral("php"),
+        QStringLiteral("gjs"),
+        QStringLiteral("qjs"),
+        QStringLiteral("deno"),
+        QStringLiteral("bun"),
+        QStringLiteral("xterm"),
+        QStringLiteral("konsole"),
+        QStringLiteral("gnome-terminal"),
         QStringLiteral("osascript"),
         QStringLiteral("cmd.exe"),
         QStringLiteral("powershell"),
@@ -170,7 +178,7 @@ bool osChainBlocked(const QString &execPath)
 
 // flatpak itself is not a blocked interpreter (legitimate browser desktop
 // entries launch through `flatpak run`), but its argv can still name a
-// blocked interpreter via `run --command=<prog>`, which is what actually
+// arbitrary program via `run --command=<prog>`, which is what actually
 // executes inside the sandbox. A hand-edited target like
 // exec=flatpak args="run --command=sh app.id" would otherwise sail past
 // the exec-basename check and spawn a shell.
@@ -190,8 +198,12 @@ bool flatpakRunArgsBlocked(const QStringList &args)
     // Scan flatpak run-options that can name an alternate command:
     // --command replaces the sandboxed entry point outright, so
     // `flatpak run --command=sh app.id` really does run sh instead of the
-    // app. Only reject when the option's value names a blocked
-    // interpreter, not for every occurrence of --command.
+    // app. Browsers' own desktop entries use it too, with a bare name
+    // ("brave", "launch-script.sh") or a path under /app, where the app's
+    // files live. Anything else is refused, as is a blocked interpreter.
+    //
+    // Residual risk: a hardlink or copy of flatpak under another name is
+    // not recognised. Making one already takes the user's own privileges.
     //
     // Non-goal: --env, --filesystem, --socket, --device, and the rest of
     // flatpak's sandbox-widening options are deliberately NOT policed
@@ -217,7 +229,9 @@ bool flatpakRunArgsBlocked(const QStringList &args)
         } else if (i + 1 < args.size()) {
             value = args.at(i + 1);
         }
-        if (isBlockedInterpreter(value)) {
+        const bool insideApp = !value.contains(QLatin1Char('/'))
+            || (value.startsWith(QLatin1String("/app/")) && !value.contains(QLatin1String("/../")));
+        if (value.isEmpty() || !insideApp || isBlockedInterpreter(value)) {
             return true;
         }
     }
@@ -239,8 +253,18 @@ bool flatpakRunArgsBlocked(const QStringList &args)
     static const QRegularExpression appIdPattern(QStringLiteral("^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)+$"));
     bool hasAppId = false;
     for (++i; i < args.size(); ++i) {
-        const QString &a = args.at(i);
-        if (!a.startsWith(QLatin1String("--")) && appIdPattern.match(a).hasMatch()) {
+        // A full ref carries more than the id: [app/|runtime/]ID[/ARCH[/BRANCH]].
+        QString id = args.at(i);
+        const bool runtimeRef = id.startsWith(QLatin1String("runtime/"));
+        if (runtimeRef || id.startsWith(QLatin1String("app/"))) {
+            id = id.section(QLatin1Char('/'), 1);
+        }
+        id = id.section(QLatin1Char('/'), 0, 0);
+        if (!id.startsWith(QLatin1Char('-')) && appIdPattern.match(id).hasMatch()) {
+            // `flatpak run` on a runtime opens a shell in it.
+            if (runtimeRef || id.endsWith(QLatin1String(".Sdk")) || id.endsWith(QLatin1String(".Platform"))) {
+                return true;
+            }
             hasAppId = true;
         }
     }
@@ -293,7 +317,29 @@ QStringList expandArgs(const Target &target, const QString &url)
 
 bool isBlockedInterpreter(const QString &exec)
 {
-    return blockedInterpreters().contains(QFileInfo(exec).fileName().toLower());
+    QString name = QFileInfo(exec).fileName().toLower();
+    if (blockedInterpreters().contains(name)) {
+        return true;
+    }
+    // python3.12, lua5.4, node.exe: same program, versioned or suffixed.
+    static const QRegularExpression suffix(QStringLiteral("(-?[0-9][0-9.]*)?(\\.exe)?$"));
+    name.remove(suffix);
+    return blockedInterpreters().contains(name);
+}
+
+bool isLinkForwarder(const QString &execPath)
+{
+    static const QSet<QString> names = {
+        QStringLiteral("lane"),        QStringLiteral("xdg-open"),   QStringLiteral("gio"),
+        QStringLiteral("kde-open"),    QStringLiteral("kde-open5"),  QStringLiteral("kioclient"),
+        QStringLiteral("kioclient5"),  QStringLiteral("exo-open"),   QStringLiteral("gnome-open"),
+        QStringLiteral("gvfs-open"),   QStringLiteral("sensible-browser"),
+        QStringLiteral("lane.exe"),    QStringLiteral("explorer.exe"),
+    };
+    // Both names: www-browser is only a loop when it links to one of these.
+    const QFileInfo info(execPath);
+    return names.contains(info.fileName().toLower())
+        || names.contains(QFileInfo(info.canonicalFilePath()).fileName().toLower());
 }
 
 bool isBlockedInterpreterChain(const QString &execPath)
@@ -348,6 +394,12 @@ bool parseCustomCommand(const QString &command, Target *out, QString *error)
     if (osChainBlocked(resolved)) {
         if (error) {
             *error = QStringLiteral("Shells and language runtimes are not allowed as handlers");
+        }
+        return false;
+    }
+    if (isLinkForwarder(resolved)) {
+        if (error) {
+            *error = QStringLiteral("This command passes links to the default browser, which can be Lane itself. Name the browser instead");
         }
         return false;
     }
@@ -450,37 +502,20 @@ bool launchTarget(const Target &target, const QString &url, const QString &activ
         && flatpakRunArgsBlocked(expandArgs(target, open))) {
         return false;
     }
-    // QProcess::startDetached(program, arguments) (the static, argument-only
-    // overload used below) takes no QProcessEnvironment and always forks
-    // from Lane's own live environment, unlike setProcessEnvironment() on a
-    // QProcess instance, which Qt documents as not always applying to a
-    // detached start. Setting XDG_ACTIVATION_TOKEN here, immediately around
-    // the spawn, and restoring whatever was there before right after, is
-    // therefore both correct for this call shape and as narrow a window as
-    // it allows. An empty activationToken leaves the environment untouched
-    // and this call behaves exactly as it always has.
-    //
-    // This mutates the whole process's environment, not just this call's
-    // view of it; it is safe only because Lane's Qt event loop is
-    // single-threaded, so no other code can run (and read a stale or
-    // half-restored value of XDG_ACTIVATION_TOKEN) between the set here
-    // and the restore below. A second launchTarget() call could only
-    // interleave via re-entrancy on this same thread, and none does.
-    const bool hadToken = !activationToken.isEmpty();
-    const bool hadPrevious = qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN");
-    const QByteArray previous = hadPrevious ? qgetenv("XDG_ACTIVATION_TOKEN") : QByteArray();
-    if (hadToken) {
-        qputenv("XDG_ACTIVATION_TOKEN", activationToken.toUtf8());
+    // An instance, not the static overload: startDetached() on an instance
+    // honours setProcessEnvironment(), so Lane's own environment stays as is.
+    QProcess process;
+    process.setProgram(exe);
+    process.setArguments(expandArgs(target, open));
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    for (const QString &assignment : target.environment) {
+        env.insert(assignment.section(QLatin1Char('='), 0, 0), assignment.section(QLatin1Char('='), 1));
     }
-    const bool started = QProcess::startDetached(exe, expandArgs(target, open));
-    if (hadToken) {
-        if (hadPrevious) {
-            qputenv("XDG_ACTIVATION_TOKEN", previous);
-        } else {
-            qunsetenv("XDG_ACTIVATION_TOKEN");
-        }
+    if (!activationToken.isEmpty()) {
+        env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), activationToken);
     }
-    return started;
+    process.setProcessEnvironment(env);
+    return process.startDetached();
 }
 
 } // namespace Lane

@@ -71,6 +71,19 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Fixed
 
+- A browser whose desktop entry sets variables (`Exec=env MOZ_X11=1 firefox`)
+  is now launched with them. They used to be dropped.
+
+- Custom handlers can no longer be `xdg-open`, `gio`, `kde-open` and similar
+  programs, which hand the link to the default browser and so back to Lane.
+  An existing one in config.json still works while another browser is the
+  default; while Lane is, it reports why it cannot open.
+
+- Flatpak handlers may only name a program inside the app with `--command`,
+  and cannot run a bare runtime. Versioned interpreters such as
+  `python3.12` are refused like `python3`. A saved handler that is refused
+  stays in config.json instead of being deleted at the next save.
+
 - Clean links no longer breaks preference, unsubscribe and gated pages.
   Newsletter keys the page itself reads (`mkt_tok`, `mc_eid`, `mc_cid`,
   `_hsenc`, `_hsmi`, `oly_enc_id`, `oly_anon_id`, `vero_id`) are still

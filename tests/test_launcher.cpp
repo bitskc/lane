@@ -186,12 +186,8 @@ private Q_SLOTS:
         QVERIFY(!launchTarget(t, QStringLiteral("https://example.com")));
     }
 
-    // launchTarget() spawns via the static, argument-only
-    // QProcess::startDetached(program, arguments) overload, which has no
-    // QProcessEnvironment parameter and always forks Lane's own live
-    // environment. Proves the actual claim (env lands in the child) rather
-    // than assuming it from Qt's setProcessEnvironment() caveat, by reading
-    // back what a real spawned child saw. The script is invoked directly
+    // Reads back what a real detached child saw, rather than trusting that
+    // startDetached() honours setProcessEnvironment(). The script is invoked directly
     // (not via /bin/sh, which isBlockedInterpreter() refuses) so this
     // exercises exactly the same launchTarget() path a real browser target
     // would take.
@@ -435,6 +431,96 @@ private Q_SLOTS:
                   QStringLiteral("app.id"), QStringLiteral("$url")};
         QVERIFY(!launchTarget(t, QStringLiteral("https://example.com")));
         QVERIFY(!QFile::exists(outPath));
+    }
+
+    // #76: --command may only name something inside the app.
+    void launchTargetFlatpakCommandMustBeInsideTheApp()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString flatpak = writeDumpEnvScript(dir, QStringLiteral("flatpak"),
+                                                   dir.filePath(QStringLiteral("out.txt")));
+        QVERIFY(!flatpak.isEmpty());
+        Target t;
+        t.kind = Kind::Custom;
+        t.exec = flatpak;
+        const auto launches = [&t](const QStringList &command, const QString &app = QStringLiteral("com.brave.Browser")) {
+            t.args = QStringList{QStringLiteral("run")} + command + QStringList{app, QStringLiteral("$url")};
+            return launchTarget(t, QStringLiteral("https://example.com"));
+        };
+        QVERIFY(launches({QStringLiteral("--command=brave")}));
+        QVERIFY(launches({QStringLiteral("--command=launch-script.sh")}));
+        QVERIFY(launches({QStringLiteral("--command=/app/bin/chrome")}));
+        QVERIFY(launches({QStringLiteral("--command"), QStringLiteral("brave")}));
+        QVERIFY(!launches({QStringLiteral("--command=/tmp/evil")}));
+        QVERIFY(!launches({QStringLiteral("--command=../evil")}));
+        QVERIFY(!launches({QStringLiteral("--command=/app/../tmp/evil")}));
+        QVERIFY(!launches({QStringLiteral("--command=")}));
+        QVERIFY(!launches({QStringLiteral("--command=python3.12")}));
+        QVERIFY(!launches({QStringLiteral("--command=xterm")}));
+        // Running a runtime opens a shell in it.
+        QVERIFY(!launches({}, QStringLiteral("org.freedesktop.Sdk")));
+        QVERIFY(!launches({}, QStringLiteral("org.kde.Platform")));
+        // Full refs, with a later argument that looks like an app id.
+        for (const char *ref : {"org.freedesktop.Sdk//23.08", "runtime/org.kde.Platform/x86_64/6.7", "runtime/a.b"}) {
+            t.args = QStringList{QStringLiteral("run"), QString::fromLatin1(ref), QStringLiteral("a.b")};
+            QVERIFY2(!launchTarget(t, QStringLiteral("https://example.com")), ref);
+        }
+        QVERIFY(launches({}, QStringLiteral("org.mozilla.firefox//stable")));
+        QVERIFY(launches({}, QStringLiteral("app/org.mozilla.firefox/x86_64/stable")));
+    }
+
+    void versionedInterpretersAreBlocked()
+    {
+        for (const char *name : {"python3.12", "lua5.4", "perl5.40.0", "node.exe", "python3.exe", "php-8.3"}) {
+            QVERIFY2(isBlockedInterpreter(QString::fromLatin1(name)), name);
+        }
+        for (const char *name : {"firefox-121.0", "brave", "zen", "chrome.exe", "7z"}) {
+            QVERIFY2(!isBlockedInterpreter(QString::fromLatin1(name)), name);
+        }
+    }
+
+    // #135
+    void linkForwardersAreNotCustomHandlers()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString forwarder = writeDumpEnvScript(dir, QStringLiteral("xdg-open"), dir.filePath(QStringLiteral("o")));
+        QVERIFY(!forwarder.isEmpty());
+        const QString alias = dir.filePath(QStringLiteral("www-browser"));
+        QVERIFY(QFile::link(forwarder, alias));
+        const QString browser = writeDumpEnvScript(dir, QStringLiteral("mybrowser"), dir.filePath(QStringLiteral("p")));
+
+        QVERIFY(isLinkForwarder(forwarder));
+        QVERIFY(isLinkForwarder(alias));
+        QVERIFY(!isLinkForwarder(browser));
+
+        Target t;
+        QString error;
+        QVERIFY(!parseCustomCommand(forwarder + QStringLiteral(" $url"), &t, &error));
+        QVERIFY(error.contains(QLatin1String("default browser")));
+        QVERIFY(parseCustomCommand(browser + QStringLiteral(" $url"), &t, &error));
+    }
+
+    // #52
+    void launchTargetPassesDesktopEntryEnvironment()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString outPath = dir.filePath(QStringLiteral("env.txt"));
+        Target t;
+        t.kind = Kind::BrowserProfile;
+        t.exec = writeDumpEnvScript(dir, QStringLiteral("dump"), outPath);
+        t.environment = {QStringLiteral("MOZ_X11=1"), QStringLiteral("LANE_T=a=b")};
+        QVERIFY(launchTarget(t, QStringLiteral("https://example.com")));
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(outPath), 2000);
+        QFile f(outPath);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray env = f.readAll();
+        QVERIFY(env.contains("MOZ_X11=1\n"));
+        QVERIFY(env.contains("LANE_T=a=b\n"));
+        QVERIFY(env.contains("PATH=")); // added to Lane's environment, not instead of it
+        QVERIFY(!qEnvironmentVariableIsSet("MOZ_X11"));
     }
 
     void windowsInterpreterBasenamesAreBlocked()

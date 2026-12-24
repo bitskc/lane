@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QJsonArray>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -57,6 +58,9 @@ struct Target {
     QString subtitle;
     QString exec;
     QStringList args;
+    // NAME=VALUE pairs a desktop entry's "Exec=env NAME=VALUE prog" asked
+    // for. Discovery only, never read from or written to config.json.
+    QStringList environment;
     QString icon;
     QString profileKey;
     QString profileDir;
@@ -191,6 +195,9 @@ struct Config {
     QMap<QString, QString> targetAliases;
     QMap<QString, QString> remembered;
     QList<Target> customTargets;
+    // customTargets entries refused at load. Never offered or launched, only
+    // written back, so a stricter rule does not delete what the user wrote.
+    QJsonArray refusedTargets;
     // Off by default: Activity-scoped rules and activityDefaults only
     // take effect when the user opts in and a current Plasma Activity is
     // known (the Controller stamps Click::activityId/activityName only

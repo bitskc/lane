@@ -1244,6 +1244,14 @@ void Controller::launch(const Target &target, const QString &reason, const QStri
         notifyBlocked();
         return;
     }
+    if (m_isDefaultBrowser && target.kind == Kind::Custom && isLinkForwarder(resolveExecutable(target.exec))) {
+        // A hand-edited handler such as xdg-open. While Lane is the default
+        // browser the link would come straight back here.
+        platform()->notify(QStringLiteral("Could not open in %1").arg(target.displayName()),
+                            QStringLiteral("It passes links to the default browser, which is Lane. Pick another destination."),
+                            QStringLiteral("dialog-error"));
+        return;
+    }
     if (!launchTarget(target, click.openUrl, activationToken)) {
         const bool suppressHost = reason == QLatin1String("picker-private");
         // picker-private launches never surface the host, so a failure
