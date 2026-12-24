@@ -17,6 +17,8 @@ version is 0, minor releases may still contain breaking changes.
   moves them all. The per-row Default button is gone: choose the fallback
   target in the list above.
 
+- Alt+L (Option+L) or "Edit" in the picker changes the link before it is
+  opened.
 - "Recent links" in the tray menu lists the last 10 links, and choosing one
   shows the picker for it. Links opened in a private window are left out. The
   list is never saved, and Preferences can turn it off.

@@ -1,0 +1,3 @@
+- [x] Editable address line with Alt+L, Enter and Esc
+- [x] Run the edited link through the pipeline, refuse anything but safe http(s)
+- [x] README, CHANGELOG, test

@@ -225,6 +225,10 @@ public:
     // shiftHeld forces the picker for the links in args, not for --clipboard.
     Q_INVOKABLE void handleArgs(const QStringList &args, bool shiftHeld = false);
     Q_INVOKABLE void openUrl(const QString &url, bool forcePicker = false);
+    // Replaces the link in the picker with an edited one and runs it through
+    // the pipeline again. False, with a notice saying why, when it is not a
+    // safe web address; the picker then keeps the link it had.
+    Q_INVOKABLE bool editLink(const QString &text);
     // Reads the system clipboard (trimmed) and routes it when it parses
     // as an http(s) URL; otherwise does nothing (tray notice on Linux,
     // log line on macOS). Wired to --clipboard, the tray menu entry, and
@@ -460,6 +464,8 @@ private:
         QString activityName;
         // Short link -> where it redirects, filled one hop at a time.
         QHash<QString, QString> expanded;
+        // What this click's link was before it was edited in the picker.
+        QStringList editedFrom;
     };
     Resolving m_resolving;
     Resolver m_resolver;
