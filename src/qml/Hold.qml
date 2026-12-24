@@ -40,7 +40,7 @@ Window {
 
     LaneUi.ThemedShadow {
         id: card
-        width: 360
+        width: Math.min(LaneUi.Theme.px(360), root.width - 32)
         height: content.implicitHeight + 32
         anchors.centerIn: parent
         radius: 16
@@ -87,15 +87,15 @@ Window {
                     QQC.Label {
                         width: parent.width
                         text: "Opening in " + controller.holdTargetName
-                        font.pixelSize: 15
+                        font.pixelSize: LaneUi.Theme.px(15)
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
                     QQC.Label {
                         width: parent.width
                         text: controller.holdDestinationKey.length > 0 ? controller.holdDestinationKey : controller.currentPrettyUrl
-                        opacity: 0.55
-                        font.pixelSize: 11
+                        opacity: 0.7
+                        font.pixelSize: LaneUi.Theme.px(11)
                         elide: Text.ElideMiddle
                         visible: text.length > 0
                     }
@@ -121,26 +121,26 @@ Window {
                 spacing: 6
                 QQC.Label {
                     text: "enter"
-                    font.pixelSize: 10
+                    font.pixelSize: LaneUi.Theme.px(10)
                     font.family: root.hintFont
-                    opacity: 0.5
+                    opacity: 0.7
                 }
                 QQC.Label {
                     text: "now"
-                    font.pixelSize: 10
-                    opacity: 0.4
+                    font.pixelSize: LaneUi.Theme.px(10)
+                    opacity: 0.7
                 }
                 Item { Layout.fillWidth: true }
                 QQC.Label {
                     text: "esc / space"
-                    font.pixelSize: 10
+                    font.pixelSize: LaneUi.Theme.px(10)
                     font.family: root.hintFont
-                    opacity: 0.5
+                    opacity: 0.7
                 }
                 QQC.Label {
                     text: "pick instead"
-                    font.pixelSize: 10
-                    opacity: 0.4
+                    font.pixelSize: LaneUi.Theme.px(10)
+                    opacity: 0.7
                 }
             }
         }

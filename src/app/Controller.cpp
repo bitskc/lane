@@ -68,7 +68,7 @@ Controller::Controller(QObject *parent)
     QIcon trayIcon(QStringLiteral(":/icons/app.lane.Lane-tray.svg"));
     trayIcon.setIsMask(true);
 #else
-    QIcon trayIcon = QIcon::fromTheme(QStringLiteral("app.lane.Lane"));
+    QIcon trayIcon = QIcon::fromTheme(QStringLiteral("app.lane.Lane"), QIcon(QStringLiteral(":/icons/app.lane.Lane.svg")));
 #endif
     m_tray = new QSystemTrayIcon(trayIcon, this);
     m_tray->setToolTip(QStringLiteral("Lane\nLink router"));
@@ -1236,6 +1236,7 @@ void Controller::showPicker()
         }
         m_pickerWindow->show();
         m_pickerWindow->requestActivate();
+        Q_EMIT pickerOpened();
     }
 }
 

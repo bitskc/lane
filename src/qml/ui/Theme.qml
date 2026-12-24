@@ -21,12 +21,19 @@ QtObject {
     readonly property real cardWidth: 540
     readonly property real cornerRadius: 6
 
-    // Breeze semantic approximations; these are static because
-    // QPalette offers no semantic text roles.
-    readonly property color positiveTextColor: "#1ac21c"
-    readonly property color negativeTextColor: "#db241c"
-    readonly property color neutralTextColor: "#e8a72a"
-    readonly property color disabledTextColor: Qt.rgba(0.5, 0.5, 0.5, 1)
+    // QPalette has no semantic text roles. Each color has a variant for
+    // light and for dark backgrounds, at 4.5:1 or better (tst_controls).
+    function isDark(background: color): bool {
+        return 0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b < 0.5
+    }
+    function negativeText(background: color): color { return isDark(background) ? "#ff7a73" : "#b3160f" }
+    function neutralText(background: color): color { return isDark(background) ? "#f0b541" : "#7d5200" }
+
+    // Sizes in the picker and hold bar are designed for the platform's
+    // standard font size and grow with a larger one. Never smaller.
+    readonly property real textScale: Math.max(1, Qt.application.font.pointSize
+        / (Qt.platform.os === "osx" ? 13 : Qt.platform.os === "windows" ? 9 : 10))
+    function px(size: real): int { return Math.round(size * textScale) }
 
     readonly property int shortDuration: 150
     readonly property int longDuration: 250

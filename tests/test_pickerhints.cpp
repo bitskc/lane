@@ -73,6 +73,8 @@ private Q_SLOTS:
     void fieldHintsHideWithFocus();
     void altPReadsTargetIdFromDelegate();
     void everyUrlOnTheCommandLineGetsATurn();
+    void secondClickStartsAFreshSelection();
+    void footerButtonsWorkFromTheKeyboard();
 #ifndef Q_OS_MACOS
     void defaultHandlerIsAskedWithoutBlocking();
 #endif
@@ -238,6 +240,46 @@ void PickerHintsTest::everyUrlOnTheCommandLineGetsATurn()
     }
     QTest::qWait(50);
     QVERIFY(!c.pickerWindow()->isVisible());
+}
+
+void PickerHintsTest::secondClickStartsAFreshSelection()
+{
+    // #66: a link that arrives while the picker is up kept the old filter
+    // and the old highlighted row.
+    seedTarget();
+
+    Controller c;
+    c.openUrl(QStringLiteral("https://a.example/"), /*forcePicker=*/true);
+    QObject *filter = c.pickerWindow()->findChild<QObject *>(QStringLiteral("pickerFilter"));
+    QObject *list = c.pickerWindow()->findChild<QObject *>(QStringLiteral("pickerList"));
+    QVERIFY(filter && list);
+    QVERIFY(filter->setProperty("text", QStringLiteral("no such browser")));
+    QCOMPARE(list->property("count").toInt(), 0);
+
+    c.openUrl(QStringLiteral("https://b.example/"), /*forcePicker=*/true);
+    QCOMPARE(filter->property("text").toString(), QString());
+    QVERIFY(list->property("count").toInt() > 0);
+    QCOMPARE(list->property("currentIndex").toInt(), qMax(0, c.pickerModel()->property("suggestedIndex").toInt()));
+}
+
+void PickerHintsTest::footerButtonsWorkFromTheKeyboard()
+{
+    // #140: Copy and Email could only be clicked.
+    seedTarget();
+
+    Controller c;
+    c.openUrl(QStringLiteral("https://a.example/"), /*forcePicker=*/true);
+    QWindow *window = c.pickerWindow();
+    QTRY_VERIFY_WITH_TIMEOUT(window->isActive(), 5000);
+    auto *copy = window->findChild<QQuickItem *>(QStringLiteral("copyHint"));
+    auto *email = window->findChild<QQuickItem *>(QStringLiteral("emailHint"));
+    QVERIFY(copy && email);
+    QVERIFY(copy->width() > 0 && copy->height() > 0);
+    QCOMPARE(copy->property("focusPolicy").toInt() & Qt::TabFocus, int(Qt::TabFocus));
+    QCOMPARE(email->property("focusPolicy").toInt() & Qt::TabFocus, int(Qt::TabFocus));
+    copy->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY_WITH_TIMEOUT(!window->isVisible(), 5000); // copying closes the picker
 }
 
 #ifndef Q_OS_MACOS

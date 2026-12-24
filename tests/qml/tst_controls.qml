@@ -124,6 +124,37 @@ TestCase {
         compare(drops, [{ id: data.id, destination: data.destination }])
     }
 
+    function test_keyboardReorder() {
+        handle("b").forceActiveFocus()
+        keyClick(Qt.Key_Down)
+        compare(order(), ["a", "c", "b", "d"])
+        compare(drops, [{ id: "b", destination: 2 }])
+        verify(handle("b").activeFocus, "focus must travel with the row")
+        keyClick(Qt.Key_Down)
+        keyClick(Qt.Key_Down) // already last: nothing moves, nothing is saved
+        compare(order(), ["a", "c", "d", "b"])
+        compare(drops.length, 2)
+        keyClick(Qt.Key_Up)
+        compare(order(), ["a", "c", "b", "d"])
+    }
+
+    function luminance(c) {
+        const f = v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+        return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+    }
+    function test_semanticColorsMeetContrast_data() {
+        return [{ tag: "white", bg: "#ffffff" }, { tag: "Breeze light", bg: "#eff0f1" },
+                { tag: "Breeze dark", bg: "#202326" }, { tag: "Breeze dark raised", bg: "#31363b" }]
+    }
+    function test_semanticColorsMeetContrast(data) {
+        const bg = Qt.color(data.bg)
+        for (const text of [LaneUi.Theme.negativeText(bg), LaneUi.Theme.neutralText(bg)]) {
+            const a = luminance(text), b = luminance(bg)
+            const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+            verify(ratio >= 4.5, text + " on " + data.bg + " is " + ratio.toFixed(2))
+        }
+    }
+
     function test_cancelRestoresOrderAndNextClickDoesNotMove() {
         const grip = handle("a")
         const point = grip.mapToItem(test, grip.width / 2, grip.height / 2)

@@ -71,6 +71,19 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Fixed
 
+- A link that arrives while the picker is open starts with an empty filter
+  and the suggested row selected. Enter could open the previous choice.
+
+- Copy and Email in the picker can be reached with Tab and pressed with
+  Space. Rows in Browsers & apps can be reordered with Up and Down on the
+  drag handle.
+
+- The picker and hold bar grow with a larger system font. Warnings and hints
+  are readable on light and dark themes.
+
+- The tray icon no longer disappears when the icon theme lacks it, and
+  starting at login works when Lane's path contains spaces.
+
 - Settings, "Use Lane as default browser" and the takeover check no longer
   freeze Lane while `xdg-mime` runs. Reading the clipboard from Klipper no
   longer blocks either.
