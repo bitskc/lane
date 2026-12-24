@@ -176,10 +176,10 @@ hold.
 To add a rule by hand:
 
 1. Run `lane --list` to get the target ID for your work profile.
-2. Run `lane --explain https://github.com/bitskc/lane` to confirm the
-   URL matches your pattern.
-3. Edit `~/.config/lane/config.json` and add a rule object to the
+2. Edit `~/.config/lane/config.json` and add a rule object to the
    `rules` array with the pattern, scope `"path"`, and the target ID.
+3. Run `lane --explain https://github.com/bitskc/lane` to confirm the
+   URL matches your pattern: the `reason` line says `rule`.
 4. Run `lane --rediscover` so the running daemon reloads the file. Or
    restart the daemon if you prefer a clean process:
 
