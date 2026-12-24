@@ -64,6 +64,11 @@ LaneUi.ScrollableFormPage {
         }
     }
 
+    LaneUi.FormSectionText {
+        visible: controller.canReadShift
+        text: "Hold Shift while clicking a link to choose where it opens, even when a rule or a remembered choice would open it."
+    }
+
     LaneUi.FormHeader {
         title: "Links"
     }

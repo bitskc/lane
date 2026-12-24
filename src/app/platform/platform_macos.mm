@@ -483,6 +483,9 @@ public:
         done(QString());
     }
 
+    bool canReadShift() const override { return true; }
+    bool shiftHeld() const override { return ([NSEvent modifierFlags] & NSEventModifierFlagShift) != 0; }
+
     bool prefersReducedMotion() const override
     {
         // accessibilityDisplayShouldReduceMotion is macOS 14+; the plist

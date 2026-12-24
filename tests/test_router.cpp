@@ -460,6 +460,9 @@ private Q_SLOTS:
         const Decision d = route(c, targets, cfg);
         QCOMPARE(d.action, Decision::Action::Pick);
         QCOMPARE(d.reason, QStringLiteral("blocked"));
+        // Asking for the picker does not hide the warning.
+        c.forcePicker = true;
+        QCOMPARE(route(c, targets, cfg).reason, QStringLiteral("blocked"));
     }
 
     void danglingRememberedKeysFindsMissingTargetsOnly()

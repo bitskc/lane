@@ -596,7 +596,12 @@ QString Controller::currentDestinationKey() const
     return m_destinationLadder.value(m_destinationIndex, m_destinationLadder.constFirst());
 }
 
-void Controller::handleArgs(const QStringList &args)
+bool Controller::canReadShift() const
+{
+    return platform()->canReadShift();
+}
+
+void Controller::handleArgs(const QStringList &args, bool shiftHeld)
 {
     QStringList rest = args;
     // Both callers pass argv verbatim (QCoreApplication::arguments() at
@@ -631,6 +636,7 @@ void Controller::handleArgs(const QStringList &args)
         return;
     }
     if (!urls.isEmpty()) {
+        forcePicker = forcePicker || shiftHeld;
         const QString first = urls.takeFirst();
         for (const QString &u : std::as_const(urls)) {
             m_waitingUrls.append({u, forcePicker, QString()});

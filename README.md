@@ -93,6 +93,13 @@ know where you want it yet, so the picker overlay appears.
    Press Alt+O or click "Open original" to open the link as you clicked it
    in the selected destination.
 
+On macOS and Windows, hold Shift while you click a link to get the picker even
+when a rule, a remembered choice or the default target would open it. Keep
+Shift down until the picker appears. Some apps use Shift-click for something
+else (a browser opens its own new window, an editor extends the selection), so
+the link never reaches Lane there. Linux cannot do this: Wayland does not let
+a background app see which keys are down.
+
 ### Stop a silent open
 
 When "Pause before opening" is enabled in Preferences, Lane shows a hold

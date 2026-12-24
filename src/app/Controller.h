@@ -71,6 +71,7 @@ class Controller : public QObject
     Q_PROPERTY(QString autostartMessage READ autostartMessage NOTIFY settingsChanged)
     Q_PROPERTY(bool closeOnFocusLoss READ closeOnFocusLoss WRITE setCloseOnFocusLoss NOTIFY settingsChanged)
     Q_PROPERTY(bool showUrl READ showUrl WRITE setShowUrl NOTIFY settingsChanged)
+    Q_PROPERTY(bool canReadShift READ canReadShift CONSTANT)
     Q_PROPERTY(QString defaultTargetId READ defaultTargetId WRITE setDefaultTargetId NOTIFY settingsChanged)
     Q_PROPERTY(int targetCount READ targetCount NOTIFY settingsChanged)
     Q_PROPERTY(bool firstRunChecklist READ firstRunChecklist NOTIFY settingsChanged)
@@ -213,7 +214,9 @@ public:
     Q_INVOKABLE void confirmHold();
     Q_INVOKABLE void cancelHold();
 
-    Q_INVOKABLE void handleArgs(const QStringList &args);
+    bool canReadShift() const;
+    // shiftHeld forces the picker for the links in args, not for --clipboard.
+    Q_INVOKABLE void handleArgs(const QStringList &args, bool shiftHeld = false);
     Q_INVOKABLE void openUrl(const QString &url, bool forcePicker = false);
     // Reads the system clipboard (trimmed) and routes it when it parses
     // as an http(s) URL; otherwise does nothing (tray notice on Linux,

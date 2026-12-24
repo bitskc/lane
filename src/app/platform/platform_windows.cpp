@@ -216,6 +216,9 @@ public:
         done(QString());
     }
 
+    bool canReadShift() const override { return true; }
+    bool shiftHeld() const override { return GetAsyncKeyState(VK_SHIFT) < 0; }
+
     bool prefersReducedMotion() const override
     {
         BOOL animations = TRUE;

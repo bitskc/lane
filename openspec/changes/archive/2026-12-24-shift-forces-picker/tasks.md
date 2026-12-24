@@ -1,0 +1,4 @@
+- [x] Read Shift through the Platform seam, forward it between processes
+- [x] Force the picker for links that arrive with Shift held
+- [x] Preferences line where it works, README, CHANGELOG
+- [x] Tests: routing, forwarded payload, blocked warning

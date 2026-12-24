@@ -181,7 +181,7 @@ clipboard routing, path-scoped memory, containers, hold bar.
 
 ## Needs a person at real hardware
 - macOS: sender app seen for links from Slack, Mail, Terminal, VS Code (item 4).
-- macOS and Windows: Shift timing at click (item 5); focus on picker open.
+- macOS and Windows: Shift timing at click (item 5, built); focus on picker open.
 - Windows: everything that PR 165 cannot prove in CI: default-app registration,
   elevated source apps, high-DPI and multi-monitor picker placement.
 - Linux: Snap launch (item 8); a real new-style Firefox profile (item 1);
