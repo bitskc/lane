@@ -239,7 +239,8 @@ Config loadConfig(const QString &path)
     {
         static const QSet<QString> knownKeys = {
             QStringLiteral("version"),           QStringLiteral("pickerPolicy"),     QStringLiteral("closeOnFocusLoss"),
-            QStringLiteral("showUrl"),           QStringLiteral("toast"),            QStringLiteral("unwrapO365"),
+            QStringLiteral("showUrl"),           QStringLiteral("recentLinks"),
+            QStringLiteral("toast"),            QStringLiteral("unwrapO365"),
             QStringLiteral("unshorten"),         QStringLiteral("openUnwrapped"),    QStringLiteral("preferPwa"),
             QStringLiteral("holdAutoOpen"),      QStringLiteral("holdMs"),           QStringLiteral("autostart"),
             QStringLiteral("defaultTargetId"),   QStringLiteral("hiddenTargetIds"),  QStringLiteral("targetOrder"),
@@ -263,6 +264,7 @@ Config loadConfig(const QString &path)
     c.pickerPolicy = pickerPolicyFromString(o[QStringLiteral("pickerPolicy")].toString());
     c.closeOnFocusLoss = o[QStringLiteral("closeOnFocusLoss")].toBool(true);
     c.showUrl = o[QStringLiteral("showUrl")].toBool(true);
+    c.recentLinks = o[QStringLiteral("recentLinks")].toBool(true);
     c.toast = o[QStringLiteral("toast")].toBool(true);
     c.unwrapO365 = o[QStringLiteral("unwrapO365")].toBool(true);
     c.unshorten = o[QStringLiteral("unshorten")].toBool(true);
@@ -349,6 +351,7 @@ bool saveConfig(const QString &path, const Config &config)
     o[QStringLiteral("pickerPolicy")] = pickerPolicyToString(config.pickerPolicy);
     o[QStringLiteral("closeOnFocusLoss")] = config.closeOnFocusLoss;
     o[QStringLiteral("showUrl")] = config.showUrl;
+    o[QStringLiteral("recentLinks")] = config.recentLinks;
     o[QStringLiteral("toast")] = config.toast;
     o[QStringLiteral("unwrapO365")] = config.unwrapO365;
     o[QStringLiteral("unshorten")] = config.unshorten;

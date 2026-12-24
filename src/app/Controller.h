@@ -22,6 +22,7 @@
 
 #include <functional>
 
+class QMenu;
 class QSystemTrayIcon;
 
 #ifdef HAVE_PLASMA_ACTIVITIES
@@ -30,6 +31,8 @@ namespace KActivities
 class Consumer;
 }
 #endif
+class ClickPathTest;
+
 namespace Lane
 {
 
@@ -71,6 +74,7 @@ class Controller : public QObject
     Q_PROPERTY(QString autostartMessage READ autostartMessage NOTIFY settingsChanged)
     Q_PROPERTY(bool closeOnFocusLoss READ closeOnFocusLoss WRITE setCloseOnFocusLoss NOTIFY settingsChanged)
     Q_PROPERTY(bool showUrl READ showUrl WRITE setShowUrl NOTIFY settingsChanged)
+    Q_PROPERTY(bool recentLinks READ recentLinks WRITE setRecentLinks NOTIFY settingsChanged)
     Q_PROPERTY(bool canReadShift READ canReadShift CONSTANT)
     Q_PROPERTY(QString defaultTargetId READ defaultTargetId WRITE setDefaultTargetId NOTIFY settingsChanged)
     Q_PROPERTY(int targetCount READ targetCount NOTIFY settingsChanged)
@@ -198,6 +202,9 @@ public:
     void setDestinationIndex(int idx);
     QString currentDestinationKey() const;
     bool showUrl() const { return m_config.showUrl; }
+    bool recentLinks() const { return m_config.recentLinks; }
+    void setRecentLinks(bool on);
+    QMenu *recentMenu() const { return m_recentMenu; } // the tray's "Recent links"
     void setShowUrl(bool on);
     QString defaultTargetId() const { return keptTargetId(m_config.defaultTargetId); }
     void setDefaultTargetId(const QString &id);
@@ -411,6 +418,18 @@ private:
     QPointer<QWindow> m_pickerWindow;
     QPointer<QWindow> m_settingsWindow;
     QPointer<QWindow> m_holdWindow;
+    // No discovered or configured target can be made private in a test.
+    friend class ::ClickPathTest;
+    void rememberRecent(const QString &url, const QString &shown);
+    void forgetRecent(const QString &url);
+    void updateRecentMenu();
+    // Newest first. Memory only: never written to disk, config or logs.
+    struct Recent {
+        QString url;
+        QString label;
+    };
+    QList<Recent> m_recent;
+    QMenu *m_recentMenu = nullptr;
     QSystemTrayIcon *m_tray = nullptr;
 
     QVariantAnimation *m_holdAnimation = nullptr;
