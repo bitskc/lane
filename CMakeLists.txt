@@ -113,6 +113,7 @@ if(LANE_WIN_DESKTOP)
     set(CPACK_GENERATOR ZIP)
     set(CPACK_PACKAGE_FILE_NAME "lane-${PROJECT_VERSION}-windows-x86_64")
     set(CPACK_PACKAGE_CHECKSUM SHA256)
+    set(CPACK_PRE_BUILD_SCRIPTS ${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/prune-sql-drivers.cmake)
     include(CPack)
 endif()
 
