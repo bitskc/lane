@@ -22,6 +22,10 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Fixed
 
+- A browser that fails to start no longer takes the link with it: Lane looks
+  for browsers again and shows the picker for the same link, with "Could not
+  open in" and its name. It opens nothing by itself.
+
 - A screen reader's press on the picker's "Always for" box, and on the switches
   and checkboxes under Browsers & apps, now changes the setting and not only
   the drawing.

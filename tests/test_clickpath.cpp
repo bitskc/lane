@@ -140,6 +140,40 @@ void addRewrite(const QString &find, const QString &replace)
     writeFile(path, QJsonDocument(config).toJson());
 }
 
+// A destination whose program is gone, and a rule that picks it.
+void addBroken()
+{
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+        + QStringLiteral("/lane/config.json");
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QJsonObject config = QJsonDocument::fromJson(f.readAll()).object();
+    f.close();
+    QJsonArray targets = config[QStringLiteral("customTargets")].toArray();
+    targets.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("custom:broken")},
+                               {QStringLiteral("name"), QStringLiteral("Broken")},
+                               {QStringLiteral("exec"), QString(sandbox + QStringLiteral("/no-such-browser"))},
+                               {QStringLiteral("args"), QJsonArray{QStringLiteral("$url")}},
+                               {QStringLiteral("kind"), QStringLiteral("custom")}});
+    config[QStringLiteral("customTargets")] = targets;
+    QJsonArray rules = config[QStringLiteral("rules")].toArray();
+    rules.append(QJsonObject{{QStringLiteral("pattern"), QStringLiteral("broken.example")},
+                             {QStringLiteral("scope"), QStringLiteral("domain")},
+                             {QStringLiteral("targetId"), QStringLiteral("custom:broken")}});
+    config[QStringLiteral("rules")] = rules;
+    writeFile(path, QJsonDocument(config).toJson());
+}
+
+QStringList pickerIds(Controller &c)
+{
+    QStringList ids;
+    auto *model = c.pickerModel();
+    for (int row = 0; row < model->rowCount(); ++row) {
+        ids << model->targetAt(row).id;
+    }
+    return ids;
+}
+
 } // namespace
 
 class ClickPathTest : public QObject
@@ -330,6 +364,65 @@ private Q_SLOTS:
         QTRY_COMPARE(listed(), 0);
         // Every browser has written, so none spills into the next test.
         QTRY_COMPARE(launched().size(), 5);
+    }
+
+    void failedLaunchOffersTheLinkAgain()
+    {
+        addBroken();
+        Controller c;
+        c.openUrl(QStringLiteral("https://broken.example/a"));
+        QTRY_VERIFY(visible(c.pickerWindow()));
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://broken.example/a"));
+        QCOMPARE(c.pickerNotice(), QStringLiteral("Could not open in Broken"));
+        QVERIFY(!pickerIds(c).contains(QStringLiteral("custom:broken")));
+        QTest::qWait(1000);
+        QVERIFY(launched().isEmpty()); // nothing opens by itself
+        c.pickId(QStringLiteral("custom:fake"));
+        QTRY_COMPARE(launched(), QStringList{QStringLiteral("https://broken.example/a")});
+    }
+
+    void aSecondFailureDoesNotBringThePickerBack()
+    {
+        addBroken();
+        Controller c;
+        c.openUrl(QStringLiteral("https://broken.example/a"));
+        QTRY_VERIFY(visible(c.pickerWindow()));
+        c.pickId(QStringLiteral("custom:broken"));
+        QTest::qWait(1000);
+        QVERIFY(!visible(c.pickerWindow()));
+    }
+
+    void failedLinksWaitForEachOther()
+    {
+        addBroken();
+        Controller c;
+        c.handleArgs({QStringLiteral("lane"), QStringLiteral("https://broken.example/1"),
+                      QStringLiteral("https://broken.example/2")});
+        QTRY_VERIFY(visible(c.pickerWindow()));
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://broken.example/1"));
+        QTest::qWait(300);
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://broken.example/1"));
+        c.cancelPicker();
+        // The link is current before its launch fails and the picker returns.
+        QTRY_VERIFY(visible(c.pickerWindow()));
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://broken.example/2"));
+    }
+
+    void failedPrivateOpenStaysOutOfRecentLinks()
+    {
+        addBroken();
+        Controller c;
+        const auto listed = [&c] { return c.recentMenu()->actions().size() - 2; }; // separator, Clear
+        for (auto &t : c.m_targets) {
+            t.incognito = t.id == QLatin1String("custom:broken");
+        }
+        c.openUrl(QStringLiteral("https://broken.example/secret"));
+        QTRY_VERIFY(visible(c.pickerWindow()));
+        QCOMPARE(listed(), 0);
+        QVERIFY(c.editLink(QStringLiteral("https://other.example/secret2")));
+        QCOMPARE(listed(), 0);
+        QTest::qWait(300);
+        QVERIFY(launched().isEmpty());
     }
 
     void editedLinkGoesThroughThePipelineAgain()
