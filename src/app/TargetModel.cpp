@@ -69,7 +69,7 @@ void TargetModel::setTargets(QList<Target> targets)
 
 QVariantList TargetModel::orderableTargets() const
 {
-    // The same set moveIdAmongSiblings() reorders: every non-incognito,
+    // The same set moveIdsAmongSiblings() reorders: every non-incognito,
     // non-Action target, in current (config-ordered) position, so the
     // Settings list and the picker agree on one global order.
     QVariantList out;

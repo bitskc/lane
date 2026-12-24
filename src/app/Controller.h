@@ -258,6 +258,7 @@ public:
     QWindow *settingsWindow() const { return m_settingsWindow; }
     QWindow *pickerWindow() const { return m_pickerWindow; }
     Q_INVOKABLE void hideTarget(const QString &id, bool hidden);
+    Q_INVOKABLE void hideTargets(const QStringList &ids, bool hidden);
     Q_INVOKABLE void hideBrowser(const QString &browserId, bool hidden);
     Q_INVOKABLE QString displayNameFor(const QString &id) const;
     Q_INVOKABLE QString rememberedTarget(const QString &host) const;
@@ -284,6 +285,7 @@ public:
     Q_INVOKABLE void removeCustomTarget(const QString &id);
     Q_INVOKABLE void renameTarget(const QString &id, const QString &name);
     Q_INVOKABLE void moveTarget(const QString &id, int newIndex);
+    Q_INVOKABLE void moveTargets(const QStringList &ids, int newIndex);
     Q_INVOKABLE void checkForUpdates();
     Q_INVOKABLE void openExternalUrl(const QString &url);
 Q_SIGNALS:

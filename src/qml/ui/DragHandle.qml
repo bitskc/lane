@@ -15,6 +15,9 @@ Item {
     property string dragId: ""
     property bool dragActive: false
     property int targetIndex: -1
+    // The row is part of a selection: Up and Down ask the owner to move all of
+    // it instead of moving this row.
+    property bool blockMove: false
 
     // Keyboard equivalent of the drag: focus the handle, press Up or Down.
     activeFocusOnTab: true
@@ -26,6 +29,10 @@ Item {
 
     function moveBy(delta) {
         if (dragActive) return
+        if (blockMove) {
+            blockStep(delta)
+            return
+        }
         dragStarted()
         const id = ownerList.dragId
         ownerList.dragId = ""
@@ -48,6 +55,7 @@ Item {
         border.color: root.listItem.palette.highlight
     }
 
+    signal blockStep(int delta)
     signal dragStarted()
     signal dragFinished(string id, int index)
 

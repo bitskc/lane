@@ -38,7 +38,9 @@ QString desktopEntryName(const QStringList &dirs, const QString &desktopId);
 // through QFileIconProvider without putting the path in the icon key.
 QString macBundlePathForId(const QString &bundleId);
 QList<Target> applyConfigToTargets(QList<Target> targets, const Config &config);
-QStringList moveIdAmongSiblings(const QList<Target> &targets, const QString &id, int newIndex);
+// The full target order with `ids` moved, as one block in their current order,
+// so that the first of them lands at newIndex of the reorderable rows.
+QStringList moveIdsAmongSiblings(const QList<Target> &targets, const QStringList &ids, int newIndex);
 
 // Reads a running process's stdout up to maxBytes, killing it if the
 // bound or timeout is hit. Used by binary Info.plist conversion so a

@@ -393,7 +393,7 @@ private Q_SLOTS:
         QCOMPARE(ranked.first().id, QStringLiteral("browser:zen:def"));
     }
 
-    // moveIdAmongSiblings() writes every target into targetOrder, actions
+    // moveIdsAmongSiblings() writes every target into targetOrder, actions
     // included, so the first reorder used to add an "Email link" row.
     void pickerExcludesEmailActionAfterReorder()
     {

@@ -686,7 +686,7 @@ private Q_SLOTS:
         QCOMPARE(result.at(1).id, QStringLiteral("browser:zen:def"));
     }
 
-    void moveIdAmongSiblingsSkipsIncognito()
+    void moveIdsAmongSiblingsSkipsIncognito()
     {
         QList<Target> targets;
         Target zen;
@@ -703,11 +703,11 @@ private Q_SLOTS:
         brave.incognito = false;
         targets = {zen, zenPrivate, brave};
 
-        const auto result = moveIdAmongSiblings(targets, QStringLiteral("brave"), 0);
+        const auto result = moveIdsAmongSiblings(targets, {QStringLiteral("brave")}, 0);
         QCOMPARE(result, QStringList({QStringLiteral("brave"), QStringLiteral("zen-private"), QStringLiteral("zen")}));
     }
 
-    void moveIdAmongSiblingsCrossesKinds()
+    void moveIdsAmongSiblingsCrossesKinds()
     {
         // The reorderable set is every non-incognito, non-Action target,
         // so a browser dragged to the top lands above web apps while an
@@ -727,14 +727,14 @@ private Q_SLOTS:
         brave.kind = Kind::BrowserProfile;
         targets = {zen, pwa, action, brave};
 
-        const auto result = moveIdAmongSiblings(targets, QStringLiteral("brave"), 0);
+        const auto result = moveIdsAmongSiblings(targets, {QStringLiteral("brave")}, 0);
         QCOMPARE(result, QStringList({QStringLiteral("brave"),
                                       QStringLiteral("zen"),
                                       QStringLiteral("action:copy"),
                                       QStringLiteral("pwa:gh")}));
     }
 
-    void moveIdAmongSiblingsUnknownId()
+    void moveIdsAmongSiblingsUnknownId()
     {
         QList<Target> targets;
         Target zen;
@@ -745,11 +745,11 @@ private Q_SLOTS:
         brave.kind = Kind::BrowserProfile;
         targets = {zen, brave};
 
-        const auto result = moveIdAmongSiblings(targets, QStringLiteral("nonexistent"), 0);
+        const auto result = moveIdsAmongSiblings(targets, {QStringLiteral("nonexistent")}, 0);
         QCOMPARE(result, QStringList({QStringLiteral("zen"), QStringLiteral("brave")}));
     }
 
-    void moveIdAmongSiblingsClampsIndex()
+    void moveIdsAmongSiblingsClampsIndex()
     {
         QList<Target> targets;
         Target zen;
@@ -763,8 +763,38 @@ private Q_SLOTS:
         firefox.kind = Kind::BrowserProfile;
         targets = {zen, brave, firefox};
 
-        const auto result = moveIdAmongSiblings(targets, QStringLiteral("zen"), 99);
+        const auto result = moveIdsAmongSiblings(targets, {QStringLiteral("zen")}, 99);
         QCOMPARE(result, QStringList({QStringLiteral("brave"), QStringLiteral("firefox"), QStringLiteral("zen")}));
+    }
+
+    void moveIdsAmongSiblingsMovesABlock_data()
+    {
+        QTest::addColumn<QString>("ids");
+        QTest::addColumn<int>("index");
+        QTest::addColumn<QString>("expected");
+        // "p" is incognito and "x" an action: both keep their slots.
+        QTest::newRow("bottom to top") << QStringLiteral("d e") << 0 << QStringLiteral("d e p a x b c");
+        QTest::newRow("apart, gathered in current order") << QStringLiteral("e a") << 1 << QStringLiteral("b a p e x c d");
+        QTest::newRow("index past the end") << QStringLiteral("a b") << 99 << QStringLiteral("c d p e x a b");
+        QTest::newRow("negative index") << QStringLiteral("c") << -4 << QStringLiteral("c a p b x d e");
+        QTest::newRow("landmarks and unknown ids ignored") << QStringLiteral("p x nope b") << 0 << QStringLiteral("b a p c x d e");
+        QTest::newRow("nothing to move") << QStringLiteral("nope") << 0 << QStringLiteral("a b p c x d e");
+    }
+
+    void moveIdsAmongSiblingsMovesABlock()
+    {
+        QFETCH(QString, ids);
+        QFETCH(int, index);
+        QFETCH(QString, expected);
+        QList<Target> targets;
+        for (const QString &id : QStringLiteral("a b p c x d e").split(QLatin1Char(' '))) {
+            Target t;
+            t.id = id;
+            t.incognito = id == QLatin1String("p");
+            t.kind = id == QLatin1String("x") ? Kind::Action : Kind::BrowserProfile;
+            targets << t;
+        }
+        QCOMPARE(moveIdsAmongSiblings(targets, ids.split(QLatin1Char(' ')), index).join(QLatin1Char(' ')), expected);
     }
 
     // A turned-off browser hides every row it has, by browserId and not by
@@ -789,7 +819,7 @@ private Q_SLOTS:
         QVERIFY(result.at(3).hidden && !result.at(3).browserHidden);
 
         // Index 1 counts only the rows the list shows.
-        QCOMPARE(moveIdAmongSiblings(result, QStringLiteral("browser:macapp:x:default"), 1),
+        QCOMPARE(moveIdsAmongSiblings(result, {QStringLiteral("browser:macapp:x:default")}, 1),
                  (QStringList{QStringLiteral("browser:ch:Default"), QStringLiteral("browser:ff:a"),
                               QStringLiteral("browser:ff:a:container:1"), QStringLiteral("browser:macapp:x:default")}));
 

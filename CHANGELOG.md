@@ -12,6 +12,10 @@ version is 0, minor releases may still contain breaking changes.
 - A new install shows a short checklist on the Overview page: make Lane the
   default browser, start at login, turn off browsers you do not use, and try
   the picker. Skip it at any time. Nothing changes until you press a button.
+- Select several destinations under Browsers & apps to show, hide or move
+  them together. Shift+click selects a range, and dragging one selected row
+  moves them all.
+
 - Turn a whole browser off under Browsers & apps. All its profiles,
   containers and private windows leave the picker and the lists, and your
   per-row choices come back when you turn it on again.
