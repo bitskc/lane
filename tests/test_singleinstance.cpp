@@ -3,6 +3,7 @@
 #include <QDeadlineTimer>
 #include <QCoreApplication>
 #include <QDialog>
+#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -71,6 +72,9 @@ public:
         }
         instance.shiftHeld = shiftHeld;
         instance.sender = sender;
+        if (!exePath.isEmpty()) {
+            instance.exePath = exePath;
+        }
         claimed = instance.claim();
         m_failure = instance.failure;
         if (claimed) {
@@ -82,6 +86,7 @@ public:
 
     bool shiftHeld = false;
     QString sender;
+    QString exePath;
     std::atomic<bool> claimed{false};
     std::atomic<bool> received{false};
     std::atomic<bool> done{false};
@@ -155,7 +160,9 @@ private Q_SLOTS:
         bool delivered = false;
         bool shift = false;
         QString sender;
-        first.onMessage = [&delivered, &shift, &sender](const QJsonObject &payload) {
+        QString exe;
+        first.onMessage = [&delivered, &shift, &sender, &exe](const QJsonObject &payload) {
+            exe = payload.value(QStringLiteral("exe")).toString();
             delivered = payload.contains(QStringLiteral("args"));
             shift = payload.value(QStringLiteral("shift")).toBool();
             sender = payload.value(QStringLiteral("sender")).toString();
@@ -170,6 +177,7 @@ private Q_SLOTS:
         ClaimRunner second;
         second.shiftHeld = true;
         second.sender = QStringLiteral("slack.exe");
+        second.exePath = QStringLiteral("/elsewhere/lane");
         second.start();
         QTRY_VERIFY_WITH_TIMEOUT(second.done.load(), 15000);
         QVERIFY(second.wait(5000));
@@ -177,6 +185,7 @@ private Q_SLOTS:
         QVERIFY(delivered);
         QVERIFY(shift);
         QCOMPARE(sender, QStringLiteral("slack.exe"));
+        QCOMPARE(exe, QStringLiteral("/elsewhere/lane"));
 
         // The live primary's socket must still be the one on disk: a
         // forwarding instance that unlinks and rebinds leaves the real
@@ -184,6 +193,64 @@ private Q_SLOTS:
 #ifndef Q_OS_WIN
         QCOMPARE(inodeOf(socketPath()), bound);
 #endif
+    }
+
+    // Unzipping a new version elsewhere leaves the old copy answering.
+    void anotherCopyIsNamedOnAPlainStart()
+    {
+        QCoreApplication::setApplicationVersion(QStringLiteral("1.2.3"));
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("old")));
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("new")));
+        const QString running = dir.path() + QStringLiteral("/old/lane");
+        const QString other = dir.path() + QStringLiteral("/new/lane");
+        for (const QString &path : {running, other}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+
+        SingleInstance primary;
+        primary.exePath = running;
+        const auto payload = [](const QString &exe, const QStringList &args = {QStringLiteral("lane")}) {
+            QJsonObject object;
+            object.insert(QStringLiteral("args"), QJsonArray::fromStringList(args));
+            object.insert(QStringLiteral("exe"), exe);
+            return object;
+        };
+
+        const QString folder = QDir::toNativeSeparators(dir.path() + QStringLiteral("/new"));
+        QCOMPARE(primary.otherCopyNotice(payload(other)),
+                 QStringLiteral("Lane 1.2.3 is already running from %1. Quit it, then start the new one.")
+                     .arg(QDir::toNativeSeparators(dir.path() + QStringLiteral("/old"))));
+        QVERIFY(!primary.otherCopyNotice(payload(other)).contains(folder));
+
+        // The same file, however it is written.
+        QCOMPARE(primary.otherCopyNotice(payload(running)), QString());
+        QCOMPARE(primary.otherCopyNotice(payload(dir.path() + QStringLiteral("/new/../old/lane"))), QString());
+#ifdef Q_OS_WIN
+        QCOMPARE(primary.otherCopyNotice(payload(QDir::toNativeSeparators(running).toUpper())), QString());
+#else
+        const QString link = dir.path() + QStringLiteral("/link");
+        QVERIFY(QFile::link(running, link));
+        QCOMPARE(primary.otherCopyNotice(payload(link)), QString());
+#endif
+
+        // A link is opened, not commented on. An older copy says nothing about itself.
+        QCOMPARE(primary.otherCopyNotice(payload(other, {QStringLiteral("lane"), QStringLiteral("https://a.example/")})),
+                 QString());
+        QJsonObject older;
+        older.insert(QStringLiteral("args"), QJsonArray{QStringLiteral("lane")});
+        QCOMPARE(primary.otherCopyNotice(older), QString());
+
+        // macOS runs a downloaded app from a new random path each time.
+        QCOMPARE(primary.otherCopyNotice(payload(QStringLiteral("/private/var/x/AppTranslocation/1/d/lane"))), QString());
+
+        // The folder shown is this process's own, never text another process sent.
+        primary.exePath = dir.path() + QLatin1Char('/') + QString(400, QLatin1Char('a')) + QStringLiteral("\n/lane");
+        const QString notice = primary.otherCopyNotice(payload(other));
+        QVERIFY(!notice.isEmpty());
+        QVERIFY(notice.size() < 300);
+        QVERIFY(!notice.contains(QLatin1Char('\n')));
     }
 
     // A primary that is drawing its first picker does not read for a while.
