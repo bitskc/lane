@@ -29,8 +29,8 @@ What changed between versions is in [CHANGELOG.md](CHANGELOG.md). Run
 ## What it does
 
 Lane discovers Gecko profiles (Firefox, Zen, LibreWolf, Floorp, Waterfox)
-and Chromium profiles (Brave, Chrome, Edge, Vivaldi, Opera), plus
-`firefoxpwa` sites. Flatpak-installed browsers are discovered too; their
+and Chromium profiles (Brave, Chrome, Edge, Vivaldi, Opera, Helium,
+Yandex), plus `firefoxpwa` sites. Flatpak-installed browsers are discovered too; their
 profiles live under `~/.var/app/<app-id>/`. Desktop `Name=` wins over the
 PWA manifest name.
 

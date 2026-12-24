@@ -496,6 +496,95 @@ private Q_SLOTS:
         QCOMPARE(work->profileDir, snapChromium + QStringLiteral("/Profile 1"));
     }
 
+    void findsProfilesOfMoreBrowsers_data()
+    {
+        QTest::addColumn<bool>("mac");
+        QTest::addColumn<QString>("app"); // desktop id, or the bundle's display name
+        QTest::addColumn<QString>("bundleId");
+        QTest::addColumn<QString>("dataDir"); // under configHome, or Application Support
+        const auto row = [](const char *tag, bool mac, const char *app, const char *bundleId, const char *dir) {
+            QTest::newRow(tag) << mac << QString::fromLatin1(app) << QString::fromLatin1(bundleId) << QString::fromLatin1(dir);
+        };
+        row("helium", false, "helium", "", "net.imput.helium");
+        row("yandex", false, "yandex-browser", "", "yandex-browser");
+        row("chrome beta", false, "google-chrome-beta", "", "google-chrome-beta");
+        row("chrome dev", false, "google-chrome-unstable", "", "google-chrome-unstable");
+        row("chrome canary", false, "google-chrome-canary", "", "google-chrome-canary");
+        row("edge beta", false, "microsoft-edge-beta", "", "microsoft-edge-beta");
+        row("edge dev", false, "microsoft-edge-dev", "", "microsoft-edge-dev");
+        row("mac edge beta", true, "Microsoft Edge Beta", "com.microsoft.edgemac.Beta", "Microsoft Edge Beta");
+        row("mac edge dev", true, "Microsoft Edge Dev", "com.microsoft.edgemac.Dev", "Microsoft Edge Dev");
+        row("mac edge canary", true, "Microsoft Edge Canary", "com.microsoft.edgemac.Canary", "Microsoft Edge Canary");
+        row("mac helium", true, "Helium", "net.imput.helium", "net.imput.helium");
+        row("mac yandex", true, "Yandex", "ru.yandex.desktop.yandex-browser", "Yandex/YandexBrowser");
+        row("mac chrome beta", true, "Google Chrome Beta", "com.google.Chrome.beta", "Google/Chrome Beta");
+        row("mac chrome dev", true, "Google Chrome Dev", "com.google.Chrome.dev", "Google/Chrome Dev");
+        row("mac chrome canary", true, "Google Chrome Canary", "com.google.Chrome.canary", "Google/Chrome Canary");
+        row("mac opera gx", true, "Opera GX", "com.operasoftware.OperaGX", "com.operasoftware.OperaGX");
+    }
+
+    void findsProfilesOfMoreBrowsers()
+    {
+        QFETCH(bool, mac);
+        QFETCH(QString, app);
+        QFETCH(QString, bundleId);
+        QFETCH(QString, dataDir);
+        if (mac) {
+            SKIP_ON_WINDOWS(); // app bundles need the Unix execute bit
+        }
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString root = tmp.path();
+        auto write = [](const QString &path, const QByteArray &data) {
+            QDir().mkpath(QFileInfo(path).path());
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+
+        DiscoveryPaths p;
+        p.home = root + QStringLiteral("/home");
+        p.configHome = root + QStringLiteral("/config");
+        p.dataHome = root + QStringLiteral("/data");
+        QString base = p.configHome;
+        if (mac) {
+            base = p.applicationSupport = root + QStringLiteral("/support");
+            p.bundleDirs = {root + QStringLiteral("/bundles")};
+            const QString contents = root + QStringLiteral("/bundles/") + app + QStringLiteral(".app/Contents");
+            write(contents + QStringLiteral("/Info.plist"),
+                  QStringLiteral("<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>"
+                                 "<key>CFBundleIdentifier</key><string>%1</string>"
+                                 "<key>CFBundleName</key><string>%2</string>"
+                                 "<key>CFBundleExecutable</key><string>run</string>"
+                                 "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key>"
+                                 "<array><string>https</string></array></dict></array></dict></plist>")
+                      .arg(bundleId, app).toUtf8());
+            write(contents + QStringLiteral("/MacOS/run"), "");
+            QVERIFY(QFile::setPermissions(contents + QStringLiteral("/MacOS/run"),
+                                          QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        } else {
+            p.applicationDirs = {root + QStringLiteral("/apps")};
+            write(root + QStringLiteral("/apps/") + app + QStringLiteral(".desktop"),
+                  QStringLiteral("[Desktop Entry]\nName=Browser\nExec=/usr/bin/%1 %U\nCategories=WebBrowser;\n")
+                      .arg(app).toUtf8());
+        }
+        const QString profile = base + QLatin1Char('/') + dataDir + QStringLiteral("/Profile 1");
+        QDir().mkpath(profile);
+        write(base + QLatin1Char('/') + dataDir + QStringLiteral("/Local State"),
+              R"({"profile":{"info_cache":{"Profile 1":{"name":"Work"}}}})");
+
+        const auto targets = discoverTargets(p);
+        QVERIFY(std::any_of(targets.begin(), targets.end(), [&](const Target &t) {
+            return t.name == QLatin1String("Work") && t.profileDir == profile;
+        }));
+        // Edge's private flag is its own, in every channel.
+        if (mac && bundleId.startsWith(QLatin1String("com.microsoft."))) {
+            QVERIFY(std::any_of(targets.begin(), targets.end(), [](const Target &t) {
+                return t.args.contains(QStringLiteral("--inprivate"));
+            }));
+        }
+    }
+
     void fingerprintPrefersRicherGeckoDataDir()
     {
         // Regression for: when more than one Gecko data-dir candidate has a

@@ -50,6 +50,7 @@ version is 0, minor releases may still contain breaking changes.
   waiting and asks where to open the short link itself.
 - Profiles of the Firefox and Chromium snaps (Ubuntu's defaults) are found
   under `~/snap`, and stay separate from deb and Flatpak installs.
+- Profiles of Helium and Yandex Browser are listed.
 
 - Release builds for Linux on x86_64 and aarch64. Pushing a `v*` tag now
   builds and tests Lane on GitHub's x86_64 and native Arm runners (inside
@@ -117,6 +118,8 @@ version is 0, minor releases may still contain breaking changes.
 - Long destination names show their start, and the section arrows under
   Browsers & apps are drawn on macOS and Windows.
 
+- Chrome and Edge Beta, Dev and Canary, and Opera GX on macOS, list their own
+  profiles instead of those of the stable browser.
 - Icons are drawn on systems without a full icon theme, such as macOS,
   instead of leaving blank gaps.
 

@@ -1,0 +1,3 @@
+- [x] Table rows
+- [x] One test row per browser
+- [ ] Verify on real installs

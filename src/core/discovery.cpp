@@ -627,6 +627,30 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
         {{"brave"}, nullptr, Engine::Chromium, "Brave", nullptr,
          {{RootBase::ConfigHome, "BraveSoftware/Brave-Browser"}}, {"BraveSoftware/Brave-Browser"},
          "Local/BraveSoftware/Brave-Browser/User Data"},
+        // Preview channels each have their own store, and their names also match
+        // the stable needles below.
+        {{"google-chrome-beta"}, nullptr, Engine::Chromium, "Chrome Beta", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-beta"}}, {"Google/Chrome Beta"}, "Local/Google/Chrome Beta/User Data"},
+        {{"google chrome beta"}, nullptr, Engine::Chromium, "Chrome Beta", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-beta"}}, {"Google/Chrome Beta"}, "Local/Google/Chrome Beta/User Data"},
+        {{"google-chrome-unstable"}, nullptr, Engine::Chromium, "Chrome Dev", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-unstable"}}, {"Google/Chrome Dev"}, "Local/Google/Chrome Dev/User Data"},
+        {{"google chrome dev"}, nullptr, Engine::Chromium, "Chrome Dev", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-unstable"}}, {"Google/Chrome Dev"}, "Local/Google/Chrome Dev/User Data"},
+        {{"google-chrome-canary"}, nullptr, Engine::Chromium, "Chrome Canary", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-canary"}}, {"Google/Chrome Canary"}, "Local/Google/Chrome SxS/User Data"},
+        {{"google chrome canary"}, nullptr, Engine::Chromium, "Chrome Canary", nullptr,
+         {{RootBase::ConfigHome, "google-chrome-canary"}}, {"Google/Chrome Canary"}, "Local/Google/Chrome SxS/User Data"},
+        {{"microsoft-edge-beta"}, nullptr, Engine::Chromium, "Edge Beta", nullptr,
+         {{RootBase::ConfigHome, "microsoft-edge-beta"}}, {"Microsoft Edge Beta"}, "Local/Microsoft/Edge Beta/User Data"},
+        {{"microsoft edge beta"}, nullptr, Engine::Chromium, "Edge Beta", nullptr,
+         {{RootBase::ConfigHome, "microsoft-edge-beta"}}, {"Microsoft Edge Beta"}, "Local/Microsoft/Edge Beta/User Data"},
+        {{"microsoft-edge-dev"}, nullptr, Engine::Chromium, "Edge Dev", nullptr,
+         {{RootBase::ConfigHome, "microsoft-edge-dev"}}, {"Microsoft Edge Dev"}, "Local/Microsoft/Edge Dev/User Data"},
+        {{"microsoft edge dev"}, nullptr, Engine::Chromium, "Edge Dev", nullptr,
+         {{RootBase::ConfigHome, "microsoft-edge-dev"}}, {"Microsoft Edge Dev"}, "Local/Microsoft/Edge Dev/User Data"},
+        {{"microsoft edge canary"}, nullptr, Engine::Chromium, "Edge Canary", nullptr,
+         {}, {"Microsoft Edge Canary"}, "Local/Microsoft/Edge SxS/User Data"},
         {{"google-chrome"}, nullptr, Engine::Chromium, "Chrome", nullptr,
          {{RootBase::ConfigHome, "google-chrome"}}, {"Google/Chrome"}, "Local/Google/Chrome/User Data"},
         {{"google chrome"}, nullptr, Engine::Chromium, "Chrome", nullptr,
@@ -641,11 +665,18 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
          {{RootBase::ConfigHome, "microsoft-edge"}}, {"Microsoft Edge"}, "Local/Microsoft/Edge/User Data"},
         {{"vivaldi"}, nullptr, Engine::Chromium, "Vivaldi", nullptr,
          {{RootBase::ConfigHome, "vivaldi"}}, {"Vivaldi"}, "Local/Vivaldi/User Data"},
+        // Opera GX's folder on Windows is not confirmed, so it gets no profiles there.
+        {{"opera gx"}, nullptr, Engine::Chromium, "Opera GX", nullptr,
+         {}, {"com.operasoftware.OperaGX"}, ""},
         {{"opera"}, nullptr, Engine::Chromium, "Opera", nullptr,
          {{RootBase::ConfigHome, "opera"}}, {"com.operasoftware.Opera"},
          "Roaming/Opera Software/Opera Stable"},
         {{"thorium"}, nullptr, Engine::Chromium, "Thorium", nullptr,
          {{RootBase::ConfigHome, "thorium"}}, {"Thorium"}, "Local/Thorium/User Data"},
+        {{"helium"}, nullptr, Engine::Chromium, "Helium", nullptr,
+         {{RootBase::ConfigHome, "net.imput.helium"}}, {"net.imput.helium"}, "Local/imput/Helium/User Data"},
+        {{"yandex"}, "yandex-browser-beta", Engine::Chromium, "Yandex", nullptr,
+         {{RootBase::ConfigHome, "yandex-browser"}}, {"Yandex/YandexBrowser"}, "Local/Yandex/YandexBrowser/User Data"},
     };
 
     const bool macRoots = !paths.applicationSupport.isEmpty();
@@ -714,13 +745,19 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
                 break;
             }
         }
-        if (!matched || (r.antiNeedle && blob.contains(QLatin1String(r.antiNeedle)))) {
+        // A row with no Linux root is for macOS and Windows.
+        if (!matched || (!macRoots && !winRoots && !r.linux.size()) || (r.antiNeedle && blob.contains(QLatin1String(r.antiNeedle)))) {
             continue;
         }
         // Beta, Dev and Canary keep their profiles in folders of their own,
-        // where the names from the stable one would create empty profiles.
+        // where the names from the stable one would create empty profiles, so
+        // only a row for that channel may claim one. An empty Windows root
+        // means the folder is not confirmed.
         static const QRegularExpression preview(QStringLiteral("\\b(beta|dev|developer|nightly|canary|sxs|gx)\\b"));
-        if (winRoots && r.engine == Engine::Chromium && name.contains(preview)) {
+        if (winRoots
+            && (!*r.win
+                || (r.engine == Engine::Chromium && name.contains(preview)
+                    && !QString::fromLatin1(r.brand).toLower().contains(preview)))) {
             break;
         }
         const QString brand =
@@ -738,7 +775,7 @@ Fingerprint fingerprint(const DesktopApp &app, const DiscoveryPaths &paths)
         } else if (r.engine == Engine::Chromium) {
             const QString relDir = macRoots && r.mac.size()
                 ? QLatin1String(*r.mac.begin())
-                : QLatin1String(r.linux.begin()->rel);
+                : QLatin1String(r.linux.size() ? r.linux.begin()->rel : "");
             chromium(brand, relDir);
             if (winRoots) {
                 fp.dataDir = winRoot(r);
@@ -1189,8 +1226,8 @@ QList<Target> chromiumProfiles(const DesktopApp &app, const Fingerprint &fp)
         // Linux Edge keeps --incognito: the flag check is keyed on
         // bundleId, which only .app targets carry.
         // Windows Edge documents --inprivate.
-        const QString privateFlag = app.bundleId == QLatin1String("com.microsoft.edgemac")
-                || (app.id.startsWith(QLatin1String("winapp:")) && fp.brand == QLatin1String("Edge"))
+        const QString privateFlag = app.bundleId.startsWith(QLatin1String("com.microsoft.edgemac"))
+                || (app.id.startsWith(QLatin1String("winapp:")) && fp.brand.startsWith(QLatin1String("Edge")))
             ? QStringLiteral("--inprivate")
             : QStringLiteral("--incognito");
         inc.args = argPrefix
