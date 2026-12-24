@@ -188,6 +188,8 @@ struct Click {
     bool expanded = false;
     bool unwrapped = false;
     int removedFromOpen = 0;
+    // Offered again after its destination failed to start; a second failure only notifies.
+    bool retried = false;
 };
 
 struct Decision {

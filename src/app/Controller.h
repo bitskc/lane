@@ -376,6 +376,15 @@ private:
     void requestActivationAndLaunch(const Target &target, const QString &reason, QWindow *window, const Click &click,
                                     const QString &fallbackToken = {});
     void toast(const Target &target, const QString &reason, const QString &host);
+    // A link whose destination did not start, waiting for the picker to be free.
+    struct FailedLaunch {
+        Click click;
+        QString targetId;
+        QString notice;
+        bool privateOpen = false;
+    };
+    // Shows the picker for it again. Never opens anything by itself.
+    void offerAgain(const FailedLaunch &failed);
     void notifyBlocked();
     QWindow *ensureEngine(QQmlApplicationEngine *&engine, const QString &module, const QString &name, const QString &warnPrefix);
     void ensurePickerEngine();
@@ -500,8 +509,11 @@ private:
         QHash<QString, QString> expanded;
         // What this click's link was before it was edited in the picker.
         QStringList editedFrom;
+        // A private open of this link failed: neither it nor an edit of it is recorded.
+        bool noRecent = false;
     };
     Resolving m_resolving;
+    QList<FailedLaunch> m_failed;
     Resolver m_resolver;
     TokenRequester m_requestToken;
     // Launches still waiting for their token. Nothing queued opens past one,

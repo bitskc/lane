@@ -747,6 +747,10 @@ void Controller::openNextWaitingUrl()
     if (std::exchange(m_rescanOwed, false)) {
         reload(); // never under a picker or a click: see above
     }
+    if (!m_failed.isEmpty()) {
+        offerAgain(m_failed.takeFirst());
+        return;
+    }
     // Clicks queued behind a resolve go before the rest of a command line.
     ClickGate::Pending next;
     if (!m_gate.takeNext(&next)) {
@@ -973,7 +977,7 @@ void Controller::finishClick(Click click)
     m_alwaysForHost = false;
 
     const Decision d = route(m_click, m_targets, m_config);
-    if (d.reason != QLatin1String("blocked")) {
+    if (d.reason != QLatin1String("blocked") && !m_resolving.noRecent) {
         rememberRecent(m_click.originalUrl, m_click.matchUrl);
     }
 
@@ -1608,6 +1612,26 @@ void Controller::maybeFirstRunSettings()
     openSettings();
 }
 
+void Controller::offerAgain(const FailedLaunch &failed)
+{
+    reload(); // a browser that was removed or moved leaves the list
+    m_click = failed.click;
+    m_click.retried = true;
+    m_alwaysForHost = false;
+    // An edit in this picker starts from this click, not from the latest one.
+    m_resolving = {m_click.originalUrl, true, false, m_click.processName,
+                   m_click.activityId, m_click.activityName, {}, {}, failed.privateOpen};
+    m_destinationLadder = Lane::destinationLadder(m_click.matchUrl);
+    m_destinationIndex = Lane::suggestedLadderIndex(m_click.matchUrl, nullptr);
+    Q_EMIT currentChanged();
+    QList<Target> rows = rankForPicker(m_click, m_targets, m_config);
+    rows.removeIf([&failed](const Target &t) { return t.id == failed.targetId; });
+    m_pickerModel->reset(rows);
+    showPicker();
+    m_pickerNotice = failed.notice;
+    Q_EMIT pickerNoticeChanged();
+}
+
 void Controller::launch(const Target &target, const QString &reason, const QString &activationToken, const Click &click)
 {
     // target.id is never empty here: Decision::Action::Launch always sets
@@ -1637,6 +1661,13 @@ void Controller::launch(const Target &target, const QString &reason, const QStri
         return;
     }
     if (!launchTarget(target, click.openUrl, activationToken)) {
+        if (!click.retried) {
+            m_failed.append({click, target.id, QString(QStringLiteral("Could not open in ") + target.displayName()),
+                             target.incognito});
+            // Queued: the caller may still be about to hide the picker.
+            QMetaObject::invokeMethod(this, &Controller::openNextWaitingUrl, Qt::QueuedConnection);
+            return;
+        }
         const bool suppressHost = reason == QLatin1String("picker-private");
         // picker-private launches never surface the host, so a failure
         // for one does not leak it into Plasma's notification history
