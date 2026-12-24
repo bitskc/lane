@@ -37,6 +37,7 @@ public:
     Q_INVOKABLE void setTargetId(int row, const QString &targetId);
     Q_INVOKABLE void setEnabledAt(int row, bool enabled);
     Q_INVOKABLE void setScope(int row, const QString &scope);
+    Q_INVOKABLE void setLocation(int row, const QString &location);
     Q_INVOKABLE void setRegex(int row, bool regex);
     Q_INVOKABLE void setActivity(int row, const QString &activity);
 Q_SIGNALS:

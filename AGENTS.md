@@ -118,9 +118,9 @@ true; an empty or missing value applies the rule in every Activity.
 
 - `scope`: `"any"`, `"domain"`, or `"path"`. Path scope matches the full
   URL path, not just the host.
-- `location`: `"url"` (the only value that can match; `"title"` and
-  `"process"` are parsed for compatibility but cannot match on Wayland
-  because the active caller identity is not available).
+- `location`: `"url"` (default), or `"process"` to match the program a link
+  came from (Windows only, for example `slack.exe`; an uncertain sender
+  matches nothing). `"title"` is parsed for compatibility and never matches.
 - `regex`: if true, `pattern` is a regular expression. Keep regex
   patterns anchored and length-capped. Avoid patterns that can match
   arbitrarily long strings.
@@ -268,6 +268,7 @@ lane --help                    # print usage and exit
 lane --config-path             # print the config file path and exit
 lane --list                    # print targets: id, name, exec, kind
 lane --explain https://example.com   # print the routing decision for a URL
+lane --explain --from slack.exe https://example.com   # as if that app sent it
 lane --settings                # open settings
 lane --configure               # alias for --settings
 lane --rediscover              # reload config/rescan via running daemon (starts full process if none)

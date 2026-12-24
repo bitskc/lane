@@ -33,7 +33,6 @@ set(LANE_APP_SRCS
     app/ClickGate.cpp
     app/TargetModel.cpp
     app/RuleModel.cpp
-    app/SourceInfo.cpp
     app/UpdateChecker.cpp
     app/ThemeIconProvider.cpp
     app/ThemeIconProvider.h

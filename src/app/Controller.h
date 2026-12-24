@@ -3,7 +3,6 @@
 #include "ClickGate.h"
 #include "PickerModel.h"
 #include "RuleModel.h"
-#include "SourceInfo.h"
 #include "TargetModel.h"
 #include "UpdateChecker.h"
 #include "DefaultBrowserWatcher.h"
@@ -78,6 +77,7 @@ class Controller : public QObject
     Q_PROPERTY(bool showUrl READ showUrl WRITE setShowUrl NOTIFY settingsChanged)
     Q_PROPERTY(bool recentLinks READ recentLinks WRITE setRecentLinks NOTIFY settingsChanged)
     Q_PROPERTY(bool canReadShift READ canReadShift CONSTANT)
+    Q_PROPERTY(bool canReadSender READ canReadSender CONSTANT)
     Q_PROPERTY(QString defaultTargetId READ defaultTargetId WRITE setDefaultTargetId NOTIFY settingsChanged)
     Q_PROPERTY(int targetCount READ targetCount NOTIFY settingsChanged)
     Q_PROPERTY(bool firstRunChecklist READ firstRunChecklist NOTIFY settingsChanged)
@@ -231,9 +231,10 @@ public:
     Q_INVOKABLE void cancelHold();
 
     bool canReadShift() const;
+    bool canReadSender() const;
     // shiftHeld forces the picker for the links in args, not for --clipboard.
-    Q_INVOKABLE void handleArgs(const QStringList &args, bool shiftHeld = false);
-    Q_INVOKABLE void openUrl(const QString &url, bool forcePicker = false);
+    Q_INVOKABLE void handleArgs(const QStringList &args, bool shiftHeld = false, const QString &sender = QString());
+    Q_INVOKABLE void openUrl(const QString &url, bool forcePicker = false, const QString &sender = QString());
     // Replaces the link in the picker with an edited one and runs it through
     // the pipeline again. False, with a notice saying why, when it is not a
     // safe web address; the picker then keeps the link it had.
@@ -487,7 +488,7 @@ private:
         QString url;
         bool forcePicker = false;
         bool waited = false;
-        SourceInfo source;
+        QString sender; // never logged
         QString activityId;
         QString activityName;
         // Short link -> where it redirects, filled one hop at a time.

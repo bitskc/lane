@@ -163,6 +163,11 @@ void RuleModel::setScope(int row, const QString &scope)
     setData(index(row, 0), scope, ScopeRole);
 }
 
+void RuleModel::setLocation(int row, const QString &location)
+{
+    setData(index(row, 0), location, LocationRole);
+}
+
 void RuleModel::setRegex(int row, bool regex)
 {
     setData(index(row, 0), regex, RegexRole);

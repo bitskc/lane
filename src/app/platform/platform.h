@@ -93,6 +93,11 @@ struct Platform {
     virtual bool canReadShift() const { return false; }
     virtual bool shiftHeld() const { return false; }
 
+    // The app that opened the link this process was started for, or empty when
+    // that is not certain. Always empty where canReadSender() is false.
+    virtual bool canReadSender() const { return false; }
+    virtual QString linkSender() const { return {}; }
+
     // Raw clipboard/pasteboard text (trimmed), empty when unavailable, through
     // `done` on the GUI thread: before this returns or later. Call it only on
     // a user action; macOS may ask the user to allow a background read.

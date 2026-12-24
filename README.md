@@ -225,6 +225,7 @@ lane https://example.com          # route a URL
 lane -p https://example.com       # force the picker
 lane --pick https://example.com   # force the picker
 lane --explain https://claude.ai  # print the routing decision
+lane --explain --from slack.exe https://claude.ai  # as if Slack sent it (Windows rules)
 lane --config-path                # print the config file path
 lane --list                       # print discovered targets
 lane --settings                   # open settings
@@ -347,8 +348,11 @@ browser"; Windows Settings opens, where you choose Lane for HTTP and HTTPS.
 Turn on "Start Lane when I log in" so the first click is instant. If you move
 the folder, click the button and turn on "Start Lane when I log in" again.
 
-Rules that look at the program or window a link came from do not work on
-Windows. The configuration is in `%LOCALAPPDATA%\lane\config.json`.
+A rule can look at the app a link came from: on the Rules page set "Match" to
+"The app it came from" and enter its program name, for example `slack.exe`.
+Windows names the app only when the app itself opened the link; when Explorer
+or another system program passed it on, or for web views such as the new
+Outlook, no such rule matches. Window title rules do not work. The configuration is in `%LOCALAPPDATA%\lane\config.json`.
 
 To build it, install Visual Studio with the C++ workload and Qt 6 for MSVC:
 

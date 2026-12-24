@@ -7,6 +7,10 @@ namespace Lane
 
 bool ruleMatches(const Rule &rule, const Click &click);
 
+// The app a link came from, given the parent of the process the click started:
+// its executable path and both start times. Empty when that is not certain.
+QString senderFromParent(const QString &parentExe, quint64 parentStarted, quint64 childStarted);
+
 // Plasma Activity scope gate for a rule. A rule with no activity set is
 // in scope everywhere. When no current Activity is known (routing
 // disabled, non-Plasma desktop, or the activities service still

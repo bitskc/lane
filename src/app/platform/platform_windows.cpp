@@ -1,5 +1,7 @@
 #include "platform.h"
 
+#include "core/matcher.h"
+
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -16,6 +18,7 @@
 #include <qt_windows.h>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <tlhelp32.h>
 
 #include <iterator>
 #include <utility>
@@ -218,6 +221,47 @@ public:
 
     bool canReadShift() const override { return true; }
     bool shiftHeld() const override { return GetAsyncKeyState(VK_SHIFT) < 0; }
+
+    // ShellExecute starts the browser as a child of the app that asked, unless
+    // the shell or a broker did it for them; senderFromParent() rejects those.
+    bool canReadSender() const override { return true; }
+    QString linkSender() const override
+    {
+        const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snapshot == INVALID_HANDLE_VALUE) {
+            return {};
+        }
+        DWORD parentId = 0;
+        PROCESSENTRY32W entry{};
+        entry.dwSize = sizeof(entry);
+        for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+            if (entry.th32ProcessID == GetCurrentProcessId()) {
+                parentId = entry.th32ParentProcessID;
+                break;
+            }
+        }
+        CloseHandle(snapshot);
+        const HANDLE parent = parentId ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parentId) : nullptr;
+        if (!parent) {
+            return {};
+        }
+        const auto started = [](HANDLE process) -> quint64 {
+            FILETIME created{}, exited{}, kernel{}, user{};
+            if (!GetProcessTimes(process, &created, &exited, &kernel, &user)) {
+                return 0;
+            }
+            return (quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime;
+        };
+        wchar_t path[1024];
+        DWORD length = DWORD(std::size(path));
+        QString sender;
+        if (QueryFullProcessImageNameW(parent, 0, path, &length)) {
+            sender = senderFromParent(QString::fromWCharArray(path, int(length)), started(parent),
+                                      started(GetCurrentProcess()));
+        }
+        CloseHandle(parent);
+        return sender;
+    }
 
     bool prefersReducedMotion() const override
     {

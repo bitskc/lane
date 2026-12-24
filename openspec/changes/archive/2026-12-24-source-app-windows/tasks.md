@@ -1,0 +1,4 @@
+- [x] Find the sender in the process the click started; unknown when not certain
+- [x] Carry it with the click and match program rules
+- [x] Rules page choice, `--explain --from`, docs
+- [x] Tests: sender decision, rule from an injected sender, forwarding

@@ -167,7 +167,7 @@
                             "process"
                         ],
                         "default": "url",
-                        "description": "Where to match the pattern. Use url (default). title and process are kept for compatibility with older configs but cannot match on Wayland because active caller identity is unavailable."
+                        "description": "Where to match the pattern. Use url (default). process matches the program a link came from (Windows only, for example slack.exe); where that is not certain the rule does not match. title is kept for older configs and never matches."
                     },
                     "regex": {
                         "type": "boolean",

@@ -39,6 +39,27 @@ bool ruleActivityMatches(const Rule &rule, const QString &currentActivityId, con
         || (!currentActivityName.isEmpty() && wanted.compare(currentActivityName, Qt::CaseInsensitive) == 0);
 }
 
+QString senderFromParent(const QString &parentExe, quint64 parentStarted, quint64 childStarted)
+{
+    // A parent that started after its child is a new process with a reused id.
+    if (parentStarted == 0 || childStarted == 0 || parentStarted > childStarted) {
+        return {};
+    }
+    const QString name = parentExe.mid(std::max(parentExe.lastIndexOf(QLatin1Char('\\')),
+                                                parentExe.lastIndexOf(QLatin1Char('/'))) + 1);
+    // These start programs on somebody else's behalf, so who sent the link is unknown.
+    static const QStringList intermediaries{
+        QStringLiteral("applicationframehost"), QStringLiteral("cmd"),           QStringLiteral("conhost"),
+        QStringLiteral("cscript"),              QStringLiteral("dllhost"),       QStringLiteral("explorer"),
+        QStringLiteral("lane"),                 QStringLiteral("msedgewebview2"), QStringLiteral("openwith"),
+        QStringLiteral("powershell"),           QStringLiteral("pwsh"),          QStringLiteral("rundll32"),
+        QStringLiteral("runtimebroker"),        QStringLiteral("services"),      QStringLiteral("sihost"),
+        QStringLiteral("svchost"),              QStringLiteral("windowsterminal"), QStringLiteral("wscript"),
+    };
+    const QString base = name.toLower();
+    return intermediaries.contains(base.endsWith(QLatin1String(".exe")) ? base.chopped(4) : base) ? QString() : name;
+}
+
 bool ruleMatches(const Rule &rule, const Click &click)
 {
     if (!rule.enabled || rule.pattern.trimmed().isEmpty()) {
@@ -47,13 +68,12 @@ bool ruleMatches(const Rule &rule, const Click &click)
     if (!ruleActivityMatches(rule, click.activityId, click.activityName)) {
         return false;
     }
-    if (rule.location != MatchLocation::Url) {
+    if (rule.location == MatchLocation::WindowTitle) {
         static bool warned = false;
         if (!warned) {
             warned = true;
             qWarning() << "Lane: rule" << rule.id
-                       << "uses a location condition (title/process) that cannot match — "
-                          "active caller identity is unavailable on Wayland";
+                       << "matches a window title, which Lane cannot see";
         }
     }
     const QString pattern = rule.pattern.trimmed();
