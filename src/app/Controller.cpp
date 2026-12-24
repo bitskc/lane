@@ -329,8 +329,8 @@ bool Controller::currentSecure() const
 
 void Controller::setAlwaysForHost(bool on)
 {
-    m_alwaysForHost = on;
-    m_alwaysForApp = m_alwaysForApp && !on; // one "always" at a time
+    m_alwaysForHost = on && alwaysBlocked().isEmpty();
+    m_alwaysForApp = m_alwaysForApp && !m_alwaysForHost; // one "always" at a time
     Q_EMIT currentChanged();
 }
 
@@ -339,6 +339,21 @@ void Controller::setAlwaysForApp(bool on)
     m_alwaysForApp = on && !m_click.processName.isEmpty();
     m_alwaysForHost = m_alwaysForHost && !m_alwaysForApp;
     Q_EMIT currentChanged();
+}
+
+QString Controller::alwaysBlocked() const
+{
+    if (isPrivateOrLocalHost(m_click.host)) {
+        return QStringLiteral("Not remembered for local addresses");
+    }
+    // Rules come before anything remembered, even where they make Lane ask.
+    Click click = m_click;
+    click.forcePicker = false;
+    const QString reason = route(click, m_targets, m_config).reason;
+    if (reason == QLatin1String("rule") || reason == QLatin1String("conflict")) {
+        return QStringLiteral("A rule already decides this link");
+    }
+    return {};
 }
 
 bool Controller::isDefaultBrowser() const

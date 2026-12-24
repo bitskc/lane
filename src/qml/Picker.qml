@@ -735,6 +735,7 @@ Window {
                     Action {
                         text: "Always for this site"
                         key: root.hintAltA
+                        enabled: controller.alwaysBlocked === ""
                         run: () => controller.alwaysForHost = !controller.alwaysForHost
                     }
                     Action {
@@ -768,13 +769,13 @@ Window {
                     Action {
                         text: "Widen destination"
                         key: "."
-                        enabled: controller.destinationIndex > 0
+                        enabled: controller.alwaysBlocked === "" && controller.destinationIndex > 0
                         run: () => controller.destinationIndex = controller.destinationIndex - 1
                     }
                     Action {
                         text: "Narrow destination"
                         key: ","
-                        enabled: controller.destinationIndex < controller.destinationLadder.length - 1
+                        enabled: controller.alwaysBlocked === "" && controller.destinationIndex < controller.destinationLadder.length - 1
                         run: () => controller.destinationIndex = controller.destinationIndex + 1
                     }
                     QQC.Label {
@@ -827,10 +828,12 @@ Window {
                         objectName: "alwaysBox"
                         LaneUi.Outline { control: alwaysBox }
                         checked: controller.alwaysForHost
+                        enabled: controller.alwaysBlocked === ""
                         onToggled: controller.alwaysForHost = checked
-                        text: controller.currentDestinationKey.length > 0
+                        text: controller.alwaysBlocked !== "" ? controller.alwaysBlocked
+                              : controller.currentDestinationKey.length > 0
                               ? "Always for " + controller.currentDestinationKey : "Always for this site"
-                        Accessible.name: list.currentItem ? text + " in " + list.currentItem.name : text
+                        Accessible.name: enabled && list.currentItem ? text + " in " + list.currentItem.name : text
                         // Without these a screen reader ticks the box and nothing is saved.
                         Accessible.onToggleAction: click()
                         Accessible.onPressAction: click()
@@ -846,7 +849,7 @@ Window {
                         }
                     }
                     Row {
-                        visible: controller.destinationLadder.length > 1
+                        visible: controller.destinationLadder.length > 1 && controller.alwaysBlocked === ""
                         QQC.ToolButton {
                             id: widenButton
                             flat: true

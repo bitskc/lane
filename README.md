@@ -88,6 +88,8 @@ know where you want it yet, so the picker overlay appears.
 3. To remember this choice, press Alt+A or check "Always for
    github.com/bitskc". Next time you open a link to that destination,
    Lane skips the picker and opens it there directly.
+   The box is greyed out, with the reason, where it would do nothing: local
+   addresses and links a rule already decides.
 4. The checkbox remembers the path, not just the host. Checking "Always
    for github.com/bitskc" remembers `github.com/bitskc` by default, not
    all of `github.com`. Press comma to narrow the path further, for

@@ -940,3 +940,14 @@ When the sender of a link is known, the picker SHALL offer, in its key list and 
 #### Scenario: Next link from the app
 - **WHEN** the user ticks it and picks a browser
 - **THEN** the next link from that app opens there without the picker
+
+### Requirement: Always is offered only where it works
+For a local or private address, and for a link a rule decides, the picker SHALL disable "Always", say why, and SHALL NOT let the shortcut tick it. Picking a destination SHALL still open the link once.
+
+#### Scenario: Local address
+- **WHEN** the picker shows for `http://localhost:3000/`
+- **THEN** the box reads "Not remembered for local addresses" and Alt+A does nothing
+
+#### Scenario: A rule matches
+- **WHEN** the picker is forced for a link a rule matches
+- **THEN** the box reads "A rule already decides this link" and the picked destination opens once

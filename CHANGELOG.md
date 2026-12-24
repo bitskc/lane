@@ -18,6 +18,13 @@ version is 0, minor releases may still contain breaking changes.
   without Rediscover. A new profile inside a browser still needs Rediscover or
   opening Settings.
 
+### Fixed
+
+- "Always for ..." in the picker is greyed out, with the reason, for local
+  addresses and for links a rule already decides. It saved nothing useful there.
+- "Always ask" is now "Ask also when rules disagree": remembered sites and web
+  apps have always opened without asking.
+
 ### Changed
 
 - "Always for this site" no longer narrows to the first part of an address

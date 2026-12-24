@@ -52,6 +52,8 @@ class Controller : public QObject
     Q_PROPERTY(bool alwaysForHost READ alwaysForHost WRITE setAlwaysForHost NOTIFY currentChanged)
     Q_PROPERTY(QString senderName READ senderName NOTIFY currentChanged)
     Q_PROPERTY(bool alwaysForApp READ alwaysForApp WRITE setAlwaysForApp NOTIFY currentChanged)
+    // Why "Always" cannot apply to this link, or empty.
+    Q_PROPERTY(QString alwaysBlocked READ alwaysBlocked NOTIFY currentChanged)
     Q_PROPERTY(bool isDefaultBrowser READ isDefaultBrowser NOTIFY defaultBrowserChanged)
     // Name of the app currently holding http/https (e.g. "OpenIn",
     // "Safari"); empty when the OS cannot report one.
@@ -183,6 +185,7 @@ public:
     bool alwaysForApp() const { return m_alwaysForApp; }
     void setAlwaysForApp(bool on);
     void setAlwaysForHost(bool on);
+    QString alwaysBlocked() const;
 
     bool isDefaultBrowser() const;
     QString defaultHandlerName() const { return m_defaultHandlerName; }
