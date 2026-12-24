@@ -76,6 +76,8 @@ QQC.ItemDelegate {
             Accessible.name: root.accessibleName
             Accessible.description: root.description
             Layout.preferredWidth: Theme.px(260)
+            // Fusion keeps the box short of a large system font and cuts the text.
+            Layout.preferredHeight: Theme.px(26)
             onActivated: (index) => root.activated(index)
         }
     }

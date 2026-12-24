@@ -35,6 +35,13 @@ version is 0, minor releases may still contain breaking changes.
   for browsers again and shows the picker for the same link, with "Could not
   open in" and its name. It opens nothing by itself.
 
+- Unticked checkboxes and switches that are off can be seen on a dark theme.
+- Overview counts the same destinations as Browsers & apps, without private
+  windows or the copy and email actions.
+- Export and Import have their own icons where the system has no icon theme.
+- A large system font no longer cuts off the text in drop-down boxes.
+- A screen reader is told when the picker's list of actions opens (Qt 6.8 or
+  later), and the list no longer promises keys 1 to 8 when there are fewer rows.
 - A screen reader's press on the picker's "Always for" box, and on the switches
   and checkboxes under Browsers & apps, now changes the setting and not only
   the drawing.

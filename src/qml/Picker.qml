@@ -35,6 +35,9 @@ Window {
     function toggleKeys() {
         showKeys = !showKeys
         filterField.forceActiveFocus()
+        // Focus stays on the filter, so say it. announce() is Qt 6.8 and later.
+        if (showKeys && filterField.Accessible.announce)
+            filterField.Accessible.announce("Actions and shortcuts shown. Tab to reach them, Escape to go back.")
     }
     // The address line is a text field while this is set. Everything that would
     // act on the link as it was is disabled meanwhile.
@@ -445,7 +448,7 @@ Window {
 
                     Accessible.role: Accessible.EditableText
                     Accessible.name: "Filter destinations"
-                    Accessible.description: "Type to filter the list of destinations; number keys 1 through " + root.maxRows + " open a row directly when empty"
+                    Accessible.description: "Type to filter the list of destinations; number keys open a row directly when empty, and question mark lists the actions"
                 }
             }
 
@@ -778,7 +781,11 @@ Window {
                         Layout.columnSpan: 2
                         Layout.fillWidth: true
                         Layout.topMargin: 4
-                        text: "Type to filter. 1 to 8 open a row, Enter opens the selected one."
+                        objectName: "keysNote"
+                        readonly property int rows: Math.min(list.count, root.maxRows)
+                        text: rows === 0 ? "Type to filter."
+                              : rows === 1 ? "Type to filter. 1 or Enter opens the row."
+                              : "Type to filter. 1 to " + rows + " open a row, Enter opens the selected one."
                         font.pixelSize: LaneUi.Theme.px(10)
                         wrapMode: Text.WordWrap
                         opacity: 0.7
@@ -818,6 +825,7 @@ Window {
                     QQC.CheckBox {
                         id: alwaysBox
                         objectName: "alwaysBox"
+                        LaneUi.Outline { control: alwaysBox }
                         checked: controller.alwaysForHost
                         onToggled: controller.alwaysForHost = checked
                         text: controller.currentDestinationKey.length > 0

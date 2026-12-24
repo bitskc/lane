@@ -158,9 +158,27 @@ void PickerHintsTest::questionMarkListsEveryAction()
     QTRY_VERIFY_WITH_TIMEOUT(filter->hasActiveFocus(), 5000);
     QVERIFY(!keys->isVisible());
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    // Focus stays on the filter, so a screen reader is told the list opened.
+    static QString announced;
+    announced.clear();
+    const auto previous = QAccessible::installUpdateHandler([](QAccessibleEvent *event) {
+        if (event->type() == QAccessible::Announcement)
+            announced = static_cast<QAccessibleAnnouncementEvent *>(event)->message();
+    });
+    const auto restore = qScopeGuard([previous] { QAccessible::installUpdateHandler(previous); });
+#endif
     QTest::keyClick(window, Qt::Key_Question, Qt::ShiftModifier);
     QTRY_VERIFY(keys->isVisible());
     QVERIFY(!list->isVisible());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    QVERIFY2(announced.startsWith(QStringLiteral("Actions and shortcuts shown")), qPrintable(announced));
+#endif
+    // One destination: the note must not promise eight.
+    auto *note = window->findChild<QObject *>(QStringLiteral("keysNote"));
+    QVERIFY(note);
+    QCOMPARE(c.pickerModel()->rowCount() == 1,
+             note->property("text").toString() == QStringLiteral("Type to filter. 1 or Enter opens the row."));
     QCOMPARE(filter->property("text").toString(), QString());
 
     // A row that is not on screen is never opened, by number or by Enter.

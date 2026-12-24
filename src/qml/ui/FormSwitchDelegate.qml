@@ -48,6 +48,8 @@ QQC.ItemDelegate {
         }
 
         QQC.Switch {
+            id: drawn
+            Outline { control: drawn }
             checked: root.checked
             Accessible.ignored: true
             hoverEnabled: false
