@@ -207,6 +207,10 @@ LaneUi.ScrollableFormPage {
                         id: renameField
                         text: model.name
                         placeholderText: model.discoveredName
+                        function showStart() { if (!activeFocus) ensureVisible(0) }
+                        onTextChanged: showStart()
+                        onWidthChanged: showStart()
+                        onActiveFocusChanged: showStart()
                         font.pointSize: 13
                         Layout.fillWidth: true
                         background: Item {}
@@ -240,9 +244,9 @@ LaneUi.ScrollableFormPage {
                     QQC.Label {
                         text: model.kind
                         font.pointSize: 12
-                        opacity: 0.6
+                        opacity: 0.7
                         horizontalAlignment: Text.AlignLeft
-                        Layout.preferredWidth: 72
+                        Layout.preferredWidth: LaneUi.Theme.px(72)
                         Layout.alignment: Qt.AlignVCenter
                     }
                     QQC.Switch {
@@ -252,25 +256,18 @@ LaneUi.ScrollableFormPage {
                         onToggled: controller.hideTarget(model.targetId, !checked)
                         Layout.alignment: Qt.AlignVCenter
                     }
-                    QQC.Button {
-                        visible: model.kind !== "app" && !page.selecting
-                        text: "Default"
-                        flat: model.targetId !== controller.defaultTargetId
-                        highlighted: model.targetId === controller.defaultTargetId
-                        Accessible.name: model.targetId === controller.defaultTargetId
-                            ? "Default (currently selected)" : "Set as default"
-                        QQC.ToolTip.visible: hovered
-                        QQC.ToolTip.text: model.targetId === controller.defaultTargetId
-                            ? "This is the default target" : "Set as default target"
-                        onClicked: controller.defaultTargetId = model.targetId
+                    // The slot is kept on every row so the columns line up.
+                    Item {
+                        implicitWidth: removeButton.implicitWidth
+                        implicitHeight: removeButton.implicitHeight
                         Layout.alignment: Qt.AlignVCenter
-                    }
-                    QQC.Button {
-                        visible: model.kind === "app" && !page.selecting
-                        text: "Remove"
-                        flat: true
-                        onClicked: controller.removeCustomTarget(model.targetId)
-                        Layout.alignment: Qt.AlignVCenter
+                        QQC.Button {
+                            id: removeButton
+                            visible: model.kind === "app" && !page.selecting
+                            text: "Remove"
+                            flat: true
+                            onClicked: controller.removeCustomTarget(model.targetId)
+                        }
                     }
                 }
             }
@@ -305,6 +302,10 @@ LaneUi.ScrollableFormPage {
                     id: renameField
                     text: model.name
                     placeholderText: model.discoveredName
+                    function showStart() { if (!activeFocus) ensureVisible(0) }
+                    onTextChanged: showStart()
+                    onWidthChanged: showStart()
+                    onActiveFocusChanged: showStart()
                     font.pointSize: 13
                     Layout.fillWidth: true
                     background: Item {}
@@ -365,7 +366,7 @@ LaneUi.ScrollableFormPage {
                         Layout.fillWidth: true
                     }
                     QQC.Label {
-                        text: model.detail
+                        text: model.hidden ? "Off · " + model.detail : model.detail
                         font.pointSize: 11
                         opacity: 0.7
                         elide: Text.ElideRight
@@ -479,9 +480,6 @@ LaneUi.ScrollableFormPage {
         }
     }
 
-    LaneUi.FormHeader {
-        title: "Search"
-    }
     LaneUi.FormCard {
         LaneUi.AbstractFormDelegate {
             background: Item {}
@@ -606,7 +604,15 @@ LaneUi.ScrollableFormPage {
         Layout.rightMargin: LaneUi.Theme.largeSpacing
         spacing: LaneUi.Theme.smallSpacing
         QQC.ToolButton {
-            icon.name: page.privateExpanded ? "arrow-down" : "arrow-right"
+            contentItem: Item {
+                implicitWidth: LaneUi.Theme.iconSizeSmall
+                implicitHeight: LaneUi.Theme.iconSizeSmall
+                // LaneIcon, not icon.name: only it falls back to the bundled symbols.
+                LaneUi.LaneIcon {
+                    anchors.fill: parent
+                    iconName: page.privateExpanded ? "arrow-down" : "arrow-right"
+                }
+            }
             flat: true
             onClicked: page.privateExpanded = !page.privateExpanded
 
@@ -640,7 +646,14 @@ LaneUi.ScrollableFormPage {
         Layout.rightMargin: LaneUi.Theme.largeSpacing
         spacing: LaneUi.Theme.smallSpacing
         QQC.ToolButton {
-            icon.name: page.customsExpanded ? "arrow-down" : "arrow-right"
+            contentItem: Item {
+                implicitWidth: LaneUi.Theme.iconSizeSmall
+                implicitHeight: LaneUi.Theme.iconSizeSmall
+                LaneUi.LaneIcon {
+                    anchors.fill: parent
+                    iconName: page.customsExpanded ? "arrow-down" : "arrow-right"
+                }
+            }
             flat: true
             onClicked: page.customsExpanded = !page.customsExpanded
 
