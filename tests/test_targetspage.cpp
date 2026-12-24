@@ -109,6 +109,27 @@ private Q_SLOTS:
         QFile::remove(defaultConfigPath());
     }
 
+    void installedBrowserAppearsAfterThePickerCloses()
+    {
+        const QString entry = QDir::homePath() + QStringLiteral("/data/applications/brave-browser.desktop");
+        const QString kBrave = QStringLiteral("browser:brave-browser");
+        const auto listed = [](const Controller &c, const QString &prefix) {
+            return !c.targetIds().filter(prefix).isEmpty();
+        };
+        Controller c;
+        c.openUrl(QStringLiteral("https://example.com/"), /*forcePicker=*/true);
+        QVERIFY(c.pickerWindow() && c.pickerWindow()->isVisible());
+        writeFile(entry, "[Desktop Entry]\nType=Application\nName=Brave\nExec=brave-browser %u\n"
+                         "Categories=Network;WebBrowser;\nMimeType=x-scheme-handler/http;x-scheme-handler/https;\n");
+        QTest::qWait(5000); // past the watcher's quiet time
+        QVERIFY(!listed(c, kBrave));
+        c.cancelPicker();
+        QTRY_VERIFY(listed(c, kBrave));
+
+        QVERIFY(QFile::remove(entry));
+        QTRY_VERIFY_WITH_TIMEOUT(!listed(c, kBrave), 10000);
+    }
+
     void excludedBrowserDisappearsAndRestores()
     {
         Controller c;
