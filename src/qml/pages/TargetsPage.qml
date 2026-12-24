@@ -7,7 +7,7 @@ LaneUi.ScrollableFormPage {
     id: page
     title: "Browsers & apps"
 
-    property int rowHeight: 48
+    property int rowHeight: LaneUi.Theme.px(48)
     property string customCommandError: ""
     property string searchText: ""
     property bool privateExpanded: false
@@ -160,11 +160,10 @@ LaneUi.ScrollableFormPage {
             width: allList.width
             height: page.matchesSearch(model.name, model.discoveredName) ? page.rowHeight : 0
             visible: height > 0
-            QQC.ItemDelegate {
+            LaneUi.AbstractFormDelegate {
                 id: listItem
                 width: wrapper.width
                 height: wrapper.height
-                horizontalPadding: LaneUi.Theme.horizontalPadding
                 verticalPadding: 0
                 contentItem: RowLayout {
                     spacing: LaneUi.Theme.largeSpacing
@@ -203,47 +202,21 @@ LaneUi.ScrollableFormPage {
                         Layout.preferredHeight: 22
                         Layout.alignment: Qt.AlignVCenter
                     }
-                    QQC.TextField {
-                        id: renameField
-                        text: model.name
+                    LaneUi.NameField {
+                        name: model.name
                         placeholderText: model.discoveredName
-                        function showStart() { if (!activeFocus) ensureVisible(0) }
-                        onTextChanged: showStart()
-                        onWidthChanged: showStart()
-                        onActiveFocusChanged: showStart()
-                        font.pointSize: 13
                         Layout.fillWidth: true
-                        background: Item {}
-                        verticalAlignment: TextInput.AlignVCenter
+                        objectName: "name-" + model.targetId
                         readOnly: page.selecting
                         activeFocusOnTab: !page.selecting
-                        onEditingFinished: {
-                            var id = model.targetId
-                            var nm = text.trim()
-                            if (nm !== model.name) {
-                                renameQueue.push(id, nm)
-                            }
-                        }
-                        Keys.onEscapePressed: {
-                            text = model.name
-                            focus = false
-                        }
-                        HoverHandler { id: renameHover }
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            height: 1
-                            visible: renameHover.hovered && !renameField.activeFocus && !page.selecting
-                            color: Qt.rgba(page.palette.windowText.r, page.palette.windowText.g, page.palette.windowText.b, 0.25)
-                        }
+                        onRenamed: newName => renameQueue.push(model.targetId, newName)
                     }
                     // Kind badge keeps a flattened list legible: browsers,
                     // containers, web apps and custom apps share one column
                     // now, so the row still says what it is.
                     QQC.Label {
                         text: model.kind
-                        font.pointSize: 12
+                        font.pointSize: LaneUi.Theme.smallSize
                         opacity: 0.7
                         horizontalAlignment: Text.AlignLeft
                         Layout.preferredWidth: LaneUi.Theme.px(72)
@@ -285,11 +258,10 @@ LaneUi.ScrollableFormPage {
 
     Component {
         id: privateDelegate
-        QQC.ItemDelegate {
+        LaneUi.AbstractFormDelegate {
             width: privateList.width
             height: page.matchesSearch(model.name, model.discoveredName) ? page.rowHeight : 0
             visible: height > 0
-            horizontalPadding: LaneUi.Theme.horizontalPadding
             verticalPadding: 0
             contentItem: RowLayout {
                 spacing: LaneUi.Theme.largeSpacing
@@ -300,38 +272,11 @@ LaneUi.ScrollableFormPage {
                     Layout.preferredHeight: 22
                     Layout.alignment: Qt.AlignVCenter
                 }
-                QQC.TextField {
-                    id: renameField
-                    text: model.name
+                LaneUi.NameField {
+                    name: model.name
                     placeholderText: model.discoveredName
-                    function showStart() { if (!activeFocus) ensureVisible(0) }
-                    onTextChanged: showStart()
-                    onWidthChanged: showStart()
-                    onActiveFocusChanged: showStart()
-                    font.pointSize: 13
                     Layout.fillWidth: true
-                    background: Item {}
-                    verticalAlignment: TextInput.AlignVCenter
-                    onEditingFinished: {
-                        var id = model.targetId
-                        var nm = text.trim()
-                        if (nm !== model.name) {
-                            renameQueue.push(id, nm)
-                        }
-                    }
-                    Keys.onEscapePressed: {
-                        text = model.name
-                        focus = false
-                    }
-                    HoverHandler { id: renameHover }
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: 1
-                        visible: renameHover.hovered && !renameField.activeFocus
-                        color: Qt.rgba(page.palette.windowText.r, page.palette.windowText.g, page.palette.windowText.b, 0.25)
-                    }
+                    onRenamed: newName => renameQueue.push(model.targetId, newName)
                 }
                 QQC.Switch {
                     checked: !model.hidden
@@ -344,11 +289,10 @@ LaneUi.ScrollableFormPage {
 
     Component {
         id: browserDelegate
-        QQC.ItemDelegate {
+        LaneUi.AbstractFormDelegate {
             width: browserList.width
             height: page.matchesSearch(model.name, "") ? page.rowHeight : 0
             visible: height > 0
-            horizontalPadding: LaneUi.Theme.horizontalPadding
             verticalPadding: 0
             contentItem: RowLayout {
                 spacing: LaneUi.Theme.largeSpacing
@@ -363,13 +307,13 @@ LaneUi.ScrollableFormPage {
                     Layout.fillWidth: true
                     QQC.Label {
                         text: model.name
-                        font.pointSize: 13
+                        font.pointSize: LaneUi.Theme.titleSize
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
                     QQC.Label {
                         text: model.hidden ? "Off · " + model.detail : model.detail
-                        font.pointSize: 11
+                        font.pointSize: LaneUi.Theme.smallSize
                         opacity: 0.7
                         elide: Text.ElideRight
                         Layout.fillWidth: true
@@ -500,14 +444,10 @@ LaneUi.ScrollableFormPage {
         }
     }
 
-    QQC.Label {
+    LaneUi.FormSectionText {
         visible: page.searchText.trim().length > 0 && page.totalMatchCount() === 0
         text: "No matches"
-        font.pointSize: 12
-        opacity: 0.8
-        Layout.leftMargin: LaneUi.Theme.largeSpacing
-        Layout.rightMargin: LaneUi.Theme.largeSpacing
-        Layout.bottomMargin: LaneUi.Theme.smallSpacing
+        horizontalAlignment: Text.AlignLeft
 
         Accessible.role: Accessible.StaticText
         Accessible.name: "No matches"
@@ -535,16 +475,10 @@ LaneUi.ScrollableFormPage {
         visible: browserModel.count > 0
         title: "Browsers"
     }
-    QQC.Label {
+    LaneUi.FormSectionText {
         visible: browserModel.count > 0
         text: "Turn a browser off to remove all of its profiles, containers and private windows from Lane."
-        font.pointSize: 12
-        opacity: 0.8
-        wrapMode: Text.WordWrap
-        Layout.fillWidth: true
-        Layout.leftMargin: LaneUi.Theme.largeSpacing
-        Layout.rightMargin: LaneUi.Theme.largeSpacing
-        Layout.bottomMargin: LaneUi.Theme.smallSpacing
+        horizontalAlignment: Text.AlignLeft
     }
     LaneUi.FormCard {
         visible: page.matchCount(browserModel) > 0
@@ -564,18 +498,13 @@ LaneUi.ScrollableFormPage {
     }
     RowLayout {
         Layout.fillWidth: true
-        Layout.leftMargin: LaneUi.Theme.largeSpacing
         Layout.rightMargin: LaneUi.Theme.largeSpacing
-        Layout.bottomMargin: LaneUi.Theme.smallSpacing
         spacing: LaneUi.Theme.largeSpacing
-        QQC.Label {
+        LaneUi.FormSectionText {
             text: page.selecting
                 ? "Click rows to select them, Shift+click for a range. Drag a selected row to move them all. Escape to finish."
                 : "This is the picker's row order. Drag to rearrange any destination past any other; click a name to rename."
-            font.pointSize: 12
-            opacity: 0.8
-            wrapMode: Text.WordWrap
-            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignLeft
         }
         QQC.Button {
             id: selectButton
@@ -625,11 +554,9 @@ LaneUi.ScrollableFormPage {
             Accessible.role: Accessible.Button
             Accessible.name: page.privateExpanded ? "Collapse private windows section" : "Expand private windows section"
         }
-        QQC.Label {
-            Layout.fillWidth: true
-            text: "Private windows (" + page.matchCount(privateModel) + ")"
-            font.pointSize: 15
-            font.weight: Font.DemiBold
+        LaneUi.FormHeader {
+            title: "Private windows (" + page.matchCount(privateModel) + ")"
+            leftPadding: 0
         }
     }
     LaneUi.FormCard {
@@ -666,11 +593,9 @@ LaneUi.ScrollableFormPage {
             Accessible.role: Accessible.Button
             Accessible.name: page.customsExpanded ? "Collapse custom apps section" : "Expand custom apps section"
         }
-        QQC.Label {
-            Layout.fillWidth: true
-            text: "Custom apps"
-            font.pointSize: 15
-            font.weight: Font.DemiBold
+        LaneUi.FormHeader {
+            title: "Custom apps"
+            leftPadding: 0
         }
     }
     LaneUi.FormCard {

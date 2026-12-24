@@ -125,6 +125,9 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Fixed
 
+- Browsers & apps follows the system font size like the other settings pages,
+  its lists sit in the same bordered cards, and a name too long for its row ends
+  in an ellipsis and shows in full on hover.
 - Long destination names show their start, and the section arrows under
   Browsers & apps are drawn on macOS and Windows.
 
