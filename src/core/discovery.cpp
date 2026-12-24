@@ -100,6 +100,8 @@ QStringList splitExecTokens(const QString &execLine)
 struct ExecPrefix {
     QString program;
     QStringList args;
+    // The assignments of an `env NAME=VALUE prog` wrapper, in order.
+    QStringList environment;
     // Set when an `env` wrapper's option scan hit an option this parser
     // could not resolve (unknown long option, an ambiguous abbreviation
     // of two or more known ones, or -S/--split-string) and gave up rather
@@ -305,6 +307,7 @@ ExecPrefix execPrefix(const QString &execLine)
                 optionsDone = true;
             }
             if (assignment.match(tok).hasMatch()) {
+                out.environment << tok;
                 continue;
             }
             if (isExecFieldCode(tok)) {
@@ -895,6 +898,7 @@ QList<Target> geckoContainers(const Target &profile, const QStringList &argPrefi
         t.browserName = browserName;
         t.subtitle = browserName + QStringLiteral(" · ") + name;
         t.exec = profile.exec;
+        t.environment = profile.environment;
         const QString encodedName = QString::fromUtf8(QUrl::toPercentEncoding(name));
         t.args = argPrefix + QStringList{
             QStringLiteral("--profile"),
@@ -958,6 +962,7 @@ QList<Target> geckoProfiles(const DesktopApp &app, const Fingerprint &fp, const 
         t.browserName = fp.brand.isEmpty() ? app.name : fp.brand;
         t.subtitle = t.browserName;
         t.exec = prefix.program;
+        t.environment = prefix.environment;
         t.args = argPrefix + QStringList{QStringLiteral("--new-tab"), QStringLiteral("$url")};
         t.icon = app.icon;
         t.bundleId = app.bundleId;
@@ -1041,6 +1046,7 @@ QList<Target> geckoProfiles(const DesktopApp &app, const Fingerprint &fp, const 
         t.browserName = fp.brand.isEmpty() ? app.name : fp.brand;
         t.subtitle = t.browserName + QStringLiteral(" · ") + t.name;
         t.exec = prefix.program;
+        t.environment = prefix.environment;
         t.args = argPrefix
             + QStringList{QStringLiteral("--profile"), launchProfileDir(r.path), QStringLiteral("--new-tab"), QStringLiteral("$url")};
         t.icon = app.icon;
@@ -1107,6 +1113,7 @@ QList<Target> chromiumProfiles(const DesktopApp &app, const Fingerprint &fp)
         t.browserName = fp.brand.isEmpty() ? app.name : fp.brand;
         t.subtitle = t.browserName + QStringLiteral(" · ") + t.name;
         t.exec = prefix.program;
+        t.environment = prefix.environment;
         t.args = argPrefix
             + QStringList{QStringLiteral("--profile-directory=") + key, QStringLiteral("--new-tab"), QStringLiteral("$url")};
         const QString pic = chromiumProfileIcon(fp.dataDir, key);
@@ -1154,6 +1161,7 @@ QList<Target> chromiumProfiles(const DesktopApp &app, const Fingerprint &fp)
         tor.browserName = QStringLiteral("Brave");
         tor.subtitle = QStringLiteral("Brave · Tor");
         tor.exec = prefix.program;
+        tor.environment = prefix.environment;
         tor.args = argPrefix + QStringList{QStringLiteral("--tor"), QStringLiteral("$url")};
         tor.icon = app.icon;
         tor.bundleId = app.bundleId;
@@ -1176,6 +1184,7 @@ QList<Target> genericBrowser(const DesktopApp &app, const Fingerprint &fp)
     t.browserName = fp.brand.isEmpty() ? app.name : fp.brand;
     t.subtitle = t.browserName;
     t.exec = prefix.program;
+    t.environment = prefix.environment;
     t.args = argPrefix + QStringList{QStringLiteral("$url")};
     t.icon = app.icon;
     t.bundleId = app.bundleId;

@@ -57,6 +57,9 @@ struct Target {
     QString subtitle;
     QString exec;
     QStringList args;
+    // NAME=VALUE pairs a desktop entry's "Exec=env NAME=VALUE prog" asked
+    // for. Discovery only, never read from or written to config.json.
+    QStringList environment;
     QString icon;
     QString profileKey;
     QString profileDir;

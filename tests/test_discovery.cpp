@@ -853,6 +853,7 @@ private Q_SLOTS:
         QVERIFY(def != targets.end());
         QCOMPARE(def->exec, QStringLiteral("firefox"));
         QVERIFY(!def->args.contains(QStringLiteral("MOZ_X11=1")));
+        QCOMPARE(def->environment, QStringList{QStringLiteral("MOZ_X11=1")});
         QVERIFY(!std::any_of(targets.begin(), targets.end(), [](const Target &t) {
             return t.id.contains(QLatin1String("dead"));
         }));

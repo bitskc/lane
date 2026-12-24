@@ -8,11 +8,15 @@ namespace Lane
 {
 
 QStringList expandArgs(const Target &target, const QString &url);
-// activationToken, when non-empty, is set as XDG_ACTIVATION_TOKEN in Lane's
-// own environment for the narrow duration of the spawn (see launcher.cpp)
-// so a Wayland compositor will let the launched target take focus.
+// activationToken, when non-empty, is passed to the child as
+// XDG_ACTIVATION_TOKEN so a Wayland compositor will let the launched
+// target take focus.
 bool launchTarget(const Target &target, const QString &url, const QString &activationToken = QString());
 bool isBlockedInterpreter(const QString &exec);
+// True for programs that only pass a link on to the default browser
+// (xdg-open, gio, kde-open, ...) and for Lane itself. As a custom handler
+// they send the click straight back to Lane when Lane is the default.
+bool isLinkForwarder(const QString &execPath);
 // Walks every symlink hop starting at execPath (an existing, already
 // resolved path -- see resolveExecutable()) to its final target, checking
 // each hop's basename against isBlockedInterpreter(). A plain basename
