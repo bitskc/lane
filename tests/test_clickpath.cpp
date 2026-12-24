@@ -488,17 +488,21 @@ private Q_SLOTS:
         Controller c;
         QList<Toast> toasts;
         captureToasts(c, toasts);
+        // A silent open has the action, so its absence below means something.
+        c.openUrl(QStringLiteral("https://rule.example/open"));
+        QTRY_COMPARE(toasts.size(), 1);
+        QVERIFY(toasts[0].action);
         c.openUrl(QStringLiteral("https://other.example/"), /*forcePicker=*/true);
         c.pickId(QStringLiteral("custom:fake"));
-        QTRY_COMPARE(toasts.size(), 1);
-        QVERIFY(!toasts[0].action);
+        QTRY_COMPARE(toasts.size(), 2);
+        QVERIFY(!toasts[1].action);
         for (auto &t : c.m_targets) {
             t.incognito = true;
         }
         c.openUrl(QStringLiteral("https://rule.example/secret"));
-        QTRY_COMPARE(toasts.size(), 2);
-        QVERIFY(!toasts[1].action);
-        QTRY_COMPARE(launched().size(), 2);
+        QTRY_COMPARE(toasts.size(), 3);
+        QVERIFY(!toasts[2].action);
+        QTRY_COMPARE(launched().size(), 3);
     }
 
     void editedLinkGoesThroughThePipelineAgain()
