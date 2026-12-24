@@ -6,6 +6,7 @@
 #include "core/destination.h"
 #include "core/discovery.h"
 #include "core/launcher.h"
+#include "core/matcher.h"
 #include "core/repoinfo.h"
 #include "core/router.h"
 #include "core/unshorten.h"
@@ -1842,6 +1843,11 @@ void Controller::ensureHoldEngine()
     m_holdWindow = window;
     connect(window, &QWindow::visibleChanged, this, &Controller::openNextWaitingUrl, Qt::QueuedConnection);
     platform()->configureOverlayWindow(m_holdWindow, QStringLiteral("lane-hold"));
+}
+
+bool Controller::regexUsable(const QString &pattern) const
+{
+    return Lane::regexUsable(pattern);
 }
 
 QString Controller::testLink(const QString &url) const

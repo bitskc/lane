@@ -165,7 +165,8 @@ To add a rule in the UI:
 1. Open Settings and go to the Rules page in the sidebar.
 2. Click "Add rule".
 3. Set "When the link matches" to `github.com/bitskc`.
-4. Set "Look at" to "Path".
+4. Set "Look at" to "Path". This also covers everything below it, such as
+   `github.com/bitskc/lane`, but not `github.com/bitskc-other`.
 5. Set "Open in" to your work profile.
 6. Make sure "Enabled" is on.
 

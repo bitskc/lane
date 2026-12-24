@@ -116,8 +116,15 @@ to different targets open the picker instead.
 rule is limited to. Only in effect while `activityRoutingEnabled` is
 true; an empty or missing value applies the rule in every Activity.
 
-- `scope`: `"any"`, `"domain"`, or `"path"`. Path scope matches the full
-  URL path, not just the host.
+- `scope`: `"any"`, `"domain"`, or `"path"`: the whole URL, the host, or
+  the path and query. Plain patterns match any piece of that, with two
+  exceptions in `domain` and `path` scope:
+  - A pattern with a host before a `/` (or a pasted `https://` address)
+    matches that host or its subdomains, plus the path from there on, whole
+    segments only: `github.com/bitskc` matches `/bitskc/lane`, not
+    `/bitskc-other`.
+  - A `domain` pattern with a dot matches whole labels: `x.com` matches
+    `api.x.com`, not `dropbox.com`.
 - `location`: `"url"` (default), or `"process"` to match the program a link
   came from (Windows only, for example `slack.exe`; an uncertain sender
   matches nothing). `"title"` is parsed for compatibility and never matches.

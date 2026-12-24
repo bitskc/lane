@@ -82,6 +82,7 @@ class RulesPageTest : public QObject
 private Q_SLOTS:
     void movedRulesKeepTheirRowsAndFocus();
     void testLinkSaysWhereAndWhy();
+    void brokenRegexIsSaid();
 };
 
 void RulesPageTest::movedRulesKeepTheirRowsAndFocus()
@@ -169,6 +170,35 @@ void RulesPageTest::movedRulesKeepTheirRowsAndFocus()
     QTRY_VERIFY(window->property("activeFocusItem").value<QQuickItem *>());
     QTRY_COMPARE(window->property("activeFocusItem").value<QQuickItem *>()->property("placeholderText").toString(),
                  QStringLiteral("For example github.com"));
+}
+
+void RulesPageTest::brokenRegexIsSaid()
+{
+    seedConfig();
+    Controller c;
+    c.openSettings();
+    QWindow *window = c.settingsWindow();
+    QVERIFY(window);
+    // Visibility is only real on the page being shown.
+    QObject *nav = window->findChild<QObject *>(QStringLiteral("settingsNav"));
+    QVERIFY(nav);
+    nav->setProperty("currentIndex", 2);
+    QTRY_COMPARE(items(window, "ruleRow").size(), 3);
+    const auto shown = [&] {
+        int count = 0;
+        const auto notes = items(window, "ruleBadRegex");
+        for (QQuickItem *note : notes) {
+            count += note->isVisible() ? 1 : 0;
+        }
+        return count;
+    };
+    QCOMPARE(shown(), 0);
+    c.ruleModel()->setPattern(0, QStringLiteral("("));
+    QCOMPARE(shown(), 0);
+    c.ruleModel()->setRegex(0, true);
+    QTRY_COMPARE(shown(), 1);
+    c.ruleModel()->setPattern(0, QStringLiteral(".*"));
+    QTRY_COMPARE(shown(), 0);
 }
 
 void RulesPageTest::testLinkSaysWhereAndWhy()
