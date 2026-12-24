@@ -1097,6 +1097,13 @@ void Controller::finishClick(Click click)
     QMetaObject::invokeMethod(this, &Controller::openNextWaitingUrl, Qt::QueuedConnection);
 }
 
+bool Controller::matchesSearch(const QString &typed, const QString &targetId, const QString &name) const
+{
+    const Target *t = findTarget(m_targets, targetId);
+    // The discovered name too, so a renamed destination is still found by it.
+    return containsWords(typed, t ? searchFields(*t) << t->discoveredName() : QStringList{name});
+}
+
 void Controller::pick(int row)
 {
     const Target t = m_pickerModel->targetAt(row);

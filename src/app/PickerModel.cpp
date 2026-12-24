@@ -96,15 +96,10 @@ void PickerModel::applyFilter()
     // them, so a section-free flat list always reflects what the user
     // arranged on the Settings page. The suggestion is carried on the
     // Target's `suggested` flag rather than pinned to row 0.
-    const QString needle = m_filter.trimmed();
     m_shown.clear();
     m_suggestedIndex = -1;
     for (const auto &t : m_all) {
-        if (needle.isEmpty()
-            || t.displayName().contains(needle, Qt::CaseInsensitive)
-            || t.subtitle.contains(needle, Qt::CaseInsensitive)
-            || t.browserName.contains(needle, Qt::CaseInsensitive)
-            || kindName(t.kind).contains(needle, Qt::CaseInsensitive)) {
+        if (containsWords(m_filter, searchFields(t))) {
             if (t.suggested && m_suggestedIndex < 0) {
                 m_suggestedIndex = m_shown.size();
             }

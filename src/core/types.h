@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <QColor>
 #include <QJsonArray>
 #include <QString>
@@ -270,6 +271,23 @@ inline QString kindName(Kind k)
         return QStringLiteral("browser");
     }
     return QStringLiteral("browser");
+}
+
+// Every typed word appears somewhere in one of the fields. Nothing typed matches.
+inline bool containsWords(const QString &typed, const QStringList &fields)
+{
+    const QStringList words = typed.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    return std::all_of(words.cbegin(), words.cend(), [&fields](const QString &word) {
+        return std::any_of(fields.cbegin(), fields.cend(), [&word](const QString &field) {
+            return field.contains(word, Qt::CaseInsensitive);
+        });
+    });
+}
+
+// What the picker and Browsers & apps search in a destination.
+inline QStringList searchFields(const Target &t)
+{
+    return {t.displayName(), t.subtitle, t.browserName, kindName(t.kind)};
 }
 
 inline QString engineName(Engine e)
