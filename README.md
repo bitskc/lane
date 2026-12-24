@@ -354,6 +354,13 @@ browser"; Windows Settings opens, where you choose Lane for HTTP and HTTPS.
 Turn on "Start Lane when I log in" so the first click is instant. If you move
 the folder, click the button and turn on "Start Lane when I log in" again.
 
+To update:
+
+1. Quit Lane from its tray icon.
+2. Unzip the new version.
+3. If the folder changed, click "Use Lane as default browser" and turn on
+   "Start Lane when I log in" again.
+
 A rule can look at the app a link came from: on the Rules page set "Match" to
 "The app it came from" and enter its program name, for example `slack.exe`.
 Windows names the app only when the app itself opened the link; when Explorer

@@ -1,7 +1,11 @@
 #include "SingleInstance.h"
 
+#include "ForwardedInvocation.h"
+
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -16,7 +20,6 @@
 #include <unistd.h>
 #endif
 #ifdef Q_OS_WIN
-#include <QDir>
 #include <qt_windows.h>
 #include <aclapi.h>
 #include <sddl.h>
@@ -39,6 +42,31 @@ constexpr char kAckError[] = "err\n";
 constexpr qsizetype kMaxPayloadBytes = 64 * 1024;
 
 constexpr int kConnectTimeoutMs = 500;
+
+// Windows' long path limit, and what fits in a notification.
+constexpr qsizetype kMaxPathLength = 32767;
+constexpr qsizetype kMaxShownFolder = 160;
+
+// The file this copy was started from. An AppImage mounts itself at a new path
+// every time, so there it is the image file.
+QString ownExePath()
+{
+    const QString path = QCoreApplication::applicationFilePath();
+    const QString image = qEnvironmentVariable("APPIMAGE");
+    const QString mount = qEnvironmentVariable("APPDIR");
+    // Both are inherited, so they count only when this binary is inside them.
+    if (!image.isEmpty() && !mount.isEmpty() && path.startsWith(mount + QLatin1Char('/'))) {
+        return image;
+    }
+    return path;
+}
+
+// Symlinks, ".." and slashes resolved; a file that is gone is only tidied.
+QString resolvedPath(const QString &path)
+{
+    const QString canonical = QFileInfo(path).canonicalFilePath();
+    return canonical.isEmpty() ? QDir::cleanPath(QDir::fromNativeSeparators(path)) : canonical;
+}
 // The primary acks from its event loop, which at startup is still behind
 // a discovery scan and an xdg-settings subprocess; wait that out rather
 // than declaring a healthy daemon dead and rebinding over it.
@@ -116,7 +144,7 @@ enum class ForwardResult {
 // Sends our invocation to the primary listening on `path`. Called on the
 // fast path before taking the claim lock, and again under it.
 ForwardResult forwardToPrimary(const QString &path, bool shiftHeld, const QString &sender,
-                               QLockFile *claimLock = nullptr)
+                               const QString &exePath, QLockFile *claimLock = nullptr)
 {
     QLocalSocket probe;
     probe.connectToServer(path);
@@ -157,6 +185,7 @@ ForwardResult forwardToPrimary(const QString &path, bool shiftHeld, const QStrin
     payload.insert(QStringLiteral("activationToken"), qEnvironmentVariable("XDG_ACTIVATION_TOKEN"));
     payload.insert(QStringLiteral("shift"), shiftHeld);
     payload.insert(QStringLiteral("sender"), sender);
+    payload.insert(QStringLiteral("exe"), exePath);
     const QByteArray frame = QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n';
 
     // write() buffers, so a short return or a failed flush is the only
@@ -247,7 +276,38 @@ QString singleInstanceSocketPath()
 
 SingleInstance::SingleInstance(QObject *parent)
     : QObject(parent)
+    , exePath(ownExePath())
 {
+}
+
+QString SingleInstance::otherCopyNotice(const QJsonObject &payload) const
+{
+    // Another process wrote this. It is compared, never shown or run.
+    const QString other = payload.value(QStringLiteral("exe")).toString();
+    if (other.isEmpty() || other.size() > kMaxPathLength || exePath.isEmpty()
+        || !isBareForwardedInvocation(payload.value(QStringLiteral("args")).toVariant().toStringList())) {
+        return {};
+    }
+    // macOS runs a quarantined app from a new random path each time.
+    const QLatin1String translocated("/AppTranslocation/");
+    if (other.contains(translocated) || exePath.contains(translocated)) {
+        return {};
+    }
+#ifdef Q_OS_WIN
+    constexpr auto sensitivity = Qt::CaseInsensitive;
+#else
+    constexpr auto sensitivity = Qt::CaseSensitive;
+#endif
+    if (resolvedPath(other).compare(resolvedPath(exePath), sensitivity) == 0) {
+        return {};
+    }
+    QString folder = QDir::toNativeSeparators(QFileInfo(exePath).absolutePath());
+    folder.removeIf([](QChar ch) { return !ch.isPrint() && !ch.isSurrogate(); });
+    if (folder.size() > kMaxShownFolder) {
+        folder = QStringLiteral("...") + folder.right(kMaxShownFolder);
+    }
+    return QStringLiteral("Lane %1 is already running from %2. Quit it, then start the new one.")
+        .arg(QCoreApplication::applicationVersion(), folder);
 }
 
 bool SingleInstance::fail(const QString &message)
@@ -269,7 +329,7 @@ bool SingleInstance::claim()
     // existing filesystem socket path without checking whether a live
     // process is listening on it, which orphans the real daemon on an
     // unlinked inode and makes it unreachable. Probe the path first.
-    ForwardResult forwarded = forwardToPrimary(path, shiftHeld, sender);
+    ForwardResult forwarded = forwardToPrimary(path, shiftHeld, sender, exePath);
     if (forwarded == ForwardResult::Failed) {
         return fail(QStringLiteral("Lane: could not safely forward this invocation via %1; "
                                      "refusing to replay it or replace the endpoint").arg(path));
@@ -293,7 +353,7 @@ bool SingleInstance::claim()
     // Re-probe under the lock: another instance may have finished
     // binding between the probe above and this point, and its socket
     // must survive.
-    forwarded = forwardToPrimary(path, shiftHeld, sender, &lock);
+    forwarded = forwardToPrimary(path, shiftHeld, sender, exePath, &lock);
     if (forwarded == ForwardResult::Failed) {
         return fail(QStringLiteral("Lane: could not safely forward this invocation via %1; "
                                      "refusing to replay it or replace the endpoint").arg(path));

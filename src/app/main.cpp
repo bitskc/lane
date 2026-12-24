@@ -278,7 +278,7 @@ int main(int argc, char **argv)
 
     Lane::Controller controller;
 
-    instance.onMessage = [&controller](const QJsonObject &payload) {
+    instance.onMessage = [&controller, &instance](const QJsonObject &payload) {
         const QString token = payload.value(QStringLiteral("activationToken")).toString();
         if (!token.isEmpty()) {
             qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
@@ -296,6 +296,16 @@ int main(int argc, char **argv)
         // from the picker that command just opened.
         const bool bareRelaunch = Lane::isBareForwardedInvocation(args);
 #endif
+        const QString otherCopy = instance.otherCopyNotice(payload);
+        if (!otherCopy.isEmpty()) {
+            // Linux notification bodies are read as markup.
+#ifdef Q_OS_LINUX
+            const QString body = otherCopy.toHtmlEscaped();
+#else
+            const QString body = otherCopy;
+#endif
+            Lane::platform()->notify(QStringLiteral("Lane is already running"), body, QStringLiteral("app.lane.Lane"));
+        }
         controller.handleArgs(args, payload.value(QStringLiteral("shift")).toBool(),
                               payload.value(QStringLiteral("sender")).toString());
 #ifdef Q_OS_MACOS

@@ -211,6 +211,8 @@ version is 0, minor releases may still contain breaking changes.
   opened: the picker asks again.
 - When two containers have the same name, Browsers & apps now says so and what
   to do, instead of listing one without a word.
+- Starting a new copy of Lane while the old one runs now says which version is
+  running, from which folder, and to quit it first. README has the update steps.
 - "Suggested" now marks what Lane would really open: a rule, then your stored
   choice, then a web app.
 - "Always for ..." in the picker is greyed out, with the reason, for local

@@ -64,10 +64,18 @@ public:
     // primary would read the key too late.
     bool shiftHeld = false;
     QString sender;
+    // Where this copy of Lane runs from, read at start: a package update
+    // replaces the file under a running process.
+    QString exePath;
+
+    // For the primary: what to tell the user when a plain start (no link) came
+    // from another copy of Lane. Empty otherwise, also for a sender too old to
+    // say where it is.
+    QString otherCopyNotice(const QJsonObject &payload) const;
 
     // Invoked on the primary instance for every payload a later `lane`
     // invocation forwards. Payload shape:
-    // {"args": [...], "activationToken": "...", "shift": false, "sender": ""}
+    // {"args": [...], "activationToken": "...", "shift": false, "sender": "", "exe": ""}
     std::function<void(const QJsonObject &)> onMessage;
 
 private:
