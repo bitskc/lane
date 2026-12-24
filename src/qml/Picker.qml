@@ -819,6 +819,51 @@ Window {
                 spacing: 6
                 enabled: !root.editing
 
+                // Only when a stored "Always" applies to this link.
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: controller.storedChoice !== "" && !emptyState.zeroTargets
+
+                    QQC.Label {
+                        objectName: "storedNote"
+                        Layout.fillWidth: true
+                        text: "Always opens in " + controller.storedChoice
+                        font.pixelSize: LaneUi.Theme.px(11)
+                        opacity: 0.7
+                        elide: Text.ElideRight
+                    }
+                    QQC.AbstractButton {
+                        id: forgetButton
+                        objectName: "forgetChoice"
+                        Layout.preferredWidth: forgetLabel.implicitWidth + 8
+                        Layout.preferredHeight: LaneUi.Theme.px(18)
+                        focusPolicy: Qt.TabFocus
+                        onClicked: {
+                            controller.forgetChoice()
+                            filterField.forceActiveFocus()
+                        }
+
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Forget that this always opens in " + controller.storedChoice
+
+                        background: Rectangle {
+                            radius: 4
+                            color: "transparent"
+                            border.width: forgetButton.visualFocus ? 2 : 0
+                            border.color: root.palette.highlight
+                        }
+                        contentItem: QQC.Label {
+                            id: forgetLabel
+                            text: "Forget"
+                            font.pixelSize: LaneUi.Theme.px(11)
+                            font.underline: forgetButton.hovered
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    }
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8

@@ -54,6 +54,8 @@ class Controller : public QObject
     Q_PROPERTY(bool alwaysForApp READ alwaysForApp WRITE setAlwaysForApp NOTIFY currentChanged)
     // Why "Always" cannot apply to this link, or empty.
     Q_PROPERTY(QString alwaysBlocked READ alwaysBlocked NOTIFY currentChanged)
+    // Where a stored "Always" sends this link, by name, or empty.
+    Q_PROPERTY(QString storedChoice READ storedChoice NOTIFY currentChanged)
     Q_PROPERTY(bool isDefaultBrowser READ isDefaultBrowser NOTIFY defaultBrowserChanged)
     // Name of the app currently holding http/https (e.g. "OpenIn",
     // "Safari"); empty when the OS cannot report one.
@@ -186,6 +188,9 @@ public:
     void setAlwaysForApp(bool on);
     void setAlwaysForHost(bool on);
     QString alwaysBlocked() const;
+    QString storedChoice() const;
+    Q_INVOKABLE void forgetChoice();
+    Q_INVOKABLE void setRememberedTarget(const QString &host, const QString &targetId);
 
     bool isDefaultBrowser() const;
     QString defaultHandlerName() const { return m_defaultHandlerName; }
@@ -433,6 +438,8 @@ private:
     Click m_click;
     bool m_alwaysForHost = false;
     bool m_alwaysForApp = false;
+    Decision routeUnforced() const; // what would happen without the picker
+    QString storedKey() const;
     // Set by pickPrivate() when the highlighted target has no private
     // counterpart (fail closed); read by Picker.qml's inline notice.
     // Cleared on every showPicker() and whenever the QML picker list

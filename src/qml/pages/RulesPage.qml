@@ -380,21 +380,31 @@ LaneUi.ScrollableFormPage {
         }
         Repeater {
             model: controller.rememberedHosts
-            delegate: LaneUi.FormButtonDelegate {
+            delegate: RowLayout {
                 required property string modelData
-                readonly property bool targetMissing: page.settingsRevision >= 0 && !controller.targetExists(controller.rememberedTarget(modelData))
-                readonly property bool targetHidden: page.settingsRevision >= 0 && controller.targetHidden(controller.rememberedTarget(modelData))
-                text: modelData
-                description: targetMissing
-                             ? "Destination no longer exists (" + controller.rememberedTarget(modelData) + ")"
-                             : controller.displayNameFor(controller.rememberedTarget(modelData))
-                               + (targetHidden ? " (hidden, so not used until you show it again)" : "")
-                iconName: targetMissing || targetHidden ? "data-warning" : "edit-delete"
-                // A click removes the entry, so the row has to say so.
-                actionText: "Forget"
-                Accessible.name: "Forget " + modelData
-                Accessible.description: description
-                onClicked: controller.forgetHost(modelData)
+                readonly property string targetId: page.settingsRevision >= 0 ? controller.rememberedTarget(modelData) : ""
+                readonly property bool targetMissing: page.settingsRevision >= 0 && !controller.targetExists(targetId)
+                readonly property bool targetHidden: page.settingsRevision >= 0 && controller.targetHidden(targetId)
+                Layout.fillWidth: true
+
+                LaneUi.FormComboBoxDelegate {
+                    objectName: "rememberedRow"
+                    Layout.fillWidth: true
+                    text: modelData
+                    accessibleName: "Opens " + modelData + " in"
+                    description: targetMissing ? "Destination no longer exists (" + targetId + ")"
+                        : targetHidden ? "Hidden, so not used until you show it again" : ""
+                    model: controller.targetNames
+                    currentIndex: controller.targetIds.indexOf(controller.keptTargetId(targetId))
+                    displayText: targetMissing ? "Not installed" : targetHidden ? controller.displayNameFor(targetId) : currentText
+                    onActivated: controller.setRememberedTarget(modelData, controller.targetIds[currentIndex])
+                }
+                QQC.ToolButton {
+                    text: "Forget"
+                    Layout.rightMargin: LaneUi.Theme.largeSpacing
+                    Accessible.name: "Forget " + modelData
+                    onClicked: controller.forgetHost(modelData)
+                }
             }
         }
         LaneUi.FormButtonDelegate {

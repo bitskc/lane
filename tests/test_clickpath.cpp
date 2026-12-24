@@ -338,6 +338,52 @@ private Q_SLOTS:
         QTRY_COMPARE(launched(), QStringList{url});
     }
 
+    void storedChoiceIsShownReplacedAndForgotten()
+    {
+        Controller c;
+        // Never launched here; adding a destination needs a program that exists.
+        QCOMPARE(c.addCustomTarget(QStringLiteral("Other"), QLatin1Char('"') + QCoreApplication::applicationFilePath() + QStringLiteral("\" $url")), QString());
+        const QString other = c.targetIds().value(c.targetNames().indexOf(QStringLiteral("Other")));
+        QVERIFY(other.startsWith(QStringLiteral("custom:")) && other != QStringLiteral("custom:fake"));
+        const QUrl deep(QStringLiteral("https://first.example/org/repo"));
+
+        c.openUrl(deep.toString(), /*forcePicker=*/true);
+        QCOMPARE(c.property("storedChoice").toString(), QStringLiteral("Fake"));
+        // The box names the entry that applies, not a narrower new one.
+        QCOMPARE(c.property("currentDestinationKey").toString(), QStringLiteral("first.example"));
+        auto *forget = c.pickerWindow()->findChild<QQuickItem *>(QStringLiteral("forgetChoice"));
+        QVERIFY(forget && forget->isVisible());
+        QMetaObject::invokeMethod(forget, "clicked");
+        QVERIFY(visible(c.pickerWindow()));
+        QCOMPARE(c.property("storedChoice").toString(), QString());
+        QVERIFY(!forget->isVisible());
+        QCOMPARE(c.rememberedHosts(), QStringList{QStringLiteral("second.example")});
+
+        // Settings can send a stored choice elsewhere.
+        c.setRememberedTarget(QStringLiteral("second.example"), other);
+        QCOMPARE(c.rememberedTarget(QStringLiteral("second.example")), other);
+    }
+
+    void tickingAlwaysReplacesWhatWouldOverrideIt()
+    {
+        Controller c;
+        const auto pick = [&c](const QString &url, int rung) {
+            c.openUrl(url, /*forcePicker=*/true);
+            if (rung >= 0) {
+                c.setProperty("destinationIndex", rung);
+            }
+            c.setProperty("alwaysForHost", true);
+            c.pickId(QStringLiteral("custom:fake"));
+        };
+        pick(QStringLiteral("https://third.example/org/repo"), 1);
+        QVERIFY(c.rememberedHosts().contains(QStringLiteral("third.example/org")));
+        // Widening to the whole site drops the narrower entry, which would still win.
+        pick(QStringLiteral("https://third.example/org/repo"), 0);
+        QVERIFY(c.rememberedHosts().contains(QStringLiteral("third.example")));
+        QVERIFY(!c.rememberedHosts().contains(QStringLiteral("third.example/org")));
+        QTRY_COMPARE(launched().size(), 2);
+    }
+
     void newerClickReplacesTheHold()
     {
         Controller c;

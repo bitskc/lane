@@ -347,13 +347,49 @@ QString Controller::alwaysBlocked() const
         return QStringLiteral("Not remembered for local addresses");
     }
     // Rules come before anything remembered, even where they make Lane ask.
-    Click click = m_click;
-    click.forcePicker = false;
-    const QString reason = route(click, m_targets, m_config).reason;
+    const QString reason = routeUnforced().reason;
     if (reason == QLatin1String("rule") || reason == QLatin1String("conflict")) {
         return QStringLiteral("A rule already decides this link");
     }
     return {};
+}
+
+Decision Controller::routeUnforced() const
+{
+    Click click = m_click;
+    click.forcePicker = false;
+    return route(click, m_targets, m_config);
+}
+
+QString Controller::storedKey() const
+{
+    const Decision d = routeUnforced();
+    return d.reason == QLatin1String("remembered") ? d.memoryKey : QString();
+}
+
+QString Controller::storedChoice() const
+{
+    const Decision d = routeUnforced();
+    return d.reason == QLatin1String("remembered") ? d.target.displayName() : QString();
+}
+
+void Controller::forgetChoice()
+{
+    const QString key = storedKey();
+    if (!key.isEmpty()) {
+        forgetHost(key);
+        Q_EMIT currentChanged();
+    }
+}
+
+void Controller::setRememberedTarget(const QString &host, const QString &targetId)
+{
+    if (!m_config.remembered.contains(host) || !findTarget(m_targets, targetId)) {
+        return;
+    }
+    m_config.remembered.insert(host, targetId);
+    persist();
+    Q_EMIT settingsChanged();
 }
 
 bool Controller::isDefaultBrowser() const
@@ -1013,6 +1049,10 @@ void Controller::finishClick(Click click)
     m_destinationLadder = Lane::destinationLadder(m_click.matchUrl);
     const Target *suggested = d.action == Decision::Action::Launch ? &d.target : nullptr;
     m_destinationIndex = Lane::suggestedLadderIndex(m_click.matchUrl, suggested);
+    // A stored choice starts on its own entry, so ticking the box replaces it.
+    if (const int stored = m_destinationLadder.indexOf(storedKey()); stored >= 0) {
+        m_destinationIndex = stored;
+    }
 
     Q_EMIT currentChanged();
     // Cleared first: a hold reuses the card and must not draw as expanding.
@@ -1090,7 +1130,15 @@ void Controller::pickTarget(const Target &target)
     const Target *t = &target;
     if (m_alwaysForHost && !m_click.host.isEmpty() && t->kind != Kind::Action
         && isSafeOpenUrl(m_click.openUrl) && !isPrivateOrLocalHost(m_click.host)) {
-        m_config.remembered.insert(currentDestinationKey(), t->id);
+        const QString key = currentDestinationKey();
+        // A longer entry that matches this link would go on winning.
+        const QStringList keys = m_config.remembered.keys();
+        for (const QString &old : keys) {
+            if (old.size() > key.size() && destinationKeyMatches(old, m_click.matchUrl)) {
+                m_config.remembered.remove(old);
+            }
+        }
+        m_config.remembered.insert(key, t->id);
         persist();
         // An open Settings window lists remembered hosts off
         // settingsChanged; without this the new entry is invisible
