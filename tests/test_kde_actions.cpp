@@ -65,15 +65,16 @@ struct PrivateBus {
 
 PrivateBus g_bus;
 
-void callAction(const QString &name)
+QDBusMessage callAction(const QString &name)
 {
     QDBusMessage m = QDBusMessage::createMethodCall(
         QStringLiteral("app.lane.Lane"), QStringLiteral("/app/lane/Lane"),
         QStringLiteral("org.freedesktop.Application"),
         QStringLiteral("ActivateAction"));
     m << name << QVariantList() << QVariantMap();
-    QDBusConnection::sessionBus().call(m);
+    const QDBusMessage reply = QDBusConnection::sessionBus().call(m);
     qApp->processEvents();
+    return reply;
 }
 
 } // namespace
@@ -97,13 +98,11 @@ private Q_SLOTS:
         QCOMPARE(argsForAction(QStringLiteral("Rescan")),
                  QStringList({QStringLiteral("lane"), QStringLiteral("--rediscover")}));
 
-        // Unknown or empty action returns bare launch
+        // Unknown or empty action maps to nothing (#129)
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown D-Bus action")));
-        QCOMPARE(argsForAction(QStringLiteral("")),
-                 QStringList({QStringLiteral("lane")}));
+        QCOMPARE(argsForAction(QStringLiteral("")), QStringList());
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown D-Bus action")));
-        QCOMPARE(argsForAction(QStringLiteral("NonExistent")),
-                 QStringList({QStringLiteral("lane")}));
+        QCOMPARE(argsForAction(QStringLiteral("NonExistent")), QStringList());
     }
 
     void activateActionRoutesMappedArgvOverDBus()
@@ -123,13 +122,14 @@ private Q_SLOTS:
         callAction(QStringLiteral("Clipboard"));
         callAction(QStringLiteral("Settings"));
 
-        // Unknown action degrades to a bare activation.
+        // An unknown action is an error to the caller, not a quiet success.
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("unknown D-Bus action")));
-        callAction(QStringLiteral("Bogus"));
+        const QDBusMessage reply = callAction(QStringLiteral("Bogus"));
+        QCOMPARE(reply.type(), QDBusMessage::ErrorMessage);
+        QCOMPARE(reply.errorName(), QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"));
 
         QCOMPARE(seen, QStringList({QStringLiteral("lane --clipboard"),
-                                    QStringLiteral("lane --settings"),
-                                    QStringLiteral("lane")}));
+                                    QStringLiteral("lane --settings")}));
     }
 
     void desktopFileDeclaresAllActionsAndShortcuts()

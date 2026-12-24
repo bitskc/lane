@@ -267,7 +267,6 @@ private:
     // Returns the trimmed clipboard text when it parses as an http(s)
     // URL, empty otherwise. Drives the tray action's enabled state and
     // openClipboardUrl().
-    QString clipboardUrlCandidate() const;
     void showPicker();
     void hidePicker();
     // Opens the next of several URLs given on one command line once the
@@ -295,7 +294,9 @@ private:
     void startHold(const Target &target, const QString &reason, const QString &memoryKey);
     void hideHold();
     UnshortenFn unshortenFn() const;
+    // Asks the platform; the answer lands in applyDefaultHandlerState().
     void refreshDefaultBrowserState();
+    void applyDefaultHandlerState(const Platform::DefaultHandlerState &state);
     // Runs after the debounced watcher fires: compares the last-known
     // default state against a fresh check and raises the takeover alert
     // only on a real loss.
@@ -319,6 +320,9 @@ private:
     // refreshDefaultBrowserState()); isDefaultBrowser() only reads this,
     // it never spawns xdg-mime itself.
     bool m_isDefaultBrowser = false;
+    int m_handlerQuestion = 0;
+    // The next answer was asked for by the watchdog: report a takeover.
+    bool m_alertOnTakeover = false;
     // Watches mimeapps.list for a browser update or app that grabs the
     // http/https handler; owned by the takeover alert it can raise.
     DefaultBrowserWatcher *m_defaultWatcher = nullptr;

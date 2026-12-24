@@ -5,12 +5,11 @@
 
 #include <LayerShellQt/Window>
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QProcess>
 
 #include <QDBusConnection>
-#include <QDBusInterface>
-#include <QDBusReply>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
@@ -188,29 +187,42 @@ public:
 
     bool watchesDefaultHandlerByFile() const override { return true; }
 
-    DefaultHandlerState defaultHandlerState() override
+    void queryDefaultHandler(std::function<void(const DefaultHandlerState &)> done) override
     {
-        const auto query = [](const char *scheme) {
-            QProcess process;
-            process.start(QStringLiteral("xdg-mime"),
-                          {QStringLiteral("query"), QStringLiteral("default"),
-                           QStringLiteral("x-scheme-handler/") + QLatin1String(scheme)});
-            const bool ok = process.waitForFinished(1500) && process.exitCode() == 0;
-            return std::pair<bool, QString>{ok, QString::fromUtf8(process.readAllStandardOutput()).trimmed()};
+        struct Answers {
+            int waiting = 2;
+            std::pair<bool, QString> http, https;
         };
-        const auto http = query("http");
-        const auto https = query("https");
-        return linuxDefaultHandlerState(http.first, http.second, https.first, https.second);
+        auto answers = std::make_shared<Answers>();
+        const auto query = [answers, done](const char *scheme, std::pair<bool, QString> Answers::*slot) {
+            runXdgMime({QStringLiteral("query"), QStringLiteral("default"),
+                        QStringLiteral("x-scheme-handler/") + QLatin1String(scheme)}, 1500,
+                       [answers, done, slot](bool ok, const QString &output) {
+                (*answers).*slot = {ok, output};
+                if (--answers->waiting == 0) {
+                    done(linuxDefaultHandlerState(answers->http.first, answers->http.second,
+                                                  answers->https.first, answers->https.second));
+                }
+            });
+        };
+        query("http", &Answers::http);
+        query("https", &Answers::https);
     }
 
     void makeDefaultHandler(std::function<void(bool ok)> done) override
     {
-        QProcess::execute(QStringLiteral("xdg-mime"),
-                          {QStringLiteral("default"), QStringLiteral("app.lane.Lane.desktop"), QStringLiteral("x-scheme-handler/http")});
-        QProcess::execute(QStringLiteral("xdg-mime"),
-                          {QStringLiteral("default"), QStringLiteral("app.lane.Lane.desktop"), QStringLiteral("x-scheme-handler/https")});
-        const DefaultHandlerState state = defaultHandlerState();
-        done(state.isDefault);
+        // One after the other: both rewrite mimeapps.list. The limit is long
+        // because killing a write half way could damage that file.
+        const auto claim = [](const char *scheme, std::function<void()> next) {
+            runXdgMime({QStringLiteral("default"), QStringLiteral("app.lane.Lane.desktop"),
+                        QStringLiteral("x-scheme-handler/") + QLatin1String(scheme)}, 30000,
+                       [next](bool, const QString &) { next(); });
+        };
+        claim("http", [this, claim, done]() {
+            claim("https", [this, done]() {
+                queryDefaultHandler([done](const DefaultHandlerState &state) { done(state.isDefault); });
+            });
+        });
     }
 
     void configureOverlayWindow(QWindow *window, const QString &scope) override
@@ -252,27 +264,52 @@ public:
         return false;
     }
 
-    QString clipboardText() const override
+    void readClipboard(std::function<void(const QString &)> done) override
     {
         QString text;
         if (auto *clip = QGuiApplication::clipboard()) {
             text = clip->text().trimmed();
         }
+        if (!text.isEmpty()) {
+            done(text);
+            return;
+        }
         // Plasma Wayland: unfocused clients cannot read the selection.
         // Klipper keeps a copy and exposes it over D-Bus.
-        if (text.isEmpty()) {
-            QDBusInterface klipper(QStringLiteral("org.kde.klipper"),
-                                   QStringLiteral("/klipper"),
-                                   QStringLiteral("org.kde.klipper.klipper"),
-                                   QDBusConnection::sessionBus());
-            if (klipper.isValid()) {
-                const QDBusReply<QString> reply = klipper.call(QStringLiteral("getClipboardContents"));
-                if (reply.isValid()) {
-                    text = reply.value().trimmed();
-                }
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.klipper"), QStringLiteral("/klipper"),
+            QStringLiteral("org.kde.klipper.klipper"), QStringLiteral("getClipboardContents"));
+        msg.setAutoStartService(false);
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg, 1000), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [done](QDBusPendingCallWatcher *w) {
+            const QDBusPendingReply<QString> reply = *w;
+            w->deleteLater();
+            done(reply.isError() ? QString() : reply.value().trimmed());
+        });
+    }
+
+private:
+    // Runs xdg-mime without blocking. `done` is called once: on exit, or when
+    // the program cannot start. After `limitMs` it is killed, which is an exit.
+    static void runXdgMime(const QStringList &args, int limitMs, std::function<void(bool ok, const QString &output)> done)
+    {
+        auto *process = new QProcess(QCoreApplication::instance());
+        connect(process, &QProcess::finished, process, [process, done](int code, QProcess::ExitStatus status) {
+            if (QCoreApplication::closingDown()) {
+                return; // quit killed it; start nothing new
             }
-        }
-        return text;
+            process->deleteLater();
+            done(status == QProcess::NormalExit && code == 0,
+                 QString::fromUtf8(process->readAllStandardOutput()).trimmed());
+        });
+        connect(process, &QProcess::errorOccurred, process, [process, done](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) {
+                process->deleteLater();
+                done(false, QString());
+            }
+        });
+        QTimer::singleShot(limitMs, process, &QProcess::kill);
+        process->start(QStringLiteral("xdg-mime"), args);
     }
 };
 

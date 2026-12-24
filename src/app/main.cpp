@@ -277,6 +277,10 @@ int main(int argc, char **argv)
     }
 #endif
 
+    // Whoever started Lane may close our stderr while we keep running (a
+    // Raycast script does); the next log line must not kill the app.
+    ::signal(SIGPIPE, SIG_IGN);
+
     // systemctl restart sends SIGTERM. Without this, the process dies
     // inside the unshorten loop and never runs ~Controller. The pipe hop
     // is what makes the handler allowed to call into Qt.

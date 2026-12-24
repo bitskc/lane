@@ -121,7 +121,11 @@ void applyMacOverlayChrome(QWindow *window)
         if (bid.length > 0) {
             NSString *source = [NSString stringWithFormat:@"tell application id \"%@\" to activate", bid];
             NSAppleScript *as = [[NSAppleScript alloc] initWithSource:source];
-            [as executeAndReturnError:nil];
+            NSDictionary *error = nil;
+            if (![as executeAndReturnError:&error]) {
+                qWarning("Lane: could not activate for the picker, it may not take keyboard focus: %s",
+                         qPrintable(nsStr([error description])));
+            }
         }
     }
     window->requestActivate();
@@ -347,7 +351,12 @@ public:
 
     bool watchesDefaultHandlerByFile() const override { return false; }
 
-    DefaultHandlerState defaultHandlerState() override
+    void queryDefaultHandler(std::function<void(const DefaultHandlerState &)> done) override
+    {
+        done(defaultHandlerState());
+    }
+
+    DefaultHandlerState defaultHandlerState()
     {
         const QString ourPath = nsStr(ourResolvedPath());
         const HandlerInfo http = handlerForScheme(@"http", ourPath);
@@ -484,12 +493,12 @@ public:
         return false;
     }
 
-    QString clipboardText() const override
+    void readClipboard(std::function<void(const QString &)> done) override
     {
         // NSPasteboard works for an LSUIElement agent; QClipboard often
         // returns empty while Lane is not the key app.
         NSString *s = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
-        return s ? QString::fromNSString(s).trimmed() : QString();
+        done(s ? QString::fromNSString(s).trimmed() : QString());
     }
 
 private:

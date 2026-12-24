@@ -50,7 +50,9 @@ struct Platform {
     // Returns whether this OS watches a filesystem file for default-handler
     // changes. Linux watches mimeapps.list; macOS polls LaunchServices.
     virtual bool watchesDefaultHandlerByFile() const = 0;
-    virtual DefaultHandlerState defaultHandlerState() = 0;
+    // Answers through `done` on the GUI thread, at most once. It may run
+    // before this returns (macOS) or later (Linux asks xdg-mime).
+    virtual void queryDefaultHandler(std::function<void(const DefaultHandlerState &)> done) = 0;
     // `done` is invoked on the platform thread; called at most once.
     virtual void makeDefaultHandler(std::function<void(bool ok)> done) = 0;
 
@@ -80,12 +82,14 @@ struct Platform {
     // animations. Linux returns false (no system-wide equivalent to poll).
     virtual bool prefersReducedMotion() const = 0;
 
-    // Raw clipboard/pasteboard text (trimmed). Empty when unavailable.
+    // Raw clipboard/pasteboard text (trimmed), empty when unavailable, through
+    // `done` on the GUI thread: before this returns or later. Call it only on
+    // a user action; macOS may ask the user to allow a background read.
     // Linux: Qt clipboard, then Klipper D-Bus (Plasma Wayland unfocused
     // clients cannot read the selection). macOS: NSPasteboard — Qt's
     // QClipboard is often empty for an LSUIElement app that is not the
     // active key app.
-    virtual QString clipboardText() const = 0;
+    virtual void readClipboard(std::function<void(const QString &)> done) = 0;
 
     // True after a notification post was refused (macOS "denied" in
     // System Settings). Drives the denied banner in Overview. Default

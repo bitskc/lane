@@ -71,6 +71,22 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Fixed
 
+- Settings, "Use Lane as default browser" and the takeover check no longer
+  freeze Lane while `xdg-mime` runs. Reading the clipboard from Klipper no
+  longer blocks either.
+
+- The tray's "Open clipboard URL" is checked when the menu opens, so it is
+  right on macOS and Plasma Wayland. Lane no longer reads the clipboard at
+  startup, which could raise a privacy prompt on macOS.
+
+- An unknown D-Bus action name now returns an error instead of doing nothing.
+
+- Raycast commands start Lane as its own process, so Raycast unloading a
+  command cannot take Lane down with it. Lane also survives its log output
+  being closed.
+
+- On macOS, a failure to take keyboard focus for the picker is now logged.
+
 - A browser whose desktop entry sets variables (`Exec=env MOZ_X11=1 firefox`)
   is now launched with them. They used to be dropped.
 
