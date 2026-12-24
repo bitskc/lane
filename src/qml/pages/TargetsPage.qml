@@ -358,7 +358,7 @@ LaneUi.ScrollableFormPage {
             height: 1
             color: Qt.rgba(page.palette.windowText.r, page.palette.windowText.g, page.palette.windowText.b, 0.12)
         }
-        Flow {
+        ColumnLayout {
             id: actions
             x: LaneUi.Theme.largeSpacing
             y: LaneUi.Theme.largeSpacing
@@ -366,66 +366,73 @@ LaneUi.ScrollableFormPage {
             spacing: LaneUi.Theme.smallSpacing
             readonly property bool any: page.selectedIds.length > 0
 
-            QQC.CheckBox {
-                id: selectAllBox
-                objectName: "selectAll"
-                text: "Select all"
-                checked: allModel.count > 0 && page.shownIds().length > 0
-                    && page.shownIds().every(id => page.isSelected(id))
-                onToggled: page.setSelected(page.shownIds(), checked)
+            RowLayout {
+                spacing: LaneUi.Theme.smallSpacing
+                QQC.CheckBox {
+                    id: selectAllBox
+                    objectName: "selectAll"
+                    text: "Select all"
+                    checked: allModel.count > 0 && page.shownIds().length > 0
+                        && page.shownIds().every(id => page.isSelected(id))
+                    onToggled: page.setSelected(page.shownIds(), checked)
+                }
+                QQC.Label {
+                    objectName: "selectedCount"
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: page.selectedIds.length + " selected"
+                        + (page.unshownSelected() > 0 ? " (" + page.unshownSelected() + " not shown by the filter)" : "")
+                }
+                QQC.Button {
+                    objectName: "doneSelecting"
+                    text: "Done"
+                    highlighted: true
+                    onClicked: page.stopSelecting()
+                }
             }
-            QQC.Label {
-                objectName: "selectedCount"
-                height: selectAllBox.height
-                verticalAlignment: Text.AlignVCenter
-                text: page.selectedIds.length + " selected"
-                    + (page.unshownSelected() > 0 ? " (" + page.unshownSelected() + " not shown by the filter)" : "")
-            }
-            QQC.Button {
-                objectName: "showSelected"
-                text: "Show"
-                enabled: actions.any
-                onClicked: controller.hideTargets(page.selectedIds, false)
-            }
-            QQC.Button {
-                objectName: "hideSelected"
-                text: "Hide"
-                enabled: actions.any
-                onClicked: controller.hideTargets(page.selectedIds, true)
-            }
-            QQC.Button {
-                objectName: "moveTop"
-                text: "To top"
-                Accessible.name: "Move to top"
-                enabled: actions.any
-                onClicked: page.moveSelection("top")
-            }
-            QQC.Button {
-                objectName: "moveUp"
-                text: "Up"
-                Accessible.name: "Move up"
-                enabled: actions.any
-                onClicked: page.moveSelection("up")
-            }
-            QQC.Button {
-                objectName: "moveDown"
-                text: "Down"
-                Accessible.name: "Move down"
-                enabled: actions.any
-                onClicked: page.moveSelection("down")
-            }
-            QQC.Button {
-                objectName: "moveBottom"
-                text: "To bottom"
-                Accessible.name: "Move to bottom"
-                enabled: actions.any
-                onClicked: page.moveSelection("bottom")
-            }
-            QQC.Button {
-                objectName: "doneSelecting"
-                text: "Done"
-                highlighted: true
-                onClicked: page.stopSelecting()
+            Flow {
+                Layout.fillWidth: true
+                spacing: LaneUi.Theme.smallSpacing
+                QQC.Button {
+                    objectName: "showSelected"
+                    text: "Show"
+                    enabled: actions.any
+                    onClicked: controller.hideTargets(page.selectedIds, false)
+                }
+                QQC.Button {
+                    objectName: "hideSelected"
+                    text: "Hide"
+                    enabled: actions.any
+                    onClicked: controller.hideTargets(page.selectedIds, true)
+                }
+                QQC.Button {
+                    objectName: "moveTop"
+                    text: "To top"
+                    Accessible.name: "Move to top"
+                    enabled: actions.any
+                    onClicked: page.moveSelection("top")
+                }
+                QQC.Button {
+                    objectName: "moveUp"
+                    text: "Up"
+                    Accessible.name: "Move up"
+                    enabled: actions.any
+                    onClicked: page.moveSelection("up")
+                }
+                QQC.Button {
+                    objectName: "moveDown"
+                    text: "Down"
+                    Accessible.name: "Move down"
+                    enabled: actions.any
+                    onClicked: page.moveSelection("down")
+                }
+                QQC.Button {
+                    objectName: "moveBottom"
+                    text: "To bottom"
+                    Accessible.name: "Move to bottom"
+                    enabled: actions.any
+                    onClicked: page.moveSelection("bottom")
+                }
             }
         }
     }
