@@ -159,6 +159,7 @@ if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP OR LANE_WIN_DESKTOP)
     lane_add_qml_test(test_remembered)
     # openUrl and argv through routing, picker and hold to a child process.
     lane_add_qml_test(test_clickpath)
+    lane_add_qml_test(test_configbackup)
     # Browsers & apps against a real Controller and faked installed browsers.
     # Faked with .desktop files, so not on Windows.
     if(NOT WIN32)

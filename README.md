@@ -185,6 +185,9 @@ reload the file and rescan targets in the running daemon (via D-Bus when
 one is already up; otherwise it starts the full background process).
 Restarting the daemon (`pkill -f "lane --daemon"` then `lane --daemon &`)
 still works if you want a clean process.
+Export and Import under Preferences save these settings to a file and load
+them back. Import shows what the file brings before it replaces anything,
+and keeps the old file as `config.json.backup-<time>`.
 
 ## CLI
 

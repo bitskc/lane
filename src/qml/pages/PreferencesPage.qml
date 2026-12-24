@@ -1,4 +1,6 @@
 import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
 import app.lane.ui as LaneUi
 
 LaneUi.ScrollableFormPage {
@@ -124,6 +126,61 @@ LaneUi.ScrollableFormPage {
             description: "Alert when another app or a browser update replaces Lane as the default handler, with one click to restore it."
             checked: controller.watchdogEnabled
             onToggled: controller.watchdogEnabled = checked
+        }
+    }
+
+    LaneUi.FormHeader {
+        title: "Backup"
+    }
+    LaneUi.FormCard {
+        LaneUi.FormButtonDelegate {
+            text: "Export settings"
+            description: "Save your rules, destinations and remembered sites to a file."
+            iconName: "document-save"
+            onClicked: controller.chooseConfigFile(true)
+        }
+        LaneUi.FormButtonDelegate {
+            text: "Import settings"
+            description: "Replace your settings with a file. You see what it brings before anything changes."
+            iconName: "document-open"
+            onClicked: controller.chooseConfigFile(false)
+        }
+        LaneUi.FormSectionText {
+            objectName: "importSummary"
+            visible: controller.importSummary !== ""
+            text: controller.importSummary
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignLeft
+            onVisibleChanged: if (visible) cancelImportButton.forceActiveFocus(Qt.TabFocusReason)
+        }
+        RowLayout {
+            visible: controller.importSummary !== ""
+            Layout.alignment: Qt.AlignRight
+            Layout.margins: LaneUi.Theme.smallSpacing
+            spacing: LaneUi.Theme.smallSpacing
+            QQC.Button {
+                id: cancelImportButton
+                text: "Cancel"
+                Accessible.name: "Cancel import"
+                Accessible.description: controller.importSummary
+                onClicked: controller.cancelImport()
+            }
+            QQC.Button {
+                objectName: "confirmImport"
+                text: "Replace my settings"
+                Accessible.description: controller.importSummary
+                onClicked: controller.confirmImport()
+            }
+        }
+        LaneUi.FormSectionText {
+            objectName: "configMessage"
+            visible: controller.configMessage !== ""
+            text: controller.configMessage
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            // Accessible.announce needs Qt 6.8.
+            onTextChanged: if (text !== "" && typeof Accessible.announce === "function") Accessible.announce(text)
         }
     }
 }
