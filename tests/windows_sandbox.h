@@ -5,7 +5,8 @@
 
 // Windows ignores the HOME and XDG_* variables the tests point at a
 // temporary folder. Qt's test mode moves the paths there, so that a test
-// never touches the config of the person who runs it.
+// never touches the config of the person who runs it. Lane also finds no
+// installed browsers in that mode, so a test cannot open one.
 inline void useWindowsSandbox()
 {
 #ifdef Q_OS_WIN
