@@ -432,6 +432,12 @@ Window {
                     currentIndex: 0
                     boundsBehavior: Flickable.StopAtBounds
                     highlightMoveDuration: 80
+                    // More than fits: without this nothing says rows are hidden.
+                    QQC.ScrollBar.vertical: QQC.ScrollBar {
+                        policy: list.contentHeight > list.height ? QQC.ScrollBar.AlwaysOn : QQC.ScrollBar.AlwaysOff
+                        focusPolicy: Qt.NoFocus
+                        Accessible.ignored: true
+                    }
                     // The notice clears on keyboard selection change (the
                     // Up/Down shortcut and Keys handlers above) and on filter
                     // text change, not here: the row MouseArea moves
@@ -454,7 +460,11 @@ Window {
                         required property string kind
                         required property string colorName
 
-                        width: ListView.view.width
+                        // A second line that only repeats the name says nothing.
+                        readonly property string detail: kind === "pwa" ? "App"
+                            : kind === "action" ? "Action" : (subtitle === name ? "" : subtitle)
+
+                        width: ListView.view.width - (list.contentHeight > list.height ? 10 : 0)
                         height: root.rowHeight
                         radius: 10
                         color: ListView.isCurrentItem
@@ -463,7 +473,7 @@ Window {
 
                         Accessible.role: Accessible.ListItem
                         Accessible.name: name + (shortcut.length > 0 && root.fieldHintsActive ? ", shortcut " + shortcut : "")
-                        Accessible.description: kind === "pwa" ? "App" : (kind === "action" ? "Action" : subtitle)
+                        Accessible.description: detail
 
                         MouseArea {
                             anchors.fill: parent
@@ -510,9 +520,11 @@ Window {
                                 }
                                 QQC.Label {
                                     width: parent.width
-                                    text: kind === "pwa" ? "App" : (kind === "action" ? "Action" : subtitle)
+                                    visible: text.length > 0
+                                    text: row.detail
                                     font.pixelSize: LaneUi.Theme.px(11)
-                                    opacity: 0.7
+                                    // Full strength on the tinted row: 0.7 there is under 4.5:1.
+                                    opacity: row.ListView.isCurrentItem ? 1 : 0.7
                                     elide: Text.ElideRight
                                 }
                             }
@@ -548,7 +560,6 @@ Window {
                                     text: shortcut
                                     font.pixelSize: LaneUi.Theme.px(10)
                                     font.weight: Font.DemiBold
-                                    opacity: 0.75
                                 }
                             }
                         }
