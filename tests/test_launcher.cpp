@@ -461,6 +461,13 @@ private Q_SLOTS:
         // Running a runtime opens a shell in it.
         QVERIFY(!launches({}, QStringLiteral("org.freedesktop.Sdk")));
         QVERIFY(!launches({}, QStringLiteral("org.kde.Platform")));
+        // Full refs, with a later argument that looks like an app id.
+        for (const char *ref : {"org.freedesktop.Sdk//23.08", "runtime/org.kde.Platform/x86_64/6.7", "runtime/a.b"}) {
+            t.args = QStringList{QStringLiteral("run"), QString::fromLatin1(ref), QStringLiteral("a.b")};
+            QVERIFY2(!launchTarget(t, QStringLiteral("https://example.com")), ref);
+        }
+        QVERIFY(launches({}, QStringLiteral("org.mozilla.firefox//stable")));
+        QVERIFY(launches({}, QStringLiteral("app/org.mozilla.firefox/x86_64/stable")));
     }
 
     void versionedInterpretersAreBlocked()

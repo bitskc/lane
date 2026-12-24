@@ -81,7 +81,8 @@ version is 0, minor releases may still contain breaking changes.
 
 - Flatpak handlers may only name a program inside the app with `--command`,
   and cannot run a bare runtime. Versioned interpreters such as
-  `python3.12` are refused like `python3`.
+  `python3.12` are refused like `python3`. A saved handler that is refused
+  stays in config.json instead of being deleted at the next save.
 
 - Clean links no longer breaks preference, unsubscribe and gated pages.
   Newsletter keys the page itself reads (`mkt_tok`, `mc_eid`, `mc_cid`,

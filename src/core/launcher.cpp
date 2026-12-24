@@ -253,10 +253,16 @@ bool flatpakRunArgsBlocked(const QStringList &args)
     static const QRegularExpression appIdPattern(QStringLiteral("^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)+$"));
     bool hasAppId = false;
     for (++i; i < args.size(); ++i) {
-        const QString &a = args.at(i);
-        if (!a.startsWith(QLatin1String("--")) && appIdPattern.match(a).hasMatch()) {
+        // A full ref carries more than the id: [app/|runtime/]ID[/ARCH[/BRANCH]].
+        QString id = args.at(i);
+        const bool runtimeRef = id.startsWith(QLatin1String("runtime/"));
+        if (runtimeRef || id.startsWith(QLatin1String("app/"))) {
+            id = id.section(QLatin1Char('/'), 1);
+        }
+        id = id.section(QLatin1Char('/'), 0, 0);
+        if (!id.startsWith(QLatin1Char('-')) && appIdPattern.match(id).hasMatch()) {
             // `flatpak run` on a runtime opens a shell in it.
-            if (a.endsWith(QLatin1String(".Sdk")) || a.endsWith(QLatin1String(".Platform"))) {
+            if (runtimeRef || id.endsWith(QLatin1String(".Sdk")) || id.endsWith(QLatin1String(".Platform"))) {
                 return true;
             }
             hasAppId = true;

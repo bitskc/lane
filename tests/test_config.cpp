@@ -100,6 +100,28 @@ private Q_SLOTS:
         QCOMPARE(loaded.customTargets.first().id, QStringLiteral("custom:ok"));
     }
 
+    void refusedCustomTargetSurvivesSave()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("config.json"));
+        const QJsonObject refused{{QStringLiteral("id"), QStringLiteral("custom:term")},
+                                  {QStringLiteral("name"), QStringLiteral("Terminal browser")},
+                                  {QStringLiteral("exec"), QStringLiteral("konsole")},
+                                  {QStringLiteral("args"), QJsonArray{QStringLiteral("-e"), QStringLiteral("w3m")}}};
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(QJsonObject{{QStringLiteral("customTargets"), QJsonArray{refused}}}).toJson());
+        f.close();
+
+        const Config loaded = loadConfig(path);
+        QVERIFY(loaded.customTargets.isEmpty());
+        QVERIFY(saveConfig(path, loaded));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonArray saved = QJsonDocument::fromJson(f.readAll()).object()[QStringLiteral("customTargets")].toArray();
+        QCOMPARE(saved.size(), 1);
+        QCOMPARE(saved.first().toObject(), refused);
+    }
+
     void customTargetsDropSymlinkToBlockedInterpreter()
     {
         // Proven bypass: an innocuous-looking absolute exec path that is

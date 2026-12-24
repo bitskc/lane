@@ -66,6 +66,10 @@ Lane SHALL open only http and https; custom handlers SHALL run as argv, never th
 - **WHEN** a custom handler's executable is `python3.12`
 - **THEN** Lane rejects it
 
+#### Scenario: Refused handler already in the configuration
+- **WHEN** config.json holds a custom handler Lane refuses, and Lane saves its settings
+- **THEN** the handler is never offered or launched, and its entry is still in config.json
+
 ### Requirement: Discover browser profiles
 Lane SHALL discover Gecko and Chromium profiles from XDG desktop files plus `profiles.ini` / `Local State`.
 
