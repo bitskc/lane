@@ -192,6 +192,8 @@ LaneUi.ScrollableFormPage {
                         checked: page.isSelected(model.targetId)
                         Accessible.name: "Select " + model.name
                         onToggled: page.toggleSelected(model.targetId, false)
+                        Accessible.onToggleAction: click()
+                        Accessible.onPressAction: click()
                         Keys.onSpacePressed: event => page.toggleSelected(
                             model.targetId, event.modifiers & Qt.ShiftModifier)
                         Layout.alignment: Qt.AlignVCenter
@@ -227,6 +229,8 @@ LaneUi.ScrollableFormPage {
                         enabled: !page.selecting
                         Accessible.name: "Show " + model.name
                         onToggled: controller.hideTarget(model.targetId, !checked)
+                        Accessible.onToggleAction: click()
+                        Accessible.onPressAction: click()
                         Layout.alignment: Qt.AlignVCenter
                     }
                     // The slot is kept on every row so the columns line up.
@@ -281,6 +285,8 @@ LaneUi.ScrollableFormPage {
                 QQC.Switch {
                     checked: !model.hidden
                     onToggled: controller.hideTarget(model.targetId, !checked)
+                    Accessible.onToggleAction: click()
+                    Accessible.onPressAction: click()
                     Layout.alignment: Qt.AlignVCenter
                 }
             }
@@ -324,6 +330,8 @@ LaneUi.ScrollableFormPage {
                     checked: !model.hidden
                     Accessible.name: "Use " + model.name + ", " + model.detail
                     onToggled: controller.hideBrowser(model.browserId, !checked)
+                    Accessible.onToggleAction: click()
+                    Accessible.onPressAction: click()
                     Layout.alignment: Qt.AlignVCenter
                 }
             }
@@ -375,6 +383,8 @@ LaneUi.ScrollableFormPage {
                     checked: allModel.count > 0 && page.shownIds().length > 0
                         && page.shownIds().every(id => page.isSelected(id))
                     onToggled: page.setSelected(page.shownIds(), checked)
+                    Accessible.onToggleAction: click()
+                    Accessible.onPressAction: click()
                 }
                 QQC.Label {
                     objectName: "selectedCount"
