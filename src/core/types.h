@@ -78,6 +78,9 @@ struct Target {
     int containerId = 0;
     QString containerName;
     QColor color;
+    // containers.json as it was when this container was read (see
+    // containersChanged()). Discovery only.
+    QString containersStamp;
     QString customName;
     bool hidden = false;
     // The installed browser a "browser:" target came from (the desktop app

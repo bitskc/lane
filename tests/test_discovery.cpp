@@ -618,6 +618,40 @@ private Q_SLOTS:
         QVERIFY(files().isEmpty());
     }
 
+    void containerIsReadAgainBeforeItIsOpened()
+    {
+        QTemporaryDir dir;
+        const auto write = [&dir](const QByteArray &content) {
+            QFile f(dir.filePath(QStringLiteral("containers.json")));
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(content);
+        };
+        Target read;
+        read.kind = Kind::Container;
+        read.profileDir = dir.path();
+        read.containerId = 2;
+        read.containerName = QStringLiteral("Work");
+        read.args = {QStringLiteral("--new-tab"), QStringLiteral("ext+container:name=Work&url=$urlEncoded")};
+        read.containersStamp = QStringLiteral("as scanned");
+        QVERIFY(containersChanged({read}));
+
+        write(R"({"identities":[{"userContextId":2,"public":true,"name":"Day job"}]})");
+        Target renamed = read;
+        QVERIFY(refreshContainer(renamed));
+        QCOMPARE(renamed.containerName, QStringLiteral("Day job"));
+        QCOMPARE(renamed.args.last(), QStringLiteral("ext+container:name=Day%20job&url=$urlEncoded"));
+
+        // Half written: the last list that could be read still counts.
+        write("{\"identities\":[{\"userCont"); // moc cannot read this as a raw string
+        Target half = read;
+        QVERIFY(refreshContainer(half));
+        QCOMPARE(half.containerName, QStringLiteral("Day job"));
+
+        write(R"({"identities":[{"userContextId":3,"public":true,"name":"Work"}]})");
+        Target deleted = read;
+        QVERIFY(!refreshContainer(deleted));
+    }
+
     // Choices saved against an id a row used to have (a snap's single
     // ":default" entry) still apply to it.
     void savedChoicesFollowFormerIds()

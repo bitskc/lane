@@ -33,6 +33,13 @@ QList<Target> discoverTargets(const DiscoveryPaths &paths);
 // The Name= of a desktop entry such as "brave-browser.desktop", looked up in
 // `dirs`. The id without its suffix when no entry names it.
 QString desktopEntryName(const QStringList &dirs, const QString &desktopId);
+// Whether a profile's containers were edited since these targets were read.
+bool containersChanged(const QList<Target> &targets);
+
+// Brings a container up to date with its profile, so it is opened by the name
+// it has now. False when it was deleted: opening its old name would create it.
+bool refreshContainer(Target &target);
+
 // Path of the discovered .app for `bundleId`, empty if that id was not
 // kept. ThemeIconProvider uses this to resolve `image://laneicon/bundle:<id>`
 // through QFileIconProvider without putting the path in the icon key.
