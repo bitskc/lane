@@ -167,11 +167,11 @@ private Q_SLOTS:
 
         const QHash<QString, QString> picker = groups.value(QStringLiteral("Desktop Action ClipboardPicker"));
         QCOMPARE(picker.value(QStringLiteral("Exec")), QStringLiteral("@LANE_BIN@ --clipboard -p"));
-        QCOMPARE(picker.value(QStringLiteral("X-KDE-Shortcuts")), QStringLiteral("Ctrl+Alt+Shift+V"));
+        QVERIFY(!picker.contains(QStringLiteral("X-KDE-Shortcuts"))); // #131
 
         const QHash<QString, QString> settings = groups.value(QStringLiteral("Desktop Action Settings"));
         QCOMPARE(settings.value(QStringLiteral("Exec")), QStringLiteral("@LANE_BIN@ --settings"));
-        QCOMPARE(settings.value(QStringLiteral("X-KDE-Shortcuts")), QStringLiteral("Ctrl+Alt+S"));
+        QVERIFY(!settings.contains(QStringLiteral("X-KDE-Shortcuts")));
 
         const QHash<QString, QString> rescan = groups.value(QStringLiteral("Desktop Action Rescan"));
         QCOMPARE(rescan.value(QStringLiteral("Exec")), QStringLiteral("@LANE_BIN@ --rediscover"));
@@ -263,7 +263,7 @@ private Q_SLOTS:
                 }
             }
         }
-        QCOMPARE(shortcutCount, 4); // main entry + 3 actions with shortcuts
+        QCOMPARE(shortcutCount, 2); // main entry + open clipboard URL
     }
 };
 

@@ -16,6 +16,9 @@ struct ParsedUrl {
 };
 
 ParsedUrl parseUrl(const QString &raw);
+// `pattern` with a ceiling on backtracking, so a user's regular expression
+// fails to match instead of hanging Lane on an unlucky URL.
+QString boundedPattern(const QString &pattern);
 QString normalizeInput(const QString &raw);
 QString hostOf(const QString &raw);
 QString pathOf(const QString &raw);

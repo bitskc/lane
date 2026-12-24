@@ -49,6 +49,7 @@ LaneUi.ScrollableFormPage {
                 required property bool ruleEnabled
                 required property string activity
                 required property bool isRegex
+                required property string location
                 readonly property int ruleIndex: index
                 readonly property bool targetMissing: page.settingsRevision >= 0 && !controller.targetExists(targetId)
                 readonly property bool targetHidden: page.settingsRevision >= 0 && controller.targetHidden(targetId)
@@ -67,7 +68,12 @@ LaneUi.ScrollableFormPage {
                     text: pattern
                     onEditingFinished: controller.ruleModel.setPattern(ruleIndex, text)
                 }
+                LaneUi.FormSectionText {
+                    visible: location !== "url"
+                    text: "This rule looks at the program or window a link came from. Lane cannot see that on this system, so the rule never applies."
+                }
                 LaneUi.FormComboBoxDelegate {
+                    visible: location === "url"
                     text: "Look at"
                     model: page.scopeLabels
                     currentIndex: Math.max(0, page.scopes.indexOf(scope))

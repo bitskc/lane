@@ -71,6 +71,22 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Fixed
 
+- Icons are drawn on systems without a full icon theme, such as macOS,
+  instead of leaving blank gaps.
+
+- "Open Clipboard URL in Picker" and "Open Lane Settings" no longer claim
+  global shortcuts by default. `Ctrl+Alt+S` and `Ctrl+Alt+Shift+V` are common
+  inside applications. Assign your own in System Settings.
+
+- Rules that look at a window title or program say in Settings that they
+  cannot apply. A regular expression that backtracks without end no longer
+  hangs Lane.
+
+- Card borders and separators in Settings are visible in dark themes.
+
+- Lane reports a window that fails to load, and a destination that vanished
+  while the picker was open, instead of doing nothing.
+
 - A link that arrives while the picker is open starts with an empty filter
   and the suggested row selected. Enter could open the previous choice.
 

@@ -436,6 +436,9 @@ QList<DesktopApp> scanDesktopFiles(const QStringList &dirs)
             if (app.noDisplay || app.execLine.isEmpty()) {
                 continue;
             }
+            if (app.name.isEmpty()) {
+                app.name = app.id; // the entry only has translated names
+            }
             const bool browser = app.categories.contains(QLatin1String("WebBrowser"))
                 || app.mime.contains(QLatin1String("x-scheme-handler/http"));
             if (!browser) {

@@ -107,7 +107,9 @@ int main(int argc, char **argv)
     // re-show, the picker window gets about 3 frames and then none. The
     // render thread is idle, the fade-in freezes at a partial opacity
     // and the card stays mostly transparent until the window is hidden.
-    // With QSG_RENDER_LOOP=basic the stall did not occur in testing. The
+    // With QSG_RENDER_LOOP=basic the stall did not occur in testing (Qt
+    // 6.11). Check again after a Qt upgrade: Controller::ensureEngine logs a
+    // warning when the setting had no effect. The
     // cause inside the threaded loop is not identified. A non-empty
     // QSG_RENDER_LOOP in the environment still wins; Qt ignores an empty
     // one, so that case gets the basic loop too.
@@ -317,6 +319,7 @@ int main(int argc, char **argv)
         sigemptyset(&action.sa_mask);
         action.sa_flags = 0;
         ::sigaction(SIGTERM, &action, nullptr);
+        ::sigaction(SIGINT, &action, nullptr); // Ctrl+C in a terminal
     }
 
     return app.exec();

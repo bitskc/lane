@@ -160,7 +160,7 @@ Click runPipeline(const QString &rawUrl, const Config &config, const UnshortenFn
             continue;
         }
         if (sub.regex) {
-            const QRegularExpression re(sub.find);
+            const QRegularExpression re(boundedPattern(sub.find));
             if (re.isValid()) {
                 working.replace(re, sub.replace);
             }

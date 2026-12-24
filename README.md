@@ -185,9 +185,12 @@ Kickoff / Task Manager, searchable in KRunner, and customizable in System
 Settings → Shortcuts → Applications → Lane):
 
 - **Open Clipboard URL** (`Ctrl+Alt+V`): routes the URL on the clipboard
-- **Open Clipboard URL in Picker** (`Ctrl+Alt+Shift+V`): forces the picker open for the clipboard URL
-- **Open Lane Settings** (`Ctrl+Alt+S`): opens the Settings window
+- **Open Clipboard URL in Picker**: forces the picker open for the clipboard URL
+- **Open Lane Settings**: opens the Settings window
 - **Rescan Browser Targets**: reloads config and re-scans browser profiles
+
+Only the first has a default shortcut. A global shortcut takes its keys away
+from every application, so assign the others yourself if you want them.
 
 ### Raycast (macOS)
 

@@ -25,13 +25,11 @@ X-KDE-Shortcuts=Ctrl+Alt+V
 Name=Open Clipboard URL in Picker
 Exec=@LANE_BIN@ --clipboard -p
 Icon=view-choose
-X-KDE-Shortcuts=Ctrl+Alt+Shift+V
 
 [Desktop Action Settings]
 Name=Open Lane Settings
 Exec=@LANE_BIN@ --settings
 Icon=configure
-X-KDE-Shortcuts=Ctrl+Alt+S
 
 [Desktop Action Rescan]
 Name=Rescan Browser Targets

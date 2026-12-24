@@ -57,9 +57,12 @@ private Q_SLOTS:
         DefaultBrowserWatcher watcher({path});
         watcher.setEnabled(true);
         writeMimeapps(dir, QStringLiteral("x-scheme-handler/http=firefox.desktop\n"));
-        // Turn it off inside the debounce window; the pending signal must die.
-        watcher.setEnabled(false);
         QSignalSpy spy(&watcher, &DefaultBrowserWatcher::mimeappsChanged);
+        // Let the file event arrive and start the 2 s debounce, then turn it
+        // off inside that window; the pending signal must die.
+        QTest::qWait(700);
+        QCOMPARE(spy.count(), 0);
+        watcher.setEnabled(false);
         QVERIFY(!spy.wait(2500));
     }
 

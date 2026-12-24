@@ -1,5 +1,6 @@
 #include "core/matcher.h"
 
+#include <QElapsedTimer>
 #include <QTest>
 
 using namespace Lane;
@@ -66,6 +67,20 @@ private Q_SLOTS:
         Click c;
         c.matchUrl = QStringLiteral("https://github.com");
         QVERIFY(!ruleMatches(r, c));
+    }
+
+    void runawayRegexGivesUp()
+    {
+        Rule r;
+        r.pattern = QStringLiteral("(a+)+b");
+        r.scope = MatchScope::Any;
+        r.regex = true;
+        Click c;
+        c.matchUrl = QString(4000, QLatin1Char('a'));
+        QElapsedTimer timer;
+        timer.start();
+        QVERIFY(!ruleMatches(r, c));
+        QVERIFY(timer.elapsed() < 5000);
     }
 
     void regexTooLong()

@@ -9,6 +9,7 @@
 // field-scoped label stays visible, or if the delegate drops targetId.
 
 #include "app/Controller.h"
+#include "app/ThemeIconProvider.h"
 
 #include <QApplication>
 #include <QDir>
@@ -75,6 +76,7 @@ private Q_SLOTS:
     void everyUrlOnTheCommandLineGetsATurn();
     void secondClickStartsAFreshSelection();
     void footerButtonsWorkFromTheKeyboard();
+    void iconsNeverComeOutEmpty();
 #ifndef Q_OS_MACOS
     void defaultHandlerIsAskedWithoutBlocking();
 #endif
@@ -280,6 +282,25 @@ void PickerHintsTest::footerButtonsWorkFromTheKeyboard()
     copy->forceActiveFocus(Qt::TabFocusReason);
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_VERIFY_WITH_TIMEOUT(!window->isVisible(), 5000); // copying closes the picker
+}
+
+void PickerHintsTest::iconsNeverComeOutEmpty()
+{
+    // #79: without an icon theme, rows had blank gaps.
+    ThemeIconProvider provider;
+    for (const char *id : {"edit-copy?ffffff", "mail-sent", "no-such-icon?123456"}) {
+        QSize size;
+        const QImage image = provider.requestPixmap(QString::fromLatin1(id), &size, QSize(64, 64)).toImage();
+        QVERIFY2(!image.isNull(), id);
+        bool drawn = false;
+        for (int y = 0; y < image.height() && !drawn; ++y) {
+            for (int x = 0; x < image.width() && !drawn; ++x) {
+                drawn = image.pixelColor(x, y).alpha() > 0;
+            }
+        }
+        QVERIFY2(drawn, id);
+    }
+    QVERIFY(QFile::exists(QStringLiteral(":/icons/app.lane.Lane.svg"))); // tray fallback
 }
 
 #ifndef Q_OS_MACOS
