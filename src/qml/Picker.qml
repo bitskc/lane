@@ -25,6 +25,7 @@ Window {
     readonly property string hintAltN: mac ? "⌥N" : "alt+n"
     readonly property string hintAltE: mac ? "⌥E" : "alt+e"
     readonly property string hintAltA: mac ? "⌥A" : "alt+a"
+    readonly property string hintAltF: mac ? "⌥F" : "alt+f"
     readonly property string hintAltS: mac ? "⌥S" : "alt+s"
     readonly property string hintAltR: mac ? "⌥R" : "alt+r"
     readonly property string hintAltO: mac ? "⌥O" : "alt+o"
@@ -133,7 +134,7 @@ Window {
         if (editing) {
             if (controller.editLink(editField.text))
                 stopEditing()
-        } else if (item && item.visualFocus && item !== alwaysBox)
+        } else if (item && item.visualFocus && item !== alwaysBox && item !== appBox)
             item.clicked()
         else if (showKeys)
             toggleKeys() // never open a row that is not on screen
@@ -158,6 +159,7 @@ Window {
     }
     Shortcut { sequence: "Alt+L"; onActivated: root.startEditing() }
     Shortcut { sequence: "Alt+A"; onActivated: controller.alwaysForHost = !controller.alwaysForHost }
+    Shortcut { sequence: "Alt+F"; enabled: !root.editing; onActivated: controller.alwaysForApp = !controller.alwaysForApp }
     Shortcut {
         sequence: "Alt+N"
         enabled: !root.editing && list.currentIndex >= 0 && list.currentItem !== null
@@ -733,6 +735,13 @@ Window {
                         run: () => controller.alwaysForHost = !controller.alwaysForHost
                     }
                     Action {
+                        objectName: "keyApp"
+                        visible: controller.senderName.length > 0
+                        text: "Always for this app"
+                        key: root.hintAltF
+                        run: () => controller.alwaysForApp = !controller.alwaysForApp
+                    }
+                    Action {
                         text: "Copy link"
                         key: root.hintCopy
                         run: () => controller.copyCurrent()
@@ -868,6 +877,33 @@ Window {
                             QQC.ToolTip.visible: hovered
                             QQC.ToolTip.text: "Narrow destination (,)"
                         }
+                    }
+                }
+
+                // Only once it is on (Alt+F or the "?" list), so the picker
+                // stays at one Always line until it is asked for.
+                QQC.CheckBox {
+                    id: appBox
+                    objectName: "appBox"
+                    visible: !emptyState.zeroTargets && controller.alwaysForApp
+                    checked: controller.alwaysForApp
+                    onToggled: {
+                        controller.alwaysForApp = checked
+                        filterField.forceActiveFocus() // the line goes away
+                    }
+                    text: "Always for links from " + controller.senderName
+                    Accessible.name: list.currentItem ? text + " in " + list.currentItem.name : text
+                    Accessible.onToggleAction: click()
+                    Accessible.onPressAction: click()
+                    font.pixelSize: LaneUi.Theme.px(12)
+                    Layout.fillWidth: true
+                    contentItem: QQC.Label {
+                        text: appBox.text
+                        textFormat: Text.PlainText
+                        font: appBox.font
+                        leftPadding: appBox.indicator.width + appBox.spacing
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideMiddle
                     }
                 }
 

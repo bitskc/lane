@@ -109,6 +109,7 @@ run any of it with the mouse.
 | Alt+P | Open in a private window |
 | Alt+N | Open a browser profile in a new window |
 | Alt+A | Always for this site |
+| Alt+F | Always for links from this app (Windows, when the app is known) |
 | Comma, period | Narrow or widen what "Always" remembers |
 | Ctrl+C | Copy the link |
 | Alt+E | Email the link |
@@ -353,7 +354,11 @@ A rule can look at the app a link came from: on the Rules page set "Match" to
 "The app it came from" and enter its program name, for example `slack.exe`.
 Windows names the app only when the app itself opened the link; when Explorer
 or another system program passed it on, or for web views such as the new
-Outlook, no such rule matches. Window title rules do not work. The configuration is in `%LOCALAPPDATA%\lane\config.json`.
+Outlook, no such rule matches. When the app is known, the picker can also be
+told to always open links from it: press Alt+F, or pick it in the "?" list.
+That adds the rule for you; link rules higher on the Rules page still come
+first. Window title rules do not work. The configuration is in
+`%LOCALAPPDATA%\lane\config.json`.
 
 To build it, install Visual Studio with the C++ workload and Qt 6 for MSVC:
 

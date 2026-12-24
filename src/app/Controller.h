@@ -50,6 +50,8 @@ class Controller : public QObject
     Q_PROPERTY(QString currentPrettyUrl READ currentPrettyUrl NOTIFY currentChanged)
     Q_PROPERTY(bool currentSecure READ currentSecure NOTIFY currentChanged)
     Q_PROPERTY(bool alwaysForHost READ alwaysForHost WRITE setAlwaysForHost NOTIFY currentChanged)
+    Q_PROPERTY(QString senderName READ senderName NOTIFY currentChanged)
+    Q_PROPERTY(bool alwaysForApp READ alwaysForApp WRITE setAlwaysForApp NOTIFY currentChanged)
     Q_PROPERTY(bool isDefaultBrowser READ isDefaultBrowser NOTIFY defaultBrowserChanged)
     // Name of the app currently holding http/https (e.g. "OpenIn",
     // "Safari"); empty when the OS cannot report one.
@@ -176,6 +178,10 @@ public:
     QString currentPrettyUrl() const;
     bool currentSecure() const;
     bool alwaysForHost() const { return m_alwaysForHost; }
+    // The app this link came from, empty when unknown.
+    QString senderName() const { return m_click.processName; }
+    bool alwaysForApp() const { return m_alwaysForApp; }
+    void setAlwaysForApp(bool on);
     void setAlwaysForHost(bool on);
 
     bool isDefaultBrowser() const;
@@ -422,6 +428,7 @@ private:
     QList<Target> m_targets;
     Click m_click;
     bool m_alwaysForHost = false;
+    bool m_alwaysForApp = false;
     // Set by pickPrivate() when the highlighted target has no private
     // counterpart (fail closed); read by Picker.qml's inline notice.
     // Cleared on every showPicker() and whenever the QML picker list

@@ -55,6 +55,10 @@ version is 0, minor releases may still contain breaking changes.
 - Import rules from Hurl: give "Import settings" Hurl's UserSettings.json and
   its rules are added after yours. You see each rule, any program it would
   run, and everything that cannot be imported before anything changes.
+- When Lane knows which app a link came from, Alt+F or the "?" list in the
+  picker ticks "Always for links from" that app. It adds a rule, shown on the
+  Rules page, and says so in a notification.
+
 - Windows: rules by the app a link came from, so links from Slack can open in
   your work profile. Choose "The app it came from" on the Rules page. When the
   app cannot be told for certain, for example when Explorer passed the link on,

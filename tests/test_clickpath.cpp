@@ -243,6 +243,50 @@ private Q_SLOTS:
         QTRY_COMPARE(launched().size(), 2);
     }
 
+    void alwaysForTheAppMakesARule()
+    {
+        Controller c;
+        // No sender: nothing to make a rule from.
+        c.openUrl(QStringLiteral("https://other.example/a"));
+        c.setAlwaysForApp(true);
+        QVERIFY(!c.alwaysForApp());
+        c.pickerWindow()->close();
+
+        c.openUrl(QStringLiteral("https://other.example/b"), false, QStringLiteral("mail.exe"));
+        QCOMPARE(c.senderName(), QStringLiteral("mail.exe"));
+        QObject *box = c.pickerWindow()->findChild<QObject *>(QStringLiteral("appBox"));
+        QVERIFY(box);
+        QVERIFY(!box->property("visible").toBool()); // no second line until asked for
+        // Alt+F ticks it.
+        c.pickerWindow()->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(c.pickerWindow()));
+        QTest::keyClick(c.pickerWindow(), Qt::Key_F, Qt::AltModifier);
+        QTRY_VERIFY(c.alwaysForApp());
+        QTRY_VERIFY(box->property("visible").toBool());
+        QCOMPARE(box->property("text").toString(), QStringLiteral("Always for links from mail.exe"));
+        // One "always" at a time.
+        c.setAlwaysForHost(true);
+        c.setAlwaysForApp(true);
+        QVERIFY(!c.alwaysForHost());
+        c.pickId(QStringLiteral("custom:fake"));
+        QTRY_COMPARE(launched().size(), 1);
+
+        c.openUrl(QStringLiteral("https://third.example/"), false, QStringLiteral("mail.exe"));
+        QTRY_COMPARE(launched().size(), 2); // by the new rule, no picker
+        QCOMPARE(c.ruleModel()->rules().last().pattern, QStringLiteral("mail.exe"));
+
+        // A private pick leaves no rule.
+        const int rules = c.ruleModel()->rules().size();
+        for (auto &t : c.m_targets) {
+            t.incognito = true;
+        }
+        c.openUrl(QStringLiteral("https://fourth.example/"), false, QStringLiteral("chat.exe"));
+        c.setAlwaysForApp(true);
+        c.pickPrivate(QStringLiteral("custom:fake"));
+        QCOMPARE(c.ruleModel()->rules().size(), rules);
+        QTRY_COMPARE(launched().size(), 3);
+    }
+
     void ruleLaunchesWithoutPicker()
     {
         Controller c;
@@ -461,6 +505,23 @@ private Q_SLOTS:
         toasts[0].action(); // spent
         QTest::qWait(200);
         QVERIFY(!visible(c.pickerWindow()));
+    }
+
+    void aTickFromAnEarlierLinkIsDroppedOnChooseAgain()
+    {
+        Controller c;
+        QList<Toast> toasts;
+        captureToasts(c, toasts);
+        c.openUrl(QStringLiteral("https://other.example/a"), false, QStringLiteral("slack.exe")); // by the app rule
+        QTRY_COMPARE(toasts.size(), 1);
+        c.openUrl(QStringLiteral("https://other.example/b"), false, QStringLiteral("mail.exe"));
+        c.setAlwaysForApp(true);
+        QVERIFY(c.alwaysForApp());
+        c.cancelPicker();
+        toasts[0].action();
+        QTRY_VERIFY(visible(c.pickerWindow()));
+        QVERIFY(!c.alwaysForApp());
+        QTRY_COMPARE(launched().size(), 1);
     }
 
     void chooseAgainKeepsOnlyTheNewestLink()
