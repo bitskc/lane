@@ -132,7 +132,7 @@ enum class ForwardResult {
 
 // Sends our invocation to the primary listening on `path`. Called on the
 // fast path before taking the claim lock, and again under it.
-ForwardResult forwardToPrimary(const QString &path, QLockFile *claimLock = nullptr)
+ForwardResult forwardToPrimary(const QString &path, bool shiftHeld, QLockFile *claimLock = nullptr)
 {
     QLocalSocket probe;
     probe.connectToServer(path);
@@ -171,6 +171,7 @@ ForwardResult forwardToPrimary(const QString &path, QLockFile *claimLock = nullp
     QJsonObject payload;
     payload.insert(QStringLiteral("args"), QJsonArray::fromStringList(QCoreApplication::arguments()));
     payload.insert(QStringLiteral("activationToken"), qEnvironmentVariable("XDG_ACTIVATION_TOKEN"));
+    payload.insert(QStringLiteral("shift"), shiftHeld);
     const QByteArray frame = QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n';
 
     // write() buffers, so a short return or a failed flush is the only
@@ -272,7 +273,7 @@ bool SingleInstance::claim()
     // existing filesystem socket path without checking whether a live
     // process is listening on it, which orphans the real daemon on an
     // unlinked inode and makes it unreachable. Probe the path first.
-    ForwardResult forwarded = forwardToPrimary(path);
+    ForwardResult forwarded = forwardToPrimary(path, shiftHeld);
     if (forwarded == ForwardResult::Failed) {
         fatal(QStringLiteral("Lane: could not safely forward this invocation via %1; "
                               "refusing to replay it or replace the endpoint").arg(path));
@@ -296,7 +297,7 @@ bool SingleInstance::claim()
     // Re-probe under the lock: another instance may have finished
     // binding between the probe above and this point, and its socket
     // must survive.
-    forwarded = forwardToPrimary(path, &lock);
+    forwarded = forwardToPrimary(path, shiftHeld, &lock);
     if (forwarded == ForwardResult::Failed) {
         fatal(QStringLiteral("Lane: could not safely forward this invocation via %1; "
                               "refusing to replay it or replace the endpoint").arg(path));

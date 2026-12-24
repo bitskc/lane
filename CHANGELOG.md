@@ -17,6 +17,9 @@ version is 0, minor releases may still contain breaking changes.
   moves them all. The per-row Default button is gone: choose the fallback
   target in the list above.
 
+- macOS and Windows: hold Shift while clicking a link to get the picker, even
+  when a rule or a remembered choice would open it. Apps that use Shift-click
+  themselves (a browser opens a new window) never hand the link to Lane.
 - Turn a whole browser off under Browsers & apps. All its profiles,
   containers and private windows leave the picker and the lists, and your
   per-row choices come back when you turn it on again.

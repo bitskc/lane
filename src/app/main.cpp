@@ -109,6 +109,13 @@ static int explainUrl(const QString &url)
 
 int main(int argc, char **argv)
 {
+    // Read first, in the process the click started. On Windows that process only
+    // forwards the link, and by the time the running Lane has it, the key may
+    // be up. Linux has no way to ask and answers false.
+    bool shift = false;
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    shift = Lane::platform()->shiftHeld();
+#endif
 #ifdef Q_OS_WIN
     // Before QApplication, which acts on Qt's own options.
     QStringList given;
@@ -230,6 +237,7 @@ int main(int argc, char **argv)
     // about to exit once the socket refuses a second listener, so
     // anything spent building a Controller here is wasted.
     Lane::SingleInstance instance;
+    instance.shiftHeld = shift;
     if (!instance.claim()) {
         return 0;
     }
@@ -267,7 +275,7 @@ int main(int argc, char **argv)
         // from the picker that command just opened.
         const bool bareRelaunch = Lane::isBareForwardedInvocation(args);
 #endif
-        controller.handleArgs(args);
+        controller.handleArgs(args, payload.value(QStringLiteral("shift")).toBool());
 #ifdef Q_OS_MACOS
         if (bareRelaunch) {
             controller.openSettings();
@@ -289,12 +297,17 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    controller.handleArgs(QCoreApplication::arguments());
+    controller.handleArgs(QCoreApplication::arguments(), shift);
 
 #ifdef Q_OS_MACOS
     // Any URL events queued during startup dispatch here, in order,
     // after positional argv is handled so an explicit URL wins first.
-    urlEvents.setSink([&controller](const QString &url) { controller.openUrl(url); });
+    // Links queued during startup get Shift as it was at launch; later ones
+    // as it is when they arrive.
+    urlEvents.setSink([&controller, shift](const QString &url) { controller.openUrl(url, shift); });
+    urlEvents.setSink([&controller](const QString &url) {
+        controller.openUrl(url, Lane::platform()->shiftHeld());
+    });
 #endif
 
 #ifdef Q_OS_MACOS

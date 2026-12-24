@@ -227,14 +227,14 @@ Decision route(Click click, const QList<Target> &targets, const Config &config)
     d.pickerTargets = rankForPicker(click, targets, config);
 
     const QString open = click.openUrl.isEmpty() ? click.matchUrl : click.openUrl;
-    if (click.forcePicker) {
-        d.action = Decision::Action::Pick;
-        d.reason = QStringLiteral("forced");
-        return d;
-    }
     if (!open.isEmpty() && !isSafeOpenUrl(open)) {
         d.action = Decision::Action::Pick;
         d.reason = QStringLiteral("blocked");
+        return d;
+    }
+    if (click.forcePicker) {
+        d.action = Decision::Action::Pick;
+        d.reason = QStringLiteral("forced");
         return d;
     }
 

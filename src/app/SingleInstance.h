@@ -54,9 +54,13 @@ public:
     // bind that fails with nobody else listening.
     bool claim();
 
+    // Shift as this process found it, forwarded with the invocation: the
+    // primary would read the key too late.
+    bool shiftHeld = false;
+
     // Invoked on the primary instance for every payload a later `lane`
     // invocation forwards. Payload shape:
-    // {"args": [...], "activationToken": "..."}
+    // {"args": [...], "activationToken": "...", "shift": false}
     std::function<void(const QJsonObject &)> onMessage;
 
 private:

@@ -213,6 +213,15 @@ private Q_SLOTS:
         QCOMPARE(launched(), both);
     }
 
+    void shiftShowsThePickerDespiteARule()
+    {
+        Controller c;
+        c.handleArgs({QStringLiteral("lane"), QStringLiteral("https://rule.example/1")}, /*shiftHeld=*/true);
+        QVERIFY(visible(c.pickerWindow()));
+        QTest::qWait(200);
+        QVERIFY(launched().isEmpty());
+    }
+
     void pickerOffersTheOriginalLink()
     {
         Controller c;

@@ -88,6 +88,11 @@ struct Platform {
     // animations. Linux returns false (no system-wide equivalent to poll).
     virtual bool prefersReducedMotion() const = 0;
 
+    // Shift held right now, for "hold Shift to get the picker". Always false
+    // where canReadShift() is, because the OS cannot say (Wayland).
+    virtual bool canReadShift() const { return false; }
+    virtual bool shiftHeld() const { return false; }
+
     // Raw clipboard/pasteboard text (trimmed), empty when unavailable, through
     // `done` on the GUI thread: before this returns or later. Call it only on
     // a user action; macOS may ask the user to allow a background read.

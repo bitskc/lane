@@ -53,11 +53,13 @@ public:
         instance.onMessage = [this](const QJsonObject &payload) {
             m_token = payload.value(QStringLiteral("activationToken")).toString();
             m_args = payload.value(QStringLiteral("args")).toArray().size();
+            m_shift = payload.value(QStringLiteral("shift")).toBool();
             received = true;
         };
         if (m_gate) {
             m_gate->acquire();
         }
+        instance.shiftHeld = shiftHeld;
         claimed = instance.claim();
         if (claimed) {
             // Primary: serve forwarded payloads until the test stops us.
@@ -66,6 +68,7 @@ public:
         done = true;
     }
 
+    bool shiftHeld = false;
     std::atomic<bool> claimed{false};
     std::atomic<bool> received{false};
     std::atomic<bool> done{false};
@@ -73,11 +76,13 @@ public:
     // Written in run(), read only after the thread has been joined.
     QString token() const { return m_token; }
     int argCount() const { return m_args; }
+    bool shift() const { return m_shift; }
 
 private:
     QSemaphore *m_gate = nullptr;
     QString m_token;
     int m_args = 0;
+    bool m_shift = false;
 };
 
 QByteArray frameFor(const QJsonObject &payload)
@@ -130,8 +135,10 @@ private Q_SLOTS:
     {
         SingleInstance first;
         bool delivered = false;
-        first.onMessage = [&delivered](const QJsonObject &payload) {
+        bool shift = false;
+        first.onMessage = [&delivered, &shift](const QJsonObject &payload) {
             delivered = payload.contains(QStringLiteral("args"));
+            shift = payload.value(QStringLiteral("shift")).toBool();
         };
         QVERIFY(first.claim());
 #ifndef Q_OS_WIN
@@ -141,11 +148,13 @@ private Q_SLOTS:
 
         // A second instance must forward and report "not primary".
         ClaimRunner second;
+        second.shiftHeld = true;
         second.start();
         QTRY_VERIFY_WITH_TIMEOUT(second.done.load(), 15000);
         QVERIFY(second.wait(5000));
         QCOMPARE(second.claimed.load(), false);
         QVERIFY(delivered);
+        QVERIFY(shift);
 
         // The live primary's socket must still be the one on disk: a
         // forwarding instance that unlinks and rebinds leaves the real
