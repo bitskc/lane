@@ -36,6 +36,19 @@ QDir launchDir()
     return QDir(sandbox + QStringLiteral("/launched"));
 }
 
+// The activation token each child was started with, in no particular order.
+QByteArray tokens()
+{
+    QByteArray all;
+    for (const QString &name : launchDir().entryList({QStringLiteral("*.token")}, QDir::Files)) {
+        QFile f(launchDir().filePath(name));
+        if (f.open(QIODevice::ReadOnly)) {
+            all += f.readAll();
+        }
+    }
+    return all;
+}
+
 // What the browser was started with, sorted. Every child has a file of its own.
 QStringList launched()
 {
@@ -53,6 +66,12 @@ QStringList launched()
 int browserMain(const QString &dir, const QString &url)
 {
     const QString file = dir + QLatin1Char('/') + QString::number(QCoreApplication::applicationPid());
+    QFile token(file + QStringLiteral(".token"));
+    const QByteArray value = qgetenv("XDG_ACTIVATION_TOKEN");
+    if (!value.isEmpty() && (!token.open(QIODevice::WriteOnly) || token.write(value + '\n') < 0)) {
+        return 1;
+    }
+    token.close();
     QFile f(file);
     if (!f.open(QIODevice::WriteOnly) || f.write(url.toUtf8()) < 0) {
         return 1;
@@ -73,6 +92,37 @@ bool visible(QWindow *window)
 {
     return window && window->isVisible();
 }
+
+// Stands in for the HEAD request: keeps every question until the test answers.
+struct FakeResolver {
+    struct Request {
+        QString url;
+        QPointer<QObject> context;
+        std::function<void(const QString &)> done;
+    };
+    QList<Request> requests;
+
+    void install(Controller &c)
+    {
+        c.setResolver([this](const QString &url, QObject *context, std::function<void(const QString &)> done) {
+            requests.append({url, context, std::move(done)});
+        });
+    }
+};
+
+void enableUnshorten()
+{
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+        + QStringLiteral("/lane/config.json");
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QJsonObject config = QJsonDocument::fromJson(f.readAll()).object();
+    f.close();
+    config[QStringLiteral("unshorten")] = true;
+    writeFile(path, QJsonDocument(config).toJson());
+}
+
+const QString kShort = QStringLiteral("https://bit.ly/abc");
 
 } // namespace
 
@@ -160,6 +210,137 @@ private Q_SLOTS:
         c.handleArgs({QStringLiteral("lane"), QStringLiteral("-p"), QStringLiteral("https://rule.example/3")});
         QVERIFY(visible(c.pickerWindow()));
         QCOMPARE(launched(), both);
+    }
+
+    void rulesApplyToTheExpandedLink()
+    {
+        enableUnshorten();
+        Controller c;
+        FakeResolver fake;
+        fake.install(c);
+        c.openUrl(kShort);
+        QCOMPARE(fake.requests.size(), 1);
+        QCOMPARE(fake.requests[0].url, kShort);
+        QVERIFY(launched().isEmpty());
+        fake.requests[0].done(QStringLiteral("https://rule.example/long"));
+        QTRY_COMPARE(launched(), QStringList{QStringLiteral("https://rule.example/long")});
+        QVERIFY(!c.expanding());
+        QTest::qWait(300);
+        QVERIFY(!visible(c.holdWindow())); // answered before the card was due
+    }
+
+    void slowExpansionShowsTheCard()
+    {
+        enableUnshorten();
+        Controller c;
+        FakeResolver fake;
+        fake.install(c);
+        c.openUrl(kShort);
+        QVERIFY(!visible(c.holdWindow()));
+        QTRY_VERIFY(visible(c.holdWindow()));
+        QVERIFY(c.expanding());
+        QCOMPARE(c.expandingHost(), QStringLiteral("bit.ly"));
+        fake.requests[0].done(QStringLiteral("https://rule.example/slow"));
+        QVERIFY(!visible(c.holdWindow()));
+        QVERIFY(!c.expanding());
+        QTRY_COMPARE(launched(), QStringList{QStringLiteral("https://rule.example/slow")});
+    }
+
+    void cancelOpensThePickerForTheShortLink()
+    {
+        enableUnshorten();
+        Controller c;
+        FakeResolver fake;
+        fake.install(c);
+        c.openUrl(kShort);
+        QTRY_VERIFY(c.expanding());
+        c.cancelHold();
+        QVERIFY(visible(c.pickerWindow()));
+        QVERIFY(!visible(c.holdWindow()));
+        QCOMPARE(c.currentUrl(), kShort);
+        // The answer arrives after all: nothing moves.
+        fake.requests[0].done(QStringLiteral("https://rule.example/late"));
+        QCOMPARE(c.currentUrl(), kShort);
+        QTest::qWait(500);
+        QVERIFY(launched().isEmpty());
+        QCOMPARE(fake.requests.size(), 1);
+    }
+
+    void secondClickWaitsForTheExpansion()
+    {
+        enableUnshorten();
+        Controller c;
+        FakeResolver fake;
+        fake.install(c);
+        c.openUrl(kShort);
+        c.openUrl(QStringLiteral("https://rule.example/second"));
+        QTest::qWait(300);
+        QVERIFY(launched().isEmpty());
+        fake.requests[0].done(QStringLiteral("https://rule.example/first"));
+        const QStringList both{QStringLiteral("https://rule.example/first"),
+                               QStringLiteral("https://rule.example/second")};
+        QTRY_COMPARE(launched(), both);
+    }
+
+    // Esc on the card while another link waits: the first one's picker stays.
+    void queuedClickWaitsForThePickerToClose()
+    {
+        enableUnshorten();
+        Controller c;
+        FakeResolver fake;
+        fake.install(c);
+        c.openUrl(kShort);
+        qputenv("XDG_ACTIVATION_TOKEN", "token-of-the-second");
+        c.openUrl(QStringLiteral("https://rule.example/second"));
+        qunsetenv("XDG_ACTIVATION_TOKEN");
+        QTRY_VERIFY(c.expanding());
+        c.cancelHold();
+        QTest::qWait(500);
+        QVERIFY(visible(c.pickerWindow()));
+        QCOMPARE(c.currentUrl(), kShort);
+        QVERIFY(launched().isEmpty());
+        c.cancelPicker();
+        QTRY_COMPARE(launched(), QStringList{QStringLiteral("https://rule.example/second")});
+        QTRY_COMPARE(tokens(), QByteArray("token-of-the-second\n"));
+    }
+
+    void queuedClickDoesNotOvertakeAPendingLaunch()
+    {
+        enableUnshorten();
+        Controller c;
+        FakeResolver fake;
+        fake.install(c);
+        std::function<void(const QString &)> answerToken;
+        c.setTokenRequester([&](QWindow *, std::function<void(const QString &)> done) {
+            answerToken = std::move(done);
+        });
+        c.openUrl(kShort);
+        c.openUrl(QStringLiteral("https://rule.example/second"));
+        QTRY_VERIFY(c.expanding());
+        fake.requests[0].done(QStringLiteral("https://rule.example/first"));
+        QVERIFY(answerToken);
+        QTest::qWait(300);
+        QVERIFY(launched().isEmpty());
+        QCOMPARE(c.currentUrl(), QStringLiteral("https://rule.example/first"));
+        answerToken(QString());
+        const QStringList both{QStringLiteral("https://rule.example/first"),
+                               QStringLiteral("https://rule.example/second")};
+        QTRY_COMPARE(launched(), both);
+    }
+
+    void answerAfterTheControllerIsGone()
+    {
+        enableUnshorten();
+        FakeResolver fake;
+        {
+            Controller c;
+            fake.install(c);
+            c.openUrl(kShort);
+        }
+        QVERIFY(!fake.requests[0].context); // destroying it aborts the request
+        fake.requests[0].done(QStringLiteral("https://rule.example/gone"));
+        QTest::qWait(300);
+        QVERIFY(launched().isEmpty());
     }
 
 #ifndef Q_OS_MACOS // reads the real pasteboard there

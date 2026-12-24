@@ -13,14 +13,15 @@
 namespace Lane
 {
 
-QString unshortenSync(const QString &url, int timeoutMs)
+void unshortenAsync(const QString &url, int timeoutMs, QObject *context, std::function<void(const QString &)> done)
 {
     if (!isShortener(url) || !isSafeOpenUrl(url)) {
-        return url;
+        done(url);
+        return;
     }
 
-    QNetworkAccessManager nam;
-    nam.setRedirectPolicy(QNetworkRequest::ManualRedirectPolicy);
+    auto *nam = new QNetworkAccessManager(context);
+    nam->setRedirectPolicy(QNetworkRequest::ManualRedirectPolicy);
     QNetworkRequest req{QUrl(url)};
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     req.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
@@ -28,25 +29,32 @@ QString unshortenSync(const QString &url, int timeoutMs)
     req.setRawHeader("User-Agent", QByteArray("Lane/") + LANE_VERSION_STRING);
     req.setMaximumRedirectsAllowed(0);
 
-    QNetworkReply *reply = nam.head(req);
-    QEventLoop loop;
-    QTimer timer;
-    timer.setSingleShot(true);
-    QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    timer.start(timeoutMs);
-    // User input stays queued. A tray click or Return on the still-visible
-    // previous picker would otherwise run while this URL is unresolved.
-    // Socket and timer events still run, so the HEAD reply and the timeout
-    // can finish the loop.
-    loop.exec(QEventLoop::ExcludeUserInputEvents);
+    QNetworkReply *reply = nam->head(req);
+    // The transfer timeout only counts silence; this bounds the whole request.
+    // abort() still emits finished, with no Location to follow.
+    QTimer::singleShot(timeoutMs, reply, &QNetworkReply::abort);
+    QObject::connect(reply, &QNetworkReply::finished, context, [url, reply, done = std::move(done)] {
+        const QString result = redirectLocationToCandidate(url, reply);
+        reply->deleteLater();
+        done(result.isEmpty() ? url : result);
+    });
+}
 
+QString unshortenSync(const QString &url, int timeoutMs)
+{
+    QObject context;
+    QEventLoop loop;
     QString result = url;
-    if (reply->isFinished()) {
-        result = redirectLocationToCandidate(url, reply);
+    bool finished = false;
+    unshortenAsync(url, timeoutMs, &context, [&](const QString &expanded) {
+        result = expanded;
+        finished = true;
+        loop.quit();
+    });
+    if (!finished) {
+        loop.exec();
     }
-    reply->deleteLater();
-    return result.isEmpty() ? url : result;
+    return result;
 }
 
 QString redirectLocationToCandidate(const QString &url, QNetworkReply *reply)

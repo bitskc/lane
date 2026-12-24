@@ -61,7 +61,25 @@ Controller::Controller(QObject *parent)
     // starts Lane with a URL still counts as "no config yet" and gets
     // Settings after the pick finishes, not before.
     m_firstRun = !QFile::exists(m_configPath);
-    connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { m_gate.quit(); });
+    connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
+        m_gate.quit();
+        abortExpansion();
+        if (std::exchange(m_expanding, false)) {
+            hideHold();
+        }
+    });
+    m_resolver = [](const QString &url, QObject *context, std::function<void(const QString &)> done) {
+        unshortenAsync(url, 1800, context, std::move(done));
+    };
+    m_requestToken = [](QWindow *source, std::function<void(const QString &)> done) {
+        // The fallback against a compositor that never answers lives in the
+        // platform implementation (see Platform::requestActivationToken).
+        platform()->requestActivationToken(source, std::move(done), 300);
+    };
+    // Most links answer sooner than this, and then nothing is drawn.
+    m_expandingDelay.setSingleShot(true);
+    m_expandingDelay.setInterval(150);
+    connect(&m_expandingDelay, &QTimer::timeout, this, &Controller::showExpanding);
     reload();
 #ifdef Q_OS_MACOS
     // App icon stays the color highway SVG (Info.plist / .icns). The status
@@ -630,14 +648,25 @@ void Controller::handleArgs(const QStringList &args)
 
 void Controller::openNextWaitingUrl()
 {
-    if (m_waitingUrls.isEmpty() || m_gate.inFlight() || m_gate.quitting()
+    if (m_gate.inFlight() || m_gate.quitting() || m_pendingLaunches > 0
         || (m_pickerWindow && m_pickerWindow->isVisible())
         || (m_holdWindow && m_holdWindow->isVisible())) {
-        return; // openUrl's end or the window's visibleChanged calls again
+        return; // openUrl's end, the window's visibleChanged or the launch calls again
     }
-    const ClickGate::Pending next = m_waitingUrls.takeFirst();
+    // Clicks queued behind a resolve go before the rest of a command line.
+    ClickGate::Pending next;
+    if (!m_gate.takeNext(&next)) {
+        if (m_waitingUrls.isEmpty()) {
+            return;
+        }
+        next = m_waitingUrls.takeFirst();
+    }
+    if (!next.activationToken.isEmpty()) {
+        qputenv("XDG_ACTIVATION_TOKEN", next.activationToken.toLocal8Bit());
+    }
+    m_nextClickWaited = true;
     openUrl(next.url, next.forcePicker);
-    m_pickerWasWaiting = m_pickerWindow && m_pickerWindow->isVisible();
+    m_nextClickWaited = false;
 }
 
 void Controller::openClipboardUrl(bool forcePicker)
@@ -712,10 +741,8 @@ void Controller::openUrl(const QString &url, bool forcePicker)
         // so it never starts.
         return;
     case ClickGate::Entry::Queued:
-        // A click is being resolved: runPipeline -> unshortenSync runs a
-        // nested event loop for up to ~1.8 s per hop. Opening now would
-        // overwrite m_click mid-pipeline and stop the running hold. The
-        // gate kept it, with its own activation token.
+        // A short link is still expanding, for up to ~1.8 s per hop. The
+        // gate kept this one, with its own activation token.
         if (!dropped.isEmpty()) {
             qWarning("Lane: dropping a queued link open past the cap of %lld: %s",
                      static_cast<long long>(ClickGate::kMaxPending), qPrintable(hostOf(dropped)));
@@ -736,24 +763,92 @@ void Controller::openUrl(const QString &url, bool forcePicker)
         hideHold();
     }
 
-    const auto src = activeSource();
-    m_click = runPipeline(url, m_config, unshortenFn());
-    // quit() also exits the unshorten loop. Do not route or launch a click
-    // the user already abandoned.
-    if (m_gate.quitting()) {
-        m_gate.finish();
-        return;
-    }
-    m_click.forcePicker = forcePicker;
-    m_click.processName = src.processName;
-    m_click.windowTitle = src.windowTitle;
+    // Source and Activity are those of the moment of the click, not of
+    // whenever the expansion answers.
+    m_resolving = {url, forcePicker, m_nextClickWaited, activeSource(), {}, {}, {}};
     // Activity context rides on the click, not the config: while routing
     // is off or no Activity is known both fields stay empty, and matcher/
     // router treat that as "no Activity in effect".
     if (m_config.activityRoutingEnabled) {
-        m_click.activityId = m_currentActivityId;
-        m_click.activityName = currentActivityName();
+        m_resolving.activityId = m_currentActivityId;
+        m_resolving.activityName = currentActivityName();
     }
+    resolveClick();
+}
+
+void Controller::resolveClick()
+{
+    // The pipeline is run again after each hop, against the answers so far, so
+    // its shortener, safety, loop and hop-limit checks stay in one place.
+    QString missing;
+    const Click click = runPipeline(m_resolving.url, m_config, [this, &missing](const QString &url) {
+        const auto known = m_resolving.expanded.constFind(url);
+        if (known != m_resolving.expanded.cend()) {
+            return known.value();
+        }
+        missing = url;
+        return url;
+    });
+    if (missing.isEmpty()) {
+        finishClick(click);
+        return;
+    }
+    if (!m_expansion) {
+        m_expansion = new QObject(this);
+        m_expandingDelay.start();
+    }
+    m_resolver(missing, m_expansion,
+               [self = QPointer<Controller>(this), generation = m_generation, missing](const QString &expanded) {
+                   if (!self || generation != self->m_generation) {
+                       return; // cancelled, or Lane is going away
+                   }
+                   self->m_resolving.expanded.insert(missing, expanded);
+                   self->resolveClick();
+               });
+}
+
+void Controller::abortExpansion()
+{
+    ++m_generation;
+    m_expandingDelay.stop();
+    if (m_expansion) {
+        // Later: this may run inside the request's own finished signal.
+        m_expansion->deleteLater();
+        m_expansion = nullptr;
+    }
+}
+
+QString Controller::expandingHost() const
+{
+    return hostOf(m_resolving.url);
+}
+
+void Controller::showExpanding()
+{
+    m_expanding = true;
+    Q_EMIT expandingChanged();
+    // An earlier link's picker must not sit under the card.
+    hidePicker();
+    ensureHoldEngine();
+    if (m_holdWindow) {
+        m_holdWindow->show();
+        m_holdWindow->requestActivate();
+    }
+}
+
+void Controller::finishClick(Click click)
+{
+    abortExpansion();
+    if (m_gate.quitting()) {
+        m_gate.finish();
+        return;
+    }
+    m_click = std::move(click);
+    m_click.forcePicker = m_resolving.forcePicker;
+    m_click.processName = m_resolving.source.processName;
+    m_click.windowTitle = m_resolving.source.windowTitle;
+    m_click.activityId = m_resolving.activityId;
+    m_click.activityName = m_resolving.activityName;
     m_alwaysForHost = false;
 
     const Decision d = route(m_click, m_targets, m_config);
@@ -763,7 +858,16 @@ void Controller::openUrl(const QString &url, bool forcePicker)
     m_destinationIndex = Lane::suggestedLadderIndex(m_click.matchUrl, suggested);
 
     Q_EMIT currentChanged();
-    applyDecision(d);
+    // Cleared first: a hold reuses the card and must not draw as expanding.
+    const bool card = std::exchange(m_expanding, false);
+    if (card) {
+        Q_EMIT expandingChanged();
+    }
+    applyDecision(d, card);
+    if (card && !(m_holdAnimation && m_holdAnimation->state() == QAbstractAnimation::Running)) {
+        hideHold();
+    }
+    m_pickerWasWaiting = m_resolving.waited && m_pickerWindow && m_pickerWindow->isVisible();
 
     m_gate.finish();
 
@@ -777,16 +881,17 @@ void Controller::openUrl(const QString &url, bool forcePicker)
         reload();
     }
 
-    // Drain the queue one link at a time, each with its own captured
-    // activation token restored to the environment so openUrl captures it
-    // the same way as the original call.
+    // The next link must not replace a picker this one left up, nor overtake a
+    // launch that is still waiting for its token. It stays queued until then.
+    // A hold bar is superseded at once: the newest click wins there.
     ClickGate::Pending queued;
-    if (m_gate.takeNext(&queued)) {
+    if (!(m_pickerWindow && m_pickerWindow->isVisible()) && m_pendingLaunches == 0 && m_gate.takeNext(&queued)) {
         if (!queued.activationToken.isEmpty()) {
             qputenv("XDG_ACTIVATION_TOKEN", queued.activationToken.toLocal8Bit());
         }
         openUrl(queued.url, queued.forcePicker);
     }
+    QMetaObject::invokeMethod(this, &Controller::openNextWaitingUrl, Qt::QueuedConnection);
 }
 
 void Controller::pick(int row)
@@ -893,8 +998,8 @@ void Controller::emailCurrent()
 
 void Controller::openSettings()
 {
-    // A Settings open during unshorten would reload targets under the click
-    // that is still being routed, so it waits for that click. At quit it is
+    // A Settings open while a short link expands would reload targets under
+    // the click that is still being routed, so it waits for that click. At quit it is
     // refused outright.
     if (!m_gate.requestSettings()) {
         return;
@@ -975,6 +1080,7 @@ void Controller::requestQuit()
     // second Quit (nothing pending) exits. URLs still waiting their turn go
     // now, or each cancel would just bring up the next picker.
     m_waitingUrls.clear();
+    m_gate.clearPending();
     if (m_pickerWindow && m_pickerWindow->isVisible()) {
         cancelPicker();
         return;
@@ -1226,9 +1332,12 @@ void Controller::persist()
     }
 }
 
-void Controller::applyDecision(const Decision &d)
+void Controller::applyDecision(const Decision &d, bool expandingCard)
 {
     if (d.action == Decision::Action::Pick) {
+        if (expandingCard) {
+            hideHold(); // before the picker takes the keyboard
+        }
         if (d.reason == QLatin1String("blocked")) {
             // Every row in the picker would fail the same isSafeOpenUrl()
             // check the moment it was launched (see launch() below), so a
@@ -1254,7 +1363,10 @@ void Controller::applyDecision(const Decision &d)
         startHold(d.target, d.reason, d.memoryKey);
         return;
     }
-    launch(d.target, d.reason, m_pendingActivationToken, m_click);
+    // The card holds the keyboard by now, so the token the click came with may
+    // be stale; it is still the fallback.
+    QWindow *window = expandingCard ? m_holdWindow.data() : nullptr;
+    requestActivationAndLaunch(d.target, d.reason, window, m_click, m_pendingActivationToken);
 }
 
 void Controller::showPicker()
@@ -1333,7 +1445,8 @@ void Controller::launch(const Target &target, const QString &reason, const QStri
 #endif
 }
 
-void Controller::requestActivationAndLaunch(const Target &target, const QString &reason, QWindow *window, const Click &click)
+void Controller::requestActivationAndLaunch(const Target &target, const QString &reason, QWindow *window,
+                                            const Click &click, const QString &fallbackToken)
 {
     if (!window) {
         // No Lane-owned surface was involved (a silent rule/remembered/
@@ -1348,7 +1461,7 @@ void Controller::requestActivationAndLaunch(const Target &target, const QString 
     // m_click may already belong to a newer click by the time the
     // compositor answers, so the URL to open must come from the
     // snapshot, never from m_click at fire time.
-    auto finish = [self = QPointer<Controller>(this), target, reason, click, resolved](const QString &token) {
+    auto finish = [self = QPointer<Controller>(this), target, reason, click, resolved, fallbackToken](const QString &token) {
         if (*resolved || !self) {
             // Either the compositor already answered and the fallback
             // timer fired anyway, or vice versa; only the first launches.
@@ -1357,11 +1470,12 @@ void Controller::requestActivationAndLaunch(const Target &target, const QString 
             return;
         }
         *resolved = true;
-        self->launch(target, reason, token, click);
+        --self->m_pendingLaunches;
+        self->launch(target, reason, token.isEmpty() ? fallbackToken : token, click);
+        QMetaObject::invokeMethod(self.data(), &Controller::openNextWaitingUrl, Qt::QueuedConnection);
     };
-    // The 300ms fallback against a compositor that never answers lives in
-    // the platform implementation now (see Platform::requestActivationToken).
-    platform()->requestActivationToken(window, finish, 300);
+    ++m_pendingLaunches;
+    m_requestToken(window, finish);
 }
 
 void Controller::toast(const Target &target, const QString &reason, const QString &host)
@@ -1446,14 +1560,6 @@ void Controller::ensureSettingsEngine()
 }
 
 
-UnshortenFn Controller::unshortenFn() const
-{
-    if (!m_config.unshorten) {
-        return {};
-    }
-    return [](const QString &url) { return unshortenSync(url, 1800); };
-}
-
 bool Controller::shouldHold(const QString &reason) const
 {
     if (!m_config.holdAutoOpen || m_config.holdMs <= 0) {
@@ -1514,6 +1620,12 @@ void Controller::confirmHold()
 
 void Controller::cancelHold()
 {
+    if (m_expanding) {
+        // Esc on the card: give up and ask where to open the short link itself.
+        m_resolving.forcePicker = true;
+        finishClick(runPipeline(m_resolving.url, m_config));
+        return;
+    }
     if (!m_holdAnimation || m_holdAnimation->state() != QAbstractAnimation::Running) {
         return;
     }
