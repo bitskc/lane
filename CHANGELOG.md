@@ -16,80 +16,21 @@ version is 0, minor releases may still contain breaking changes.
 - The picker says when a choice is already stored for the link, with "Forget".
   Ticking "Always" replaces it.
 - Remembered destinations under Rules can be sent somewhere else.
-
-### Fixed
-
-- "Suggested" now marks what Lane would really open: a rule, then your stored
-  choice, then a web app.
-
-### Added
-
 - A browser you install or remove shows up in Lane a few seconds later,
   without Rediscover. A new profile inside a browser still needs Rediscover or
   opening Settings.
-
-### Fixed
-
-- "Always for ..." in the picker is greyed out, with the reason, for local
-  addresses and for links a rule already decides. It saved nothing useful there.
-- "Always ask" is now "Ask also when rules disagree": remembered sites and web
-  apps have always opened without asking.
-
-### Changed
-
-- "Always for this site" no longer narrows to the first part of an address
-  when that part is a number, one or two characters, or a language such as
-  `en-us`: it offers the whole site. GitHub, GitLab, Bitbucket and Codeberg
-  keep short owner names. Saved entries stay as they are.
-- The picker is quieter. The footer shows Copy, Email, "? more" and "esc
-  close"; press ? or click "more" for every action and its key, including
-  Private window, which now has something to click. "Always for" stays on one
-  line. No shortcut changed.
-
-### Fixed
-
-- A browser that fails to start no longer takes the link with it: Lane looks
-  for browsers again and shows the picker for the same link, with "Could not
-  open in" and its name. It opens nothing by itself.
-
-- Unticked checkboxes and switches that are off can be seen on a dark theme.
-- Overview counts the same destinations as Browsers & apps, without private
-  windows or the copy and email actions.
-- Export and Import have their own icons where the system has no icon theme.
-- A large system font no longer cuts off the text in drop-down boxes.
-- A screen reader is told when the picker's list of actions opens (Qt 6.8 or
-  later), and the list no longer promises keys 1 to 8 when there are fewer rows.
-- A screen reader's press on the picker's "Always for" box, and on the switches
-  and checkboxes under Browsers & apps, now changes the setting and not only
-  the drawing.
-- Rules: an address such as `github.com/bitskc` now works with "Look at"
-  Domain or Path, including a pasted `https://` link. It means that site
-  and that path or anything below it. Before, it never matched.
-- Rules: a Domain pattern with a dot now matches whole parts of a site name
-  only, so some rules match less. `x.com` no longer catches `dropbox.com`,
-  `hub.com` no longer catches `github.com`, and `google.co` no longer
-  catches `google.com`.
-- Rules: in Path scope a pattern with a dot before the first `/` (such as
-  `v1.0/api`) is now read as a site and path, not as text anywhere in the
-  path. Start it with `/` to match part of a path.
-- The Rules page says when a regular expression is not valid.
-
-### Added
-
 - Import rules from Hurl: give "Import settings" Hurl's UserSettings.json and
   its rules are added after yours. You see each rule, any program it would
   run, and everything that cannot be imported before anything changes.
 - When Lane knows which app a link came from, Alt+F or the "?" list in the
   picker ticks "Always for links from" that app. It adds a rule, shown on the
   Rules page, and says so in a notification.
-
 - Windows: rules by the app a link came from, so links from Slack can open in
   your work profile. Choose "The app it came from" on the Rules page. When the
   app cannot be told for certain, for example when Explorer passed the link on,
   no such rule matches. `lane --explain --from slack.exe <link>` tries one.
 - The Rules page says when a rule can never apply because one above it
   always matches first, and offers to move it up.
-
 - A new install shows a short checklist on the Overview page: make Lane the
   default browser, start at login, turn off browsers you do not use, and try
   the picker. Skip it at any time. Nothing changes until you press a button.
@@ -103,7 +44,6 @@ version is 0, minor releases may still contain breaking changes.
 - Alt+N (Option+N on macOS) in the picker opens the highlighted browser
   profile in a new window. Containers, web apps and custom apps say they
   have no such option.
-
 - Alt+L (Option+L) or "Edit" in the picker changes the link before it is
   opened.
 - "Recent links" in the tray menu lists the last 10 links, and choosing one
@@ -124,14 +64,12 @@ version is 0, minor releases may still contain breaking changes.
 - "Test a link" on the Rules page shows where a link would go and why, the
   same way `lane --explain` decides it. It opens nothing and makes no
   network request.
-
 - Rules can be moved up and down on the Rules page. Each rule is a one-line
   summary that opens for editing, and Add rule starts with an empty, focused
   field instead of `example.com`.
 - The picker says when Lane changed a link ("Removed 3 tracking parameters",
   "Unwrapped Outlook link", "Expanded short link"). Alt+O or "Open original"
   opens the link as you clicked it.
-
 - Clicking a short link no longer freezes Lane while it is expanded. If it
   takes more than a moment, a small "Expanding link" card appears; Esc stops
   waiting and asks where to open the short link itself.
@@ -142,21 +80,18 @@ version is 0, minor releases may still contain breaking changes.
   own names, not only the one last in use, and they keep their place when
   you switch profile in Firefox. Lane reads Firefox's profile database and
   never writes to it.
-
 - Release builds for Linux on x86_64 and aarch64. Pushing a `v*` tag now
   builds and tests Lane on GitHub's x86_64 and native Arm runners (inside
   a Fedora container) and attaches `lane-<version>-linux-x86_64.tar.gz`
   and `lane-<version>-linux-aarch64.tar.gz`, each with a `.sha256` file, to
   the GitHub Release. The same build runs on every pull request as the
   `package-linux` CI job, and `packaging/PKGBUILD` now lists `aarch64`.
-
 - Native macOS app (`Lane.app`) for Apple Silicon: menu-bar status item
   (`LSUIElement`, no Dock icon), AppKit URL delivery and reopen-to-Settings,
   `NSWorkspace` default-handler registration for http/https, User
   Notifications, `SMAppService` login item, overlay that follows the
   active Space, and a monochrome tray glyph separate from the color app
   icon. Install via `packaging/mac/bundle.sh` into `/Applications`.
-
 - Clipboard-to-Lane: "Open clipboard URL" in the tray/status-item menu
   (greyed when the clipboard holds no URL), `lane --clipboard`, and a
   Linux desktop Action (right-click Lane in the KDE menu). The clipboard
@@ -165,18 +100,15 @@ version is 0, minor releases may still contain breaking changes.
   cannot see the selection. On macOS, `lane://open?url=<encoded>` is a
   registered scheme, so a Shortcuts "Get clipboard -> Open URL" flow or
   `open "lane://open?url=..."` routes through Lane too.
-
 - Lane now watches the default-browser association and notifies you when
   a browser update or another app takes it over, with a one-click
   "Restore Lane" action. It only speaks up if Lane was the default
   before, so it never nags a setup that left it off. Turn it off in
   Preferences (watchdogEnabled).
-
 - The picker now shows an explicit empty state instead of a blank list.
   A filter that matches nothing explains that Esc clears the text, and
   when no destinations exist at all the card offers Alt+S to open
   Settings and Alt+R to rescan.
-
 - An `Alt+P` shortcut in the picker opens the highlighted destination's
   private or incognito window instead of its normal one. It matches the
   exact sibling profile Lane already discovers (a Gecko profile's
@@ -191,7 +123,6 @@ version is 0, minor releases may still contain breaking changes.
   "always use this for this site" memory and never show the site's
   host in the Plasma notification, since the whole point is to leave
   no trace of which site you visited privately.
-
 - Optional per-Activity routing on Plasma. A new "Enable per-Activity
   routing" switch in Preferences (off by default) lets rules be limited
   to a specific Plasma Activity, so a Work rule never fires while a
@@ -203,209 +134,20 @@ version is 0, minor releases may still contain breaking changes.
   the switch simply does nothing: scoped rules apply everywhere and the
   global default still wins.
 
-
-### Fixed
-
-- Browsers & apps follows the system font size like the other settings pages,
-  its lists sit in the same bordered cards, and a name too long for its row ends
-  in an ellipsis and shows in full on hover.
-- When the Lane that is already running does not take a link, a window now says
-  so and keeps the link for you to copy. It used to vanish without a word.
-  Lane opens no browser by itself.
-
-- The Windows package ships only the SQLite database driver Lane uses, and
-  the package test fails if it is missing.
-- Long destination names show their start, and the section arrows under
-  Browsers & apps are drawn on macOS and Windows.
-
-- Chrome and Edge Beta, Dev and Canary, and Opera GX on macOS, list their own
-  profiles instead of those of the stable browser.
-- Icons are drawn on systems without a full icon theme, such as macOS,
-  instead of leaving blank gaps.
-
-- "Open Clipboard URL in Picker" and "Open Lane Settings" no longer claim
-  global shortcuts by default. `Ctrl+Alt+S` and `Ctrl+Alt+Shift+V` are common
-  inside applications. Assign your own in System Settings.
-
-- Rules that look at a window title or program say in Settings that they
-  cannot apply. A regular expression that backtracks without end no longer
-  hangs Lane.
-
-- Card borders and separators in Settings are visible in dark themes.
-
-- Lane reports a window that fails to load, and a destination that vanished
-  while the picker was open, instead of doing nothing.
-
-- A link that arrives while the picker is open starts with an empty filter
-  and the suggested row selected. Enter could open the previous choice.
-
-- Copy and Email in the picker can be reached with Tab and pressed with
-  Space. Rows in Browsers & apps can be reordered with Up and Down on the
-  drag handle.
-
-- The picker and hold bar grow with a larger system font. Warnings and hints
-  are readable on light and dark themes.
-
-- The tray icon no longer disappears when the icon theme lacks it, and
-  starting at login works when Lane's path contains spaces.
-
-- Settings, "Use Lane as default browser" and the takeover check no longer
-  freeze Lane while `xdg-mime` runs. Reading the clipboard from Klipper no
-  longer blocks either.
-
-- The tray's "Open clipboard URL" is checked when the menu opens, so it is
-  right on macOS and Plasma Wayland. Lane no longer reads the clipboard at
-  startup, which could raise a privacy prompt on macOS.
-
-- An unknown D-Bus action name now returns an error instead of doing nothing.
-
-- Raycast commands start Lane as its own process, so Raycast unloading a
-  command cannot take Lane down with it. Lane also survives its log output
-  being closed.
-
-- On macOS, a failure to take keyboard focus for the picker is now logged.
-
-- A browser whose desktop entry sets variables (`Exec=env MOZ_X11=1 firefox`)
-  is now launched with them. They used to be dropped.
-
-- Custom handlers can no longer be `xdg-open`, `gio`, `kde-open` and similar
-  programs, which hand the link to the default browser and so back to Lane.
-  An existing one in config.json still works while another browser is the
-  default; while Lane is, it reports why it cannot open.
-
-- Flatpak handlers may only name a program inside the app with `--command`,
-  and cannot run a bare runtime. Versioned interpreters such as
-  `python3.12` are refused like `python3`. A saved handler that is refused
-  stays in config.json instead of being deleted at the next save.
-
-- Clean links no longer breaks preference, unsubscribe and gated pages.
-  Newsletter keys the page itself reads (`mkt_tok`, `mc_eid`, `mc_cid`,
-  `_hsenc`, `_hsmi`, `oly_enc_id`, `oly_anon_id`, `vero_id`) are still
-  ignored when matching rules but stay in the URL that opens. A `;` in a
-  query is now left alone as part of the value. `lane --explain` prints the
-  URL that would open and resolves short links like a real click.
-
-- `lane url1 url2` opens every URL, one after the other. Only the last one
-  used to open.
-
-- Rules, remembered sites and defaults that pointed at a duplicate
-  Firefox/Zen container keep working after Lane merges the duplicates, and
-  containers whose names differ only in case are no longer merged.
-
-- The Rules page says when a rule or remembered site points at a hidden
-  destination, and names an unknown Plasma Activity instead of showing "Any
-  activity".
-
-- "Open clipboard URL" no longer treats a copied file name or version number
-  (`invoice.zip`, `main.cpp`, `v1.2`) as a web address.
-
-- Settings lists Brave's Tor window with Brave's other private windows.
-  Reordering destinations no longer adds an "Email link" row to the picker. A
-  `holdMs` outside 400 to 5000 in config.json is brought into range.
-
-- Plasma Wayland: the browser Lane launches from the picker (or the hold
-  bar) came up behind the window you were using instead of in front of
-  it. Lane never asked the compositor for an
-  activation token: the build flags that enable the request were set on
-  the `lane` executable instead of on the library holding the code, so
-  the request was compiled out and every launch went out with no
-  `XDG_ACTIVATION_TOKEN`. The flags now apply to the code that uses them,
-  and the launched browser receives the token and is raised. The same
-  change turns on the optional per-Activity integration wherever Plasma
-  Activities is installed, which was likewise compiled out.
-
-- macOS: with Qt Quick's threaded render loop the picker and hold
-  overlays could come up mostly transparent because the fade-in froze
-  partway. Lane now uses the basic render loop on macOS. Set
-  `QSG_RENDER_LOOP` to override.
-
-- The Settings section list is reachable from the keyboard. Tab lands on
-  it, Up and Down move, and Enter or Space opens the section. Each
-  entry exposes its name and whether it is selected.
-
-- A Settings, picker, or hold window that fails to load is tried again
-  the next time you open it, instead of staying blank for the rest of
-  the session.
-
-- NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`) addresses are classified
-  by the IPv4 they reach. A public address is not treated as local. A
-  loopback, private, or link-local address still is.
-
-- A link whose address contains an encoded space (`%20`) now opens with
-  the space still encoded. The browser launch used to get a literal
-  space, which Lane's own safety check then refused when the result
-  came back around. A shortened link that redirects to a path like
-  `Shared%20Documents/a.docx` is now followed to its real host, so rules
-  for that host match instead of the shortener's. A Microsoft SafeLinks
-  wrapper around such a link is unwrapped, and a bare host with a URL in
-  its query (`example.com/login?next=https://example.com/home`) is no
-  longer blocked as relative.
-
-- Number badges, the Ctrl/Cmd+C label, and the comma/period ladder
-  hints in the picker now hide when Tab moves focus off the filter
-  field. Those keys only work while the field is focused, so leaving
-  the hints up advertised dead shortcuts.
-
-- Remembered destinations that point at a missing browser are no longer
-  deleted by reload, Rediscover, or opening Settings. A discovery miss
-  that lasts for the daemon's lifetime looked identical to an uninstall,
-  so the old grace period still wiped routing decisions. Broken entries
-  stay on the Rules page until Clear dead is pressed. A remembered entry
-  for a deeper path (like `github.com/bitskc`) that points at an
-  uninstalled browser no longer shadows a working entry for the site:
-  routing now falls through to the next matching remembered key instead
-  of stopping at the dead one.
-
-- The picker's Ctrl/Cmd+C label now stays up while the filter has text
-  (the key still works there) and only hides when the filter loses
-  focus. Screen readers no longer announce the shortcut after focus
-  moves off the field.
-
-- In the picker, comma and period at either end of the destination
-  ladder are no longer typed into the filter. Hovering a row no longer
-  dismisses the "no private mode" notice. The empty-list shortcut hint
-  uses the same per-platform labels as the other hints, and it appears
-  when the destination list is actually empty.
-
-- Duplicate same-name containers in a Firefox/Zen profile's
-  containers.json (stale rows left when a container is re-created) no
-  longer flood the picker. Discovery now keeps the first of each name
-  and reports the dropped duplicates once.
-
-- The rules list delegate declared an `enabled` property that shadowed
-  Qt Quick's own `enabled` member; renamed to `ruleEnabled` to silence
-  the runtime warning and remove a possible crash trigger.
-
-- Browser drag handles now have a usable hit area. Slow animated drags
-  keep the correct row identity, and canceled drags restore the order.
-- Clicking a Settings switch now persists the change and keeps its
-  binding to the underlying preference or rule.
-- Rule and custom-app editors keep captions separate from typed text.
-  Editing rules and adding custom apps work again.
-- Nested fields scroll into view when focused.
-- Crash logging no longer takes Qt locks or formats paths inside a fatal
-  signal handler. Logs retain up to 200 recent lines, use private 0600
-  permissions, and support main-thread stack overflow via an alternate
-  signal stack. The unused Kirigami localization shim is removed.
-- Closing Settings leaves the daemon running. QML engines are destroyed
-  before their controller/models, avoiding shutdown binding errors.
-- Concurrent startup no longer replaces a live routing socket. Framed
-  IPC waits for acknowledgment and reports ambiguous delivery failures
-  instead of replaying a URL or silently losing it.
-- Default-browser registration and watchdog restoration change only
-  HTTP/HTTPS handlers. HTML, mail, PDF and other schemes stay with their
-  existing apps; takeover detection checks both web schemes.
-- Theme icons no longer apply display scaling twice.
-- The ECM tooling floor is separate from the optional WindowSystem API
-  floor, and Qt 6.8-only QML policy setup is guarded. CI also builds with
-  both optional KDE integrations disabled.
-
-
 ### Changed
 
+- "Always for this site" no longer narrows to the first part of an address
+  when that part is a number, one or two characters, or a language such as
+  `en-us`: it offers the whole site. GitHub, GitLab, Bitbucket and Codeberg
+  keep short owner names. Saved entries stay as they are.
+- The picker is quieter. The footer shows Copy, Email, "? more" and "esc
+  close"; press ? or click "more" for every action and its key, including
+  Private window, which now has something to click. "Always for" stays on one
+  line. No shortcut changed.
 - When several rules match a link and point to different places, the first one
   now wins, so the order on the Rules page decides. Lane still asks if the
-  picker is set to "Always ask" or "Ask only when rules disagree".
+  picker is set to "Ask also when rules disagree" or "Ask only when rules
+  disagree".
 - A rule whose destination is gone says so in words, and the "Test a link"
   result lines up with its card. Screen readers hear which rule, row or
   setting each control belongs to.
@@ -430,7 +172,6 @@ version is 0, minor releases may still contain breaking changes.
   updating, since that parameter is now gone by the time matching
   happens. Turn off the new "Clean links before routing" switch in
   Preferences to go back to matching on the raw, unstripped link.
-
 - One list, one order. The picker used to group rows into sections and
   always pinned its suggestion on top, which meant the order you set on
   the Settings page only applied inside each group. Now the picker shows
@@ -440,7 +181,6 @@ version is 0, minor releases may still contain breaking changes.
   list where a browser can be dragged above a container or a web app
   below a custom app. Private windows stay in their own section since
   the picker never shows them.
-
 - Lane's application layer no longer links KDE Frameworks (KF6): single
   instance, D-Bus activation, tray, and crash logging now run on stock
   Qt6 (`QLocalServer`, a hand-rolled `org.freedesktop.Application` D-Bus
@@ -463,39 +203,219 @@ version is 0, minor releases may still contain breaking changes.
 
 ### Fixed
 
+- "Suggested" now marks what Lane would really open: a rule, then your stored
+  choice, then a web app.
+- "Always for ..." in the picker is greyed out, with the reason, for local
+  addresses and for links a rule already decides. It saved nothing useful there.
+- "Always ask" is now "Ask also when rules disagree": remembered sites and web
+  apps have always opened without asking.
+- A browser that fails to start no longer takes the link with it: Lane looks
+  for browsers again and shows the picker for the same link, with "Could not
+  open in" and its name. It opens nothing by itself.
+- Unticked checkboxes and switches that are off can be seen on a dark theme.
+- Overview counts the same destinations as Browsers & apps, without private
+  windows or the copy and email actions.
+- Export and Import have their own icons where the system has no icon theme.
+- A large system font no longer cuts off the text in drop-down boxes.
+- A screen reader is told when the picker's list of actions opens (Qt 6.8 or
+  later), and the list no longer promises keys 1 to 8 when there are fewer rows.
+- A screen reader's press on the picker's "Always for" box, and on the switches
+  and checkboxes under Browsers & apps, now changes the setting and not only
+  the drawing.
+- Rules: an address such as `github.com/bitskc` now works with "Look at"
+  Domain or Path, including a pasted `https://` link. It means that site
+  and that path or anything below it. Before, it never matched.
+- Rules: a Domain pattern with a dot now matches whole parts of a site name
+  only, so some rules match less. `x.com` no longer catches `dropbox.com`,
+  `hub.com` no longer catches `github.com`, and `google.co` no longer
+  catches `google.com`.
+- Rules: in Path scope a pattern with a dot before the first `/` (such as
+  `v1.0/api`) is now read as a site and path, not as text anywhere in the
+  path. Start it with `/` to match part of a path.
+- The Rules page says when a regular expression is not valid.
+- Browsers & apps follows the system font size like the other settings pages,
+  its lists sit in the same bordered cards, and a name too long for its row ends
+  in an ellipsis and shows in full on hover.
+- When the Lane that is already running does not take a link, a window now says
+  so and keeps the link for you to copy. It used to vanish without a word.
+  Lane opens no browser by itself.
+- The Windows package ships only the SQLite database driver Lane uses, and
+  the package test fails if it is missing.
+- Long destination names show their start, and the section arrows under
+  Browsers & apps are drawn on macOS and Windows.
+- Chrome and Edge Beta, Dev and Canary, and Opera GX on macOS, list their own
+  profiles instead of those of the stable browser.
+- Icons are drawn on systems without a full icon theme, such as macOS,
+  instead of leaving blank gaps.
+- "Open Clipboard URL in Picker" and "Open Lane Settings" no longer claim
+  global shortcuts by default. `Ctrl+Alt+S` and `Ctrl+Alt+Shift+V` are common
+  inside applications. Assign your own in System Settings.
+- Rules that look at a window title or program say in Settings that they
+  cannot apply. A regular expression that backtracks without end no longer
+  hangs Lane.
+- Card borders and separators in Settings are visible in dark themes.
+- Lane reports a window that fails to load, and a destination that vanished
+  while the picker was open, instead of doing nothing.
+- A link that arrives while the picker is open starts with an empty filter
+  and the suggested row selected. Enter could open the previous choice.
+- Copy and Email in the picker can be reached with Tab and pressed with
+  Space. Rows in Browsers & apps can be reordered with Up and Down on the
+  drag handle.
+- The picker and hold bar grow with a larger system font. Warnings and hints
+  are readable on light and dark themes.
+- The tray icon no longer disappears when the icon theme lacks it, and
+  starting at login works when Lane's path contains spaces.
+- Settings, "Use Lane as default browser" and the takeover check no longer
+  freeze Lane while `xdg-mime` runs. Reading the clipboard from Klipper no
+  longer blocks either.
+- The tray's "Open clipboard URL" is checked when the menu opens, so it is
+  right on macOS and Plasma Wayland. Lane no longer reads the clipboard at
+  startup, which could raise a privacy prompt on macOS.
+- An unknown D-Bus action name now returns an error instead of doing nothing.
+- Raycast commands start Lane as its own process, so Raycast unloading a
+  command cannot take Lane down with it. Lane also survives its log output
+  being closed.
+- On macOS, a failure to take keyboard focus for the picker is now logged.
+- A browser whose desktop entry sets variables (`Exec=env MOZ_X11=1 firefox`)
+  is now launched with them. They used to be dropped.
+- Custom handlers can no longer be `xdg-open`, `gio`, `kde-open` and similar
+  programs, which hand the link to the default browser and so back to Lane.
+  An existing one in config.json still works while another browser is the
+  default; while Lane is, it reports why it cannot open.
+- Flatpak handlers may only name a program inside the app with `--command`,
+  and cannot run a bare runtime. Versioned interpreters such as
+  `python3.12` are refused like `python3`. A saved handler that is refused
+  stays in config.json instead of being deleted at the next save.
+- Clean links no longer breaks preference, unsubscribe and gated pages.
+  Newsletter keys the page itself reads (`mkt_tok`, `mc_eid`, `mc_cid`,
+  `_hsenc`, `_hsmi`, `oly_enc_id`, `oly_anon_id`, `vero_id`) are still
+  ignored when matching rules but stay in the URL that opens. A `;` in a
+  query is now left alone as part of the value. `lane --explain` prints the
+  URL that would open and resolves short links like a real click.
+- `lane url1 url2` opens every URL, one after the other. Only the last one
+  used to open.
+- Rules, remembered sites and defaults that pointed at a duplicate
+  Firefox/Zen container keep working after Lane merges the duplicates, and
+  containers whose names differ only in case are no longer merged.
+- The Rules page says when a rule or remembered site points at a hidden
+  destination, and names an unknown Plasma Activity instead of showing "Any
+  activity".
+- "Open clipboard URL" no longer treats a copied file name or version number
+  (`invoice.zip`, `main.cpp`, `v1.2`) as a web address.
+- Settings lists Brave's Tor window with Brave's other private windows.
+  Reordering destinations no longer adds an "Email link" row to the picker. A
+  `holdMs` outside 400 to 5000 in config.json is brought into range.
+- Plasma Wayland: the browser Lane launches from the picker (or the hold
+  bar) came up behind the window you were using instead of in front of
+  it. Lane never asked the compositor for an
+  activation token: the build flags that enable the request were set on
+  the `lane` executable instead of on the library holding the code, so
+  the request was compiled out and every launch went out with no
+  `XDG_ACTIVATION_TOKEN`. The flags now apply to the code that uses them,
+  and the launched browser receives the token and is raised. The same
+  change turns on the optional per-Activity integration wherever Plasma
+  Activities is installed, which was likewise compiled out.
+- macOS: with Qt Quick's threaded render loop the picker and hold
+  overlays could come up mostly transparent because the fade-in froze
+  partway. Lane now uses the basic render loop on macOS. Set
+  `QSG_RENDER_LOOP` to override.
+- The Settings section list is reachable from the keyboard. Tab lands on
+  it, Up and Down move, and Enter or Space opens the section. Each
+  entry exposes its name and whether it is selected.
+- A Settings, picker, or hold window that fails to load is tried again
+  the next time you open it, instead of staying blank for the rest of
+  the session.
+- NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`) addresses are classified
+  by the IPv4 they reach. A public address is not treated as local. A
+  loopback, private, or link-local address still is.
+- A link whose address contains an encoded space (`%20`) now opens with
+  the space still encoded. The browser launch used to get a literal
+  space, which Lane's own safety check then refused when the result
+  came back around. A shortened link that redirects to a path like
+  `Shared%20Documents/a.docx` is now followed to its real host, so rules
+  for that host match instead of the shortener's. A Microsoft SafeLinks
+  wrapper around such a link is unwrapped, and a bare host with a URL in
+  its query (`example.com/login?next=https://example.com/home`) is no
+  longer blocked as relative.
+- Number badges, the Ctrl/Cmd+C label, and the comma/period ladder
+  hints in the picker now hide when Tab moves focus off the filter
+  field. Those keys only work while the field is focused, so leaving
+  the hints up advertised dead shortcuts.
+- Remembered destinations that point at a missing browser are no longer
+  deleted by reload, Rediscover, or opening Settings. A discovery miss
+  that lasts for the daemon's lifetime looked identical to an uninstall,
+  so the old grace period still wiped routing decisions. Broken entries
+  stay on the Rules page until Clear dead is pressed. A remembered entry
+  for a deeper path (like `github.com/bitskc`) that points at an
+  uninstalled browser no longer shadows a working entry for the site:
+  routing now falls through to the next matching remembered key instead
+  of stopping at the dead one.
+- The picker's Ctrl/Cmd+C label now stays up while the filter has text
+  (the key still works there) and only hides when the filter loses
+  focus. Screen readers no longer announce the shortcut after focus
+  moves off the field.
+- In the picker, comma and period at either end of the destination
+  ladder are no longer typed into the filter. Hovering a row no longer
+  dismisses the "no private mode" notice. The empty-list shortcut hint
+  uses the same per-platform labels as the other hints, and it appears
+  when the destination list is actually empty.
+- Duplicate same-name containers in a Firefox/Zen profile's
+  containers.json (stale rows left when a container is re-created) no
+  longer flood the picker. Discovery now keeps the first of each name
+  and reports the dropped duplicates once.
+- The rules list delegate declared an `enabled` property that shadowed
+  Qt Quick's own `enabled` member; renamed to `ruleEnabled` to silence
+  the runtime warning and remove a possible crash trigger.
+- Browser drag handles now have a usable hit area. Slow animated drags
+  keep the correct row identity, and canceled drags restore the order.
+- Clicking a Settings switch now persists the change and keeps its
+  binding to the underlying preference or rule.
+- Rule and custom-app editors keep captions separate from typed text.
+  Editing rules and adding custom apps work again.
+- Nested fields scroll into view when focused.
+- Crash logging no longer takes Qt locks or formats paths inside a fatal
+  signal handler. Logs retain up to 200 recent lines, use private 0600
+  permissions, and support main-thread stack overflow via an alternate
+  signal stack. The unused Kirigami localization shim is removed.
+- Closing Settings leaves the daemon running. QML engines are destroyed
+  before their controller/models, avoiding shutdown binding errors.
+- Concurrent startup no longer replaces a live routing socket. Framed
+  IPC waits for acknowledgment and reports ambiguous delivery failures
+  instead of replaying a URL or silently losing it.
+- Default-browser registration and watchdog restoration change only
+  HTTP/HTTPS handlers. HTML, mail, PDF and other schemes stay with their
+  existing apps; takeover detection checks both web schemes.
+- Theme icons no longer apply display scaling twice.
+- The ECM tooling floor is separate from the optional WindowSystem API
+  floor, and Qt 6.8-only QML policy setup is guarded. CI also builds with
+  both optional KDE integrations disabled.
 - The Flatpak container profile test now checks that `--profile` carries
   the sandbox-spelled path, not just that the host path is missing.
   Before, a container plumbing bug that fed in a wrong but non-host path
   would have passed silently.
-
 - The comment on the Flatpak `--profile` translation now names its
   assumption: it expects the app's default persist layout. That holds
   even under `flatpak override --persist`, which only bind-mounts a
   homedir path to the same subpath; the residual risk is a profile store
   that is not reached through a persist bind mount at all.
-
 - A bare `env -` prefix (POSIX-compat shorthand for `env --`) is now
   treated as an options terminator, matching real `env`. Previously
   Lane kept scanning tokens after it for more options, so
   `env - --debug --ignore-environment firefox` could resolve to the
   wrong program instead of stopping option parsing at the `-`.
-
 - `env`'s signal-handling long options (`--block-signal`,
   `--default-signal`, `--ignore-signal`, `--list-signal-handling`) are
   now recognized, so `Exec=env --list-signal-handling firefox %u` and
   similar entries resolve to firefox instead of being dropped as an
   unparseable wrapper.
-
 - A field code left over after an `env` prefix (for example
   `Exec=env --chdir=/tmp %u` with no real program token) is no longer
   mistaken for the program. The entry is correctly dropped instead of
   resolving to the literal `%u`.
-
 - `env --verbose=x` (and other no-value long options given a `=value`
   they cannot take) is now rejected the same way real `env` rejects
   it, instead of silently accepting the option and discarding the
   value.
-
 - `env` long options can now be abbreviated the way real `env` allows,
   as long as the abbreviation is unambiguous. `env --ignore-env firefox`
   and `env --chd /tmp firefox` now resolve to firefox instead of being
@@ -503,17 +423,14 @@ version is 0, minor releases may still contain breaking changes.
   that could mean more than one option, like `env --i` (which could be
   `--ignore-environment` or `--ignore-signal`), is still rejected, the
   same way real `env` rejects it as ambiguous.
-
 - `--verbose` is gone from the list of `env` options Lane recognizes.
   It was never a real GNU `env` option; the actual verbose/debug flag
   is `-v` or `--debug`, which Lane already handled. `env --verbose`
   now fails closed like any other option Lane doesn't recognize,
   instead of being silently treated as valid.
-
 - When Lane drops a desktop entry because its `env` wrapper uses an
   option it can't parse, it now logs the entry's id and the offending
   Exec line, so the drop is visible instead of silent.
-
 - Lane no longer deletes a remembered host the first time its browser
   goes missing from one discovery pass. A single missed discovery can
   happen for reasons that have nothing to do with the browser being
@@ -523,7 +440,6 @@ version is 0, minor releases may still contain breaking changes.
   before it forgets which browser you picked for a site. Manually
   clearing dead entries from the Rules page still happens right away,
   since that's something you asked for directly.
-
 - CI's merge-conflict-marker and trailing-newline guards now scan the
   whole tree (excluding review notes and the workflow file itself)
   instead of a fixed path allowlist, so a violation outside the
