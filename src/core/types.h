@@ -241,6 +241,9 @@ struct Config {
     // customTargets entries refused at load. Never offered or launched, only
     // written back, so a stricter rule does not delete what the user wrote.
     QJsonArray refusedTargets;
+    // Set by loadConfig() when the file at this path could not be read or set
+    // aside: these settings are not what is in it, so saveConfig() refuses it.
+    QString doNotOverwrite;
     // Manual steps of the first-run checklist already done. Present only while
     // the checklist is showing, so a config that predates it never gets one.
     std::optional<QStringList> firstRunSteps;
