@@ -42,6 +42,40 @@ Window {
         if (showKeys && filterField.Accessible.announce)
             filterField.Accessible.announce("Actions and shortcuts shown. Tab to reach them, Escape to go back.")
     }
+    // Arrows and typing move the selection while focus stays on the filter,
+    // so say where it landed. announce() is Qt 6.8 and later.
+    function announceSelection() {
+        if (!filterField.Accessible.announce || showKeys)
+            return
+        list.forceLayout()
+        const row = list.currentItem
+        if (list.count === 0)
+            filterField.Accessible.announce("No matching destinations")
+        else if (row)
+            filterField.Accessible.announce(row.spokenName + ", " + (list.currentIndex + 1) + " of " + list.count)
+    }
+    function step(delta) {
+        if (delta > 0)
+            list.incrementCurrentIndex()
+        else
+            list.decrementCurrentIndex()
+        controller.clearPickerNotice()
+        announceSelection()
+    }
+
+    // A picker that opens under the pointer must keep the suggested row, so
+    // only a position that differs from the last one seen selects anything.
+    property bool pointerSeen: false
+    property point pointerAt
+    function pointerMoved(area, index) {
+        const at = area.mapToItem(null, area.mouseX, area.mouseY)
+        // The slack absorbs rounding while the card is still scaling in.
+        if (pointerSeen && Math.abs(at.x - pointerAt.x) + Math.abs(at.y - pointerAt.y) > 1)
+            list.currentIndex = index
+        pointerSeen = true
+        pointerAt = at
+    }
+
     // The address line is a text field while this is set. Everything that would
     // act on the link as it was is disabled meanwhile.
     property bool editing: false
@@ -84,6 +118,7 @@ Window {
         function onPickerOpened() {
             root.editing = false
             root.showKeys = false
+            root.pointerSeen = false
             filterField.text = ""
             // The suggestion is a flag on a row now, not the pinned head:
             // select it so Enter still opens it even when the user's
@@ -149,20 +184,8 @@ Window {
     }
     Shortcut { sequence: "Return"; onActivated: root.confirm() }
     Shortcut { sequence: "Enter"; onActivated: root.confirm() }
-    Shortcut {
-        sequence: "Down"
-        onActivated: {
-            list.incrementCurrentIndex()
-            controller.clearPickerNotice()
-        }
-    }
-    Shortcut {
-        sequence: "Up"
-        onActivated: {
-            list.decrementCurrentIndex()
-            controller.clearPickerNotice()
-        }
-    }
+    Shortcut { sequence: "Down"; onActivated: root.step(1) }
+    Shortcut { sequence: "Up"; onActivated: root.step(-1) }
     Shortcut { sequence: "Alt+L"; onActivated: root.startEditing() }
     Shortcut { sequence: "Alt+A"; onActivated: controller.alwaysForHost = !controller.alwaysForHost }
     Shortcut { sequence: "Alt+F"; enabled: !root.editing; onActivated: controller.alwaysForApp = !controller.alwaysForApp }
@@ -384,15 +407,11 @@ Window {
                             ? Math.max(0, controller.pickerModel.suggestedIndex)
                             : 0
                         controller.clearPickerNotice()
+                        // Later, so the rows for the new filter exist.
+                        Qt.callLater(root.announceSelection)
                     }
-                    Keys.onDownPressed: {
-                        list.incrementCurrentIndex()
-                        controller.clearPickerNotice()
-                    }
-                    Keys.onUpPressed: {
-                        list.decrementCurrentIndex()
-                        controller.clearPickerNotice()
-                    }
+                    Keys.onDownPressed: root.step(1)
+                    Keys.onUpPressed: root.step(-1)
                     // A focused TextField claims plain character keys (digits,
                     // comma, period) and Ctrl+C at the shortcut-override stage
                     // before a sibling Shortcut{} ever sees them, so those
@@ -417,10 +436,13 @@ Window {
                             event.accepted = true
                             return
                         }
-                        if (filterField.text.length > 0 || event.modifiers !== Qt.NoModifier) {
+                        // Number-pad digits count as digits; its decimal key is not a ladder key.
+                        const digit = event.key >= Qt.Key_1 && event.key <= Qt.Key_9
+                        const modifiers = digit ? event.modifiers & ~Qt.KeypadModifier : event.modifiers
+                        if (filterField.text.length > 0 || modifiers !== Qt.NoModifier) {
                             return
                         }
-                        if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
+                        if (digit) {
                             const row = event.key - Qt.Key_1
                             if (root.showKeys) {
                                 root.toggleKeys() // the row is not on screen
@@ -544,7 +566,7 @@ Window {
                     // The notice clears on keyboard selection change (the
                     // Up/Down shortcut and Keys handlers above) and on filter
                     // text change, not here: the row MouseArea moves
-                    // currentIndex on hover, so clearing here would let the
+                    // currentIndex on pointer movement, so clearing here would let the
                     // pointer dismiss a notice without the user reading it.
 
                     Accessible.role: Accessible.List
@@ -566,6 +588,8 @@ Window {
                         // A second line that only repeats the name says nothing.
                         readonly property string detail: kind === "pwa" ? "App"
                             : kind === "action" ? "Action" : (subtitle === name ? "" : subtitle)
+                        // Two browsers can each have a "Personal", so the name says which.
+                        readonly property string spokenName: name + (detail.length > 0 ? ", " + detail : "")
 
                         width: ListView.view.width - (list.contentHeight > list.height ? 10 : 0)
                         height: root.rowHeight
@@ -575,14 +599,14 @@ Window {
                                : "transparent"
 
                         Accessible.role: Accessible.ListItem
-                        // Two browsers can each have a "Personal", so the name says which.
-                        Accessible.name: name + (detail.length > 0 ? ", " + detail : "") + (shortcut.length > 0 && root.fieldHintsActive ? ", shortcut " + shortcut : "")
+                        Accessible.name: spokenName + (shortcut.length > 0 && root.fieldHintsActive ? ", shortcut " + shortcut : "")
                         Accessible.description: suggested ? "Suggested" : ""
 
                         MouseArea {
                             anchors.fill: parent
                             hoverEnabled: true
-                            onEntered: list.currentIndex = index
+                            onEntered: root.pointerMoved(this, index)
+                            onPositionChanged: root.pointerMoved(this, index)
                             onClicked: controller.pick(index)
                         }
 
