@@ -68,10 +68,14 @@ private Q_SLOTS:
 #ifdef Q_OS_WIN
     void testModeHidesInstalledBrowsers()
     {
+        // Only the paths are read here; nothing scans the registry.
+        const QByteArray sandbox = qgetenv("LANE_TEST_SANDBOX");
+        qunsetenv("LANE_TEST_SANDBOX");
         QStandardPaths::setTestModeEnabled(true);
         QVERIFY(defaultDiscoveryPaths().browserKeys.isEmpty());
         QStandardPaths::setTestModeEnabled(false);
         QVERIFY(!defaultDiscoveryPaths().browserKeys.isEmpty());
+        qputenv("LANE_TEST_SANDBOX", sandbox);
     }
 #endif
 

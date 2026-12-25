@@ -312,7 +312,7 @@ void Controller::openExternalUrl(const QString &url)
     //     It always terminates in a real target being launched or offered;
     //     Controller::launch() only ever spawns real discovered browsers,
     //     never Lane itself, so there is no loop back into this function.
-    if (!isSafeOpenUrl(url) || isPrivateOrLocalHost(hostOf(url))) {
+    if (!isSafeOpenUrl(url) || isPrivateOrLocalHost(hostOf(url)) || isTestSandbox()) {
         return;
     }
     QDesktopServices::openUrl(QUrl(url));
