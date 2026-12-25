@@ -168,4 +168,20 @@ if(LANE_KDE_DESKTOP OR LANE_MAC_DESKTOP OR LANE_WIN_DESKTOP)
         lane_add_qml_test(test_targetspage)
     endif()
     lane_add_qml_test(test_rulespage)
+
+    add_executable(test_themeicon test_themeicon.cpp)
+    target_link_libraries(test_themeicon PRIVATE lane-app Qt6::Test)
+    target_compile_definitions(test_themeicon PRIVATE LANE_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+    if(LANE_KDE_DESKTOP)
+        target_link_libraries(test_themeicon PRIVATE Qt6::DBus LayerShellQt::Interface)
+    endif()
+    if(LANE_MAC_DESKTOP)
+        target_link_libraries(test_themeicon PRIVATE
+            "-framework AppKit"
+            "-framework UserNotifications"
+            "-framework ServiceManagement"
+            "-framework CoreServices")
+    endif()
+    add_test(NAME test_themeicon COMMAND test_themeicon)
+    set_tests_properties(test_themeicon PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

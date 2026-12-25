@@ -7,6 +7,7 @@
 // click handler, least-recently-used eviction once full.
 
 #include <QString>
+#include <QUuid>
 
 #include <functional>
 #include <list>
@@ -31,7 +32,8 @@ public:
             return {};
         }
         std::lock_guard<std::mutex> lock(m_mutex);
-        const QString key = QStringLiteral("act-%1").arg(m_next++);
+        // Unique across launches: delivered notifications outlive the process.
+        const QString key = QStringLiteral("act-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
         insert(key, std::move(action));
         return key;
     }
@@ -77,8 +79,8 @@ public:
 
 
 private:
-    // Keys come from add()'s monotonic counter, so a key is never inserted
-    // twice and the oldest entry is the one to evict.
+    // Keys are fresh UUIDs, so a key is never inserted twice and the oldest
+    // entry is the one to evict.
     void insert(const QString &key, std::function<void()> action)
     {
         if (m_map.size() >= static_cast<size_t>(kMaxEntries)) {
@@ -98,7 +100,6 @@ private:
     std::unordered_map<QString, std::function<void()>> m_map;
     std::list<QString> m_lru;
     int m_evicted = 0;
-    quint64 m_next = 0;
 };
 
 } // namespace Lane
