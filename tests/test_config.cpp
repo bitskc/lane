@@ -322,6 +322,72 @@ private Q_SLOTS:
         QCOMPARE(corrupt.readAll(), garbage);
     }
 
+    void wrongTypedValueSurvivesLoadAndSave_data()
+    {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::newRow("object for a list") << QByteArray(R"({"holdMs": 2000, "rules": {}})");
+        QTest::newRow("rule field") << QByteArray(R"({"holdMs": 2000, "rules": [{"pattern": 5}]})");
+    }
+
+    void wrongTypedValueSurvivesLoadAndSave()
+    {
+        QFETCH(QByteArray, bytes);
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("config.json"));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(bytes);
+        f.close();
+
+        loadConfig(path);
+        const Config loaded = loadConfig(path);
+        QCOMPARE(loaded.holdMs, 2000); // the valid settings stay
+        QVERIFY(saveConfig(path, loaded));
+
+        const QStringList copies = QDir(dir.path()).entryList({QStringLiteral("config.json.corrupt-*")}, QDir::Files);
+        QCOMPARE(copies.size(), 1);
+        QFile copy(dir.filePath(copies.first()));
+        QVERIFY(copy.open(QIODevice::ReadOnly));
+        QCOMPARE(copy.readAll(), bytes);
+    }
+
+    void unknownKeysLeaveNoCopy()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("config.json"));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(R"({"toastMs": 2800, "recentTargetIds": [], "rules": [{"pattern": "a", "later": 1}]})");
+        f.close();
+
+        QCOMPARE(loadConfig(path).rules.size(), 1);
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList{QStringLiteral("config.json")});
+    }
+
+    void unreadableConfigIsNotOverwritten()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("config.json"));
+        // A directory cannot be read as a file on any platform; the file that
+        // replaces it stands for one that was only locked for a moment.
+        QVERIFY(QDir().mkdir(path));
+        const Config loaded = loadConfig(path);
+        QVERIFY(QDir().rmdir(path));
+        const QByteArray bytes = R"({"holdMs": 2000})";
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(bytes);
+        f.close();
+
+        QVERIFY(!saveConfig(path, loaded));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), bytes);
+        f.close();
+        // Saving elsewhere (Export) still works, and so does the next load.
+        QVERIFY(saveConfig(dir.filePath(QStringLiteral("export.json")), loaded));
+        QVERIFY(saveConfig(path, loadConfig(path)));
+    }
+
     void targetOrderAndAliasesRoundTrip()
     {
         QTemporaryDir dir;
