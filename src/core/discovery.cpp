@@ -1870,6 +1870,11 @@ QString macBundlePathForId(const QString &bundleId)
     return g_macBundlePaths.value(bundleId);
 }
 
+bool isTestSandbox()
+{
+    return qEnvironmentVariableIsSet("LANE_TEST_SANDBOX");
+}
+
 DiscoveryPaths defaultDiscoveryPaths()
 {
     DiscoveryPaths p;
@@ -1877,7 +1882,7 @@ DiscoveryPaths defaultDiscoveryPaths()
     p.configHome = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
     p.dataHome = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
 #ifdef Q_OS_WIN
-    if (QStandardPaths::isTestModeEnabled()) {
+    if (QStandardPaths::isTestModeEnabled() || isTestSandbox()) {
         return p; // the registry cannot be faked, and a test must not open links in a real browser
     }
     // The user's own installs first. HKLM covers 32-bit programs as well.
@@ -1894,7 +1899,9 @@ DiscoveryPaths defaultDiscoveryPaths()
     // writable location on macOS; it doubles as the base for the macOS
     // side of the profile-root table.
     p.applicationSupport = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-    p.bundleDirs = {QStringLiteral("/Applications"), p.home + QStringLiteral("/Applications")};
+    if (!isTestSandbox()) { // no environment variable can move these
+        p.bundleDirs = {QStringLiteral("/Applications"), p.home + QStringLiteral("/Applications")};
+    }
 #endif
 
     // QStandardPaths::ApplicationsLocation does not include Flatpak's own
@@ -1911,6 +1918,9 @@ DiscoveryPaths defaultDiscoveryPaths()
         p.dataHome + QStringLiteral("/flatpak/exports/share/applications"),
         QStringLiteral("/var/lib/flatpak/exports/share/applications"),
     };
+    if (isTestSandbox()) {
+        return p; // the system-wide Flatpak and snap folders hold real browsers
+    }
     p.applicationDirs << flatpakExportDirs;
     // snapd's desktop files, for sessions whose XDG_DATA_DIRS lacks them.
     p.applicationDirs << QStringLiteral("/var/lib/snapd/desktop/applications");

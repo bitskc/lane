@@ -28,6 +28,8 @@ struct DiscoveryPaths {
     QString roamingAppData;
 };
 
+// Set by tests/sandbox.cpp. A test must never find or open the machine's own browsers.
+bool isTestSandbox();
 DiscoveryPaths defaultDiscoveryPaths();
 QList<Target> discoverTargets(const DiscoveryPaths &paths);
 // The Name= of a desktop entry such as "brave-browser.desktop", looked up in
