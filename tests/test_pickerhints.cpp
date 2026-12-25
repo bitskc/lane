@@ -448,6 +448,11 @@ void PickerHintsTest::restingPointerKeepsTheSuggestion()
     c.openUrl(QStringLiteral("https://b.example/"), /*forcePicker=*/true);
     QTest::mouseMove(window, rest + QPoint(8, 0));
     QCOMPARE(list->property("currentIndex").toInt(), suggested);
+
+    // Slow movement, one pixel an event, still adds up.
+    for (int x = 9; x <= 12; ++x)
+        QTest::mouseMove(window, rest + QPoint(x, 0));
+    QTRY_COMPARE(list->property("currentIndex").toInt(), other);
 }
 
 void PickerHintsTest::selectionIsAnnounced()
