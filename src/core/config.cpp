@@ -330,38 +330,6 @@ static Config configFromJson(const QJsonObject &o)
     return c;
 }
 
-Config loadConfig(const QString &path)
-{
-    Config c;
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) {
-        return c;
-    }
-    const QByteArray raw = f.readAll();
-    f.close();
-    const auto doc = QJsonDocument::fromJson(raw);
-    if (!doc.isObject()) {
-        const QString corruptPath = path + QStringLiteral(".corrupt-")
-            + QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMddTHHmmssZ"));
-        if (QFile::rename(path, corruptPath)) {
-            qWarning() << "Lane: config at" << path << "is not valid JSON; moved it aside to" << corruptPath;
-        } else {
-            qWarning() << "Lane: config at" << path << "is not valid JSON and could not be moved aside; using defaults";
-        }
-        return c;
-    }
-    const QJsonObject o = doc.object();
-    // Tolerant on purpose: an unrecognized key (a typo like "pickerPolcy",
-    // or a key from a newer/older Lane version) is ignored rather than
-    // rejecting the whole config, but a typo that quietly becomes a default
-    // is worth surfacing once per load.
-    const QStringList unknown = unknownKeys(o);
-    if (!unknown.isEmpty()) {
-        qWarning() << "Lane: config at" << path << "has unrecognized key(s), ignoring:" << unknown;
-    }
-    return configFromJson(o);
-}
-
 static bool hasType(const QJsonValue &v, char type)
 {
     const auto all = [](const auto &items, auto check) {
@@ -422,6 +390,70 @@ static QString wrongType(const QJsonObject &o)
         }
     }
     return {};
+}
+
+// Keeps one copy of a file that is about to be rewritten without some of its
+// values. Loads repeat before any save, so the same bytes are copied once.
+static bool keepCopy(const QString &path, const QByteArray &raw, const QString &copyPath)
+{
+    const QFileInfo info(path);
+    const QDir dir = info.dir();
+    for (const QString &name : dir.entryList({info.fileName() + QStringLiteral(".corrupt-*")}, QDir::Files)) {
+        QFile old(dir.filePath(name));
+        if (old.open(QIODevice::ReadOnly) && old.readAll() == raw) {
+            return true;
+        }
+    }
+    return QFile::copy(path, copyPath);
+}
+
+Config loadConfig(const QString &path)
+{
+    Config c;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        if (QFileInfo::exists(path)) {
+            qWarning() << "Lane: config at" << path << "cannot be read; using defaults and leaving it untouched";
+            c.doNotOverwrite = path;
+        }
+        return c;
+    }
+    const QByteArray raw = f.readAll();
+    f.close();
+    const auto doc = QJsonDocument::fromJson(raw);
+    const QString corruptPath = path + QStringLiteral(".corrupt-")
+        + QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMddTHHmmssZ"));
+    if (!doc.isObject()) {
+        if (QFile::rename(path, corruptPath)) {
+            qWarning() << "Lane: config at" << path << "is not valid JSON; moved it aside to" << corruptPath;
+        } else {
+            qWarning() << "Lane: config at" << path << "is not valid JSON and could not be moved aside; using defaults";
+            c.doNotOverwrite = path;
+        }
+        return c;
+    }
+    const QJsonObject o = doc.object();
+    // Tolerant on purpose: an unrecognized key (a typo like "pickerPolcy",
+    // or a key from a newer/older Lane version) is ignored rather than
+    // rejecting the whole config, but a typo that quietly becomes a default
+    // is worth surfacing once per load.
+    const QStringList unknown = unknownKeys(o);
+    if (!unknown.isEmpty()) {
+        qWarning() << "Lane: config at" << path << "has unrecognized key(s), ignoring:" << unknown;
+    }
+    c = configFromJson(o);
+    // A wrong-typed value loads as empty or default, and the next save would
+    // make that permanent. The other settings are still used.
+    const QString bad = wrongType(o);
+    if (!bad.isEmpty()) {
+        if (keepCopy(path, raw, corruptPath)) {
+            qWarning() << "Lane: the value of" << bad << "in" << path << "has the wrong type; kept a .corrupt- copy of the file";
+        } else {
+            qWarning() << "Lane: the value of" << bad << "in" << path << "has the wrong type and no copy could be made; leaving the file untouched";
+            c.doNotOverwrite = path;
+        }
+    }
+    return c;
 }
 
 ImportedConfig readConfigForImport(const QString &path)
@@ -561,6 +593,9 @@ bool replaceConfig(const QString &path, const Config &next, QString *backupPath,
 
 bool saveConfig(const QString &path, const Config &config)
 {
+    if (path == config.doNotOverwrite) {
+        return false;
+    }
     QDir().mkpath(QFileInfo(path).absolutePath());
     QJsonObject o;
     o[QStringLiteral("version")] = config.version;
