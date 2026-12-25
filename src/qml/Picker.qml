@@ -64,14 +64,18 @@ Window {
     }
 
     // A picker that opens under the pointer must keep the suggested row, so
-    // only a position that differs from the last one seen selects anything.
+    // nothing is selected until the pointer leaves where it was last counted.
+    // Updating that anchor on every event would lose slow, 1px-a-time movement.
     property bool pointerSeen: false
     property point pointerAt
     function pointerMoved(area, index) {
         const at = area.mapToItem(null, area.mouseX, area.mouseY)
         // The slack absorbs rounding while the card is still scaling in.
-        if (pointerSeen && Math.abs(at.x - pointerAt.x) + Math.abs(at.y - pointerAt.y) > 1)
+        if (pointerSeen) {
+            if (Math.abs(at.x - pointerAt.x) + Math.abs(at.y - pointerAt.y) <= 1)
+                return
             list.currentIndex = index
+        }
         pointerSeen = true
         pointerAt = at
     }
