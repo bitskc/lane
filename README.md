@@ -241,7 +241,8 @@ lane --clipboard                  # route the URL on the clipboard
 ```
 
 The tray menu's "Open clipboard URL" does the same thing, greyed out when
-the clipboard holds no URL. On macOS you can route from Shortcuts or a
+the clipboard holds no URL. On macOS the entry is always enabled: Lane reads
+the clipboard only when you pick it, and says so if there is no URL. On macOS you can route from Shortcuts or a
 script with `open "lane://open?url=<encoded-url>"`.
 
 ### KDE Plasma Actions & Shortcuts

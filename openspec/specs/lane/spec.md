@@ -368,9 +368,14 @@ Lane SHALL show a tray icon on platforms with a status-icon mechanism; activatin
 - **THEN** it offers "Settings", "Rediscover browsers" and "Quit Lane"
 
 #### Scenario: Clipboard entry follows the clipboard
-- **WHEN** the user copies a URL in another app and then opens the tray menu
+- **WHEN** the user copies a URL in another app and then opens the tray menu on Linux or Windows
 - **THEN** "Open clipboard URL" is enabled
 - **AND** Lane does not read the clipboard before the user opens the menu or asks for the clipboard URL
+
+#### Scenario: Clipboard entry on macOS
+- **WHEN** the user opens the status-item menu on macOS
+- **THEN** "Open clipboard URL" is enabled and Lane does not read the clipboard
+- **AND** choosing it with no URL on the clipboard shows a notification that says so
 
 ### Requirement: Application metadata
 Lane SHALL set its application name, version, organization, and desktop-file identity directly on the application object without KDE metadata classes. The displayed version SHALL equal the CMake project version and the Overview page SHALL continue to show the PolyForm Noncommercial license notice.
