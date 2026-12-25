@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -44,7 +45,7 @@ QString configFile()
         + QStringLiteral("/lane/config.json");
 }
 
-void seedTarget()
+void seedTarget(int count = 1)
 {
     // A discovered browser is unavailable in the sandbox, but a custom
     // target is a real row all the same: it gets a shortcut badge, and it
@@ -59,7 +60,13 @@ void seedTarget()
     t[QStringLiteral("kind")] = QStringLiteral("custom");
 
     QJsonObject root;
-    root[QStringLiteral("customTargets")] = QJsonArray{t};
+    QJsonArray targets{t};
+    for (int i = 1; i < count; ++i) {
+        t[QStringLiteral("id")] = QStringLiteral("custom:test-browser-%1").arg(i);
+        t[QStringLiteral("name")] = QStringLiteral("Test Browser %1").arg(i);
+        targets.append(t);
+    }
+    root[QStringLiteral("customTargets")] = targets;
 
     const QString path = configFile();
     QVERIFY2(QDir().mkpath(QFileInfo(path).absolutePath()), "config dir");
@@ -82,6 +89,9 @@ private Q_SLOTS:
     void secondClickStartsAFreshSelection();
     void footerButtonsWorkFromTheKeyboard();
     void iconsNeverComeOutEmpty();
+    void restingPointerKeepsTheSuggestion();
+    void selectionIsAnnounced();
+    void numberPadDigitsActLikeTopRow();
 #ifdef Q_OS_LINUX
     void defaultHandlerIsAskedWithoutBlocking();
 #endif
@@ -401,6 +411,115 @@ void PickerHintsTest::iconsNeverComeOutEmpty()
         QVERIFY2(drawn, id);
     }
     QVERIFY(QFile::exists(QStringLiteral(":/icons/app.lane.Lane.svg"))); // tray fallback
+}
+
+void PickerHintsTest::restingPointerKeepsTheSuggestion()
+{
+    // A picker that opened under the pointer used to move the selection to
+    // whatever row was there, so Enter opened the wrong browser.
+    seedTarget(3);
+
+    Controller c;
+    c.openUrl(QStringLiteral("https://a.example/"), /*forcePicker=*/true);
+    auto *window = qobject_cast<QQuickWindow *>(c.pickerWindow());
+    QVERIFY(window);
+    QTRY_VERIFY_WITH_TIMEOUT(window->isActive(), 5000);
+    auto *list = window->findChild<QQuickItem *>(QStringLiteral("pickerList"));
+    QVERIFY(list);
+    QVERIFY(list->property("count").toInt() > 1);
+    const int suggested = list->property("currentIndex").toInt();
+    const int other = suggested == 0 ? 1 : 0;
+    QQuickItem *row = nullptr;
+    QTRY_VERIFY((QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, other)),
+                 row && row->height() > 0));
+    QTest::qWait(200); // the card finishes scaling in
+    const QPoint rest = row->mapToScene({row->width() / 2, row->height() / 2}).toPoint();
+
+    // The first position seen is where the pointer already was, however often
+    // the window system repeats it.
+    QTest::mouseMove(window, rest);
+    QTest::mouseMove(window, rest);
+    QCOMPARE(list->property("currentIndex").toInt(), suggested);
+
+    QTest::mouseMove(window, rest + QPoint(8, 0));
+    QTRY_COMPARE(list->property("currentIndex").toInt(), other);
+
+    // A second link starts over: the pointer is resting again.
+    c.openUrl(QStringLiteral("https://b.example/"), /*forcePicker=*/true);
+    QTest::mouseMove(window, rest + QPoint(8, 0));
+    QCOMPARE(list->property("currentIndex").toInt(), suggested);
+}
+
+void PickerHintsTest::selectionIsAnnounced()
+{
+#if QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
+    QSKIP("Accessible.announce needs Qt 6.8");
+#else
+    seedTarget(3);
+
+    Controller c;
+    c.openUrl(QStringLiteral("https://a.example/"), /*forcePicker=*/true);
+    auto *window = qobject_cast<QQuickWindow *>(c.pickerWindow());
+    QVERIFY(window);
+    QTRY_VERIFY_WITH_TIMEOUT(window->isActive(), 5000);
+    auto *filter = window->findChild<QQuickItem *>(QStringLiteral("pickerFilter"));
+    auto *list = window->findChild<QQuickItem *>(QStringLiteral("pickerList"));
+    QVERIFY(filter && list);
+    QTRY_VERIFY_WITH_TIMEOUT(filter->hasActiveFocus(), 5000);
+
+    static QString announced;
+    announced.clear();
+    const auto previous = QAccessible::installUpdateHandler([](QAccessibleEvent *event) {
+        if (event->type() == QAccessible::Announcement)
+            announced = static_cast<QAccessibleAnnouncementEvent *>(event)->message();
+    });
+    const auto restore = qScopeGuard([previous] { QAccessible::installUpdateHandler(previous); });
+
+    const auto spoken = [&](int row) {
+        const Target target = c.pickerModel()->targetAt(row);
+        return QStringLiteral("^%1(, .+)?, %2 of %3$")
+            .arg(QRegularExpression::escape(target.name))
+            .arg(row + 1)
+            .arg(c.pickerModel()->rowCount());
+    };
+    const auto matches = [&](int row) { return QRegularExpression(spoken(row)).match(announced).hasMatch(); };
+
+    list->setProperty("currentIndex", 0);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY2(matches(1), qPrintable(announced));
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY2(matches(0), qPrintable(announced));
+
+    announced.clear();
+    filter->setProperty("text", QStringLiteral("Test Browser 2"));
+    QTRY_VERIFY2(announced.startsWith(QStringLiteral("Test Browser 2,")) && matches(0), qPrintable(announced));
+
+    filter->setProperty("text", QStringLiteral("no such browser"));
+    QTRY_COMPARE(announced, QStringLiteral("No matching destinations"));
+#endif
+}
+
+void PickerHintsTest::numberPadDigitsActLikeTopRow()
+{
+    seedTarget();
+
+    Controller c;
+    c.openUrl(QStringLiteral("https://a.example/"), /*forcePicker=*/true);
+    auto *window = qobject_cast<QQuickWindow *>(c.pickerWindow());
+    QVERIFY(window);
+    QTRY_VERIFY_WITH_TIMEOUT(window->isActive(), 5000);
+    auto *filter = window->findChild<QQuickItem *>(QStringLiteral("pickerFilter"));
+    auto *keys = window->findChild<QQuickItem *>(QStringLiteral("pickerKeys"));
+    QVERIFY(filter && keys);
+    QTRY_VERIFY_WITH_TIMEOUT(filter->hasActiveFocus(), 5000);
+
+    // With the key list up a digit goes back to the rows instead of opening
+    // one, so this takes the digit path without launching anything.
+    QTest::keyClick(window, Qt::Key_Question, Qt::ShiftModifier);
+    QTRY_VERIFY(keys->isVisible());
+    QTest::keyClick(window, Qt::Key_1, Qt::KeypadModifier);
+    QTRY_VERIFY(!keys->isVisible());
+    QCOMPARE(filter->property("text").toString(), QString());
 }
 
 #ifdef Q_OS_LINUX
