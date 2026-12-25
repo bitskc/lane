@@ -1,0 +1,43 @@
+# Builds, tests and packages Lane for macOS on a GitHub-hosted runner. Called by ci.yml and release.yml.
+name: macOS
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-latest
+    # packaging/mac/bundle.sh once hung for six hours in a background session.
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: minimal
+      XDG_RUNTIME_DIR: /tmp/lane-ci-run
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: brew install --quiet qt ninja
+      - name: Configure
+        run: |
+          mkdir -p "$XDG_RUNTIME_DIR"
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --timeout 120
+      - name: Package
+        run: |
+          packaging/mac/bundle.sh build "$RUNNER_TEMP/app"
+          version=$(build/src/lane.app/Contents/MacOS/lane --version | awk '{print $2}')
+          mkdir -p dist
+          zip="lane-$version-macos-arm64.zip"
+          ditto -c -k --keepParent "$RUNNER_TEMP/app/Lane.app" "dist/$zip"
+          (cd dist && shasum -a 256 "$zip" > "$zip.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lane-macos-arm64
+          path: dist/*
+          if-no-files-found: error
