@@ -146,7 +146,10 @@ Release from the `main` branch after the changes you want are merged.
     - `windows` builds, tests and packs the Windows zip through
       `.github/workflows/windows.yml`, which `ci.yml` also uses. The zip is
       not signed. The Qt version is pinned in that file.
-    - `release` waits for `windows` and every `package` entry, then creates the
+    - `macos` builds, tests and packs the Apple Silicon zip through
+      `.github/workflows/macos.yml`, which `ci.yml` also uses. It is signed
+      ad-hoc, not notarized.
+    - `release` waits for `windows`, `macos` and every `package` entry, then creates the
       GitHub Release for the tag as a draft, fills the release notes
       from the matching `## [x.y.z]` section of `CHANGELOG.md`, and
       attaches `lane-<version>-linux-x86_64.tar.gz`,
@@ -167,8 +170,8 @@ Release from the `main` branch after the changes you want are merged.
     version differs from the one in `CMakeLists.txt`, so a tag pushed
     before the version bump never publishes mislabeled files (this
     includes tags such as `v0.3.0-rc1`). The same packaging also runs
-    as the `package-linux` job in `ci.yml` on every push and pull
-    request to `main`, so a break shows up before a tag is pushed.
+    as the `package-linux` job in `ci.yml` on every push to `main`
+    and pull request to `main` or `dev`, so a break shows up before a tag is pushed.
 
     The Linux tarballs hold an install tree built with prefix `/usr`
     (binary, `.desktop` file, D-Bus service, systemd user unit, icon,
@@ -189,8 +192,7 @@ Release from the `main` branch after the changes you want are merged.
     architecture; it writes to `dist/` unless you name another directory.
 
     There is no AppImage, AUR, or Flathub artifact to build or upload.
-    The macOS bundle is built locally with `packaging/mac/bundle.sh`
-    and is not part of the release workflow. Arch users build from
+    A local macOS bundle is built with `packaging/mac/bundle.sh`. Arch users build from
     `packaging/PKGBUILD`, which lists both `x86_64` and `aarch64`.
 
     If the release workflow is ever missing or broken, create the

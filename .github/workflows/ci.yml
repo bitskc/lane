@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
 permissions:
   contents: read
 jobs:
@@ -132,30 +132,11 @@ jobs:
     uses: ./.github/workflows/windows.yml
 
   macos-pr:
-    # Pull requests, forks included, build and test the macOS app on a
+    # Pull requests, forks included, build, test and package the macOS app on a
     # GitHub-hosted runner, so a break shows up before the merge. The macos
     # job below then runs on the real port machine after it.
     if: github.event_name == 'pull_request'
-    runs-on: macos-latest
-    env:
-      QT_QPA_PLATFORM: minimal
-      XDG_RUNTIME_DIR: /tmp/lane-ci-run
-      HOMEBREW_NO_AUTO_UPDATE: 1
-      HOMEBREW_NO_INSTALL_CLEANUP: 1
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: brew install --quiet qt ninja
-      - name: Configure
-        run: |
-          mkdir -p "$XDG_RUNTIME_DIR"
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
-      - name: Build
-        run: cmake --build build
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
+    uses: ./.github/workflows/macos.yml
 
   macos:
     # Runs on the self-hosted MacBook runner (actions.runner.bitskc-lane

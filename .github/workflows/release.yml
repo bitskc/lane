@@ -51,8 +51,12 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/windows.yml
+  macos:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/macos.yml
   release:
-    needs: [package, windows]
+    needs: [package, windows, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
