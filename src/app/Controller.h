@@ -283,6 +283,8 @@ public:
     Q_INVOKABLE void pickNewWindow(const QString &targetId);
     Q_INVOKABLE void clearPickerNotice();
     Q_INVOKABLE void cancelPicker();
+    // Loads the picker without showing it, so the first link does not wait.
+    void preloadPicker();
     Q_INVOKABLE void copyCurrent();
     Q_INVOKABLE void emailCurrent();
     Q_INVOKABLE void openSettings();

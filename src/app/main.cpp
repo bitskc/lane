@@ -22,6 +22,7 @@
 #include <QQuickWindow>
 #endif
 #include <QSocketNotifier>
+#include <QTimer>
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
@@ -330,6 +331,10 @@ int main(int argc, char **argv)
     }
 
     controller.handleArgs(QCoreApplication::arguments(), shift, sender);
+
+    // Loading the picker blocks the GUI thread, so wait until a link that
+    // started Lane has been launched.
+    QTimer::singleShot(1000, &controller, &Lane::Controller::preloadPicker);
 
 #ifdef Q_OS_MACOS
     // Any URL events queued during startup dispatch here, in order,

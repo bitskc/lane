@@ -1683,6 +1683,11 @@ void Controller::showPicker()
     }
 }
 
+void Controller::preloadPicker()
+{
+    ensurePickerEngine();
+}
+
 void Controller::hidePicker()
 {
     m_pickerWasWaiting = false;
