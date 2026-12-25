@@ -56,6 +56,10 @@ QPixmap ThemeIconProvider::requestPixmap(const QString &id, QSize *size, const Q
         pixmap = bundledSymbol(name, px, color);
     }
     if (pixmap.isNull()) {
+        // Lane's own logo sits beside the symbols and keeps its colours.
+        pixmap = QIcon(QStringLiteral(":/icons/%1.svg").arg(name)).pixmap(px, px);
+    }
+    if (pixmap.isNull()) {
         pixmap = QIcon::fromTheme(QStringLiteral("application-x-executable")).pixmap(px, px);
     }
     if (pixmap.isNull()) {

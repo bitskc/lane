@@ -526,12 +526,9 @@ private:
         content.title = summary.toNSString();
         content.body = body.toNSString();
 
-        // Unique request ids so consecutive plain toasts stack instead of
-        // replacing each other under the shared "lane" key.
-        static std::atomic<quint64> toastSeq{0};
-        NSString *identifier =
-            [NSString stringWithFormat:@"toast-%llu",
-                      static_cast<unsigned long long>(toastSeq.fetch_add(1))];
+        // A repeated request id replaces the earlier toast, including one an
+        // earlier launch left in Notification Center.
+        NSString *identifier = [[NSUUID UUID] UUIDString];
         if (action) {
             identifier = notificationActions().add(std::move(action)).toNSString();
             // Per-request category so the button label tracks this toast.

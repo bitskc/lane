@@ -34,6 +34,15 @@ private Q_SLOTS:
         QVERIFY(!map.take({}));
     }
 
+    void keysDoNotRepeatAcrossLaunches()
+    {
+        // Notification Center outlives the process: a repeated identifier
+        // replaces the earlier toast and re-targets its button.
+        NotificationActionMap before;
+        NotificationActionMap after;
+        QVERIFY(before.add([] {}) != after.add([] {}));
+    }
+
     void capacityIsBounded()
     {
         NotificationActionMap map;
@@ -48,14 +57,13 @@ private Q_SLOTS:
     void evictionDropsOldest()
     {
         NotificationActionMap map;
-        QString oldestKey = map.add([] {});
+        const QString oldestKey = map.add([] {});
+        QString newestKey;
         for (int i = 0; i < NotificationActionMap::kMaxEntries + 2; ++i) {
-            map.add([] {});
+            newestKey = map.add([] {});
         }
         QVERIFY(!map.contains(oldestKey));
-        // The two newest entries survive.
-        QVERIFY(map.contains(QStringLiteral("act-%1").arg(quint64(NotificationActionMap::kMaxEntries + 1))));
-        QVERIFY(map.contains(QStringLiteral("act-%1").arg(quint64(NotificationActionMap::kMaxEntries + 2))));
+        QVERIFY(map.contains(newestKey));
     }
 };
 
