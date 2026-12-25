@@ -18,6 +18,7 @@
 #include <QAction>
 #include <QMenu>
 #include <QQuickItem>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QSystemTrayIcon>
 #include <QTemporaryDir>
@@ -228,6 +229,21 @@ private Q_SLOTS:
         writeFile(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                       + QStringLiteral("/lane/config.json"),
                   QJsonDocument(config).toJson());
+    }
+
+    void preloadedPickerWaitsHidden()
+    {
+        Controller c;
+        QSignalSpy opened(&c, &Controller::pickerOpened);
+        c.preloadPicker();
+        QWindow *window = c.pickerWindow();
+        QVERIFY(window);
+        QVERIFY(!window->isVisible());
+        QCOMPARE(opened.count(), 0);
+        c.openUrl(QStringLiteral("https://other.example/"), /*forcePicker=*/true);
+        QCOMPARE(c.pickerWindow(), window); // the click reuses it
+        QVERIFY(window->isVisible());
+        QCOMPARE(opened.count(), 1);
     }
 
     void appRuleFollowsTheSender()
