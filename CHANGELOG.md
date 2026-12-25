@@ -7,7 +7,12 @@ version is 0, minor releases may still contain breaking changes.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- macOS: Lane reads the clipboard only when you pick "Open clipboard URL" (or
+  run `lane --clipboard`), not when the menu opens, which could raise a privacy
+  prompt. The entry is always enabled, and a notification says when the
+  clipboard holds no URL.
 
 ## [0.4.0] - 2026-12-24
 

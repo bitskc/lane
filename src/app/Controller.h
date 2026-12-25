@@ -262,8 +262,8 @@ public:
     // safe web address; the picker then keeps the link it had.
     Q_INVOKABLE bool editLink(const QString &text);
     // Reads the system clipboard (trimmed) and routes it when it parses
-    // as an http(s) URL; otherwise does nothing (tray notice on Linux,
-    // log line on macOS). Wired to --clipboard, the tray menu entry, and
+    // as an http(s) URL; otherwise says so (tray message, a notification on
+    // macOS). Wired to --clipboard, the tray menu entry, and
     // the Linux desktop Action.
     Q_INVOKABLE void openClipboardUrl(bool forcePicker = false);
     Q_INVOKABLE void pick(int row);

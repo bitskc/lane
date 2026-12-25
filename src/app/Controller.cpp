@@ -115,14 +115,15 @@ Controller::Controller(QObject *parent)
     // in the destructor instead.
     auto *menu = new QMenu();
     // Clipboard open is the first entry so the hot path stays at the top.
-    auto *clipAction = menu->addAction(QStringLiteral("Open clipboard URL"),
+    [[maybe_unused]] auto *clipAction = menu->addAction(QStringLiteral("Open clipboard URL"),
                                        this, [this]() { openClipboardUrl(); });
     m_recentMenu = menu->addMenu(QStringLiteral("Recent links"));
     updateRecentMenu();
     menu->addAction(QStringLiteral("Settings"), this, &Controller::openSettings);
-    // Read the clipboard only when the menu opens. Change signals do not
-    // reach an unfocused app on Plasma Wayland or macOS, and a read without a
-    // user action can raise a privacy prompt on macOS.
+    // macOS may prompt on any pasteboard read, so it reads only when the entry
+    // is picked, and the entry stays enabled. Elsewhere read when the menu
+    // opens: change signals do not reach an unfocused app on Plasma Wayland.
+#ifndef Q_OS_MACOS
     connect(menu, &QMenu::aboutToShow, this, [clipAction = QPointer<QAction>(clipAction)]() {
         platform()->readClipboard([clipAction](const QString &text) {
             if (clipAction) {
@@ -130,6 +131,7 @@ Controller::Controller(QObject *parent)
             }
         });
     });
+#endif
     menu->addSeparator();
     menu->addAction(QStringLiteral("Rediscover browsers"), this, &Controller::rediscover);
     m_tray->setContextMenu(menu);
@@ -847,11 +849,17 @@ void Controller::openClipboardUrl(bool forcePicker)
         const QString text = Lane::clipboardUrlCandidate(raw);
         if (text.isEmpty()) {
             qInfo("Lane: --clipboard ignored; clipboard does not hold an http(s) URL");
+#ifdef Q_OS_MACOS
+            // Qt's tray message uses a notification API newer macOS drops.
+            self->m_notify(QStringLiteral("Lane"), QStringLiteral("No URL on the clipboard"),
+                           QStringLiteral("app.lane.Lane"), {}, {}, {});
+#else
             if (self->m_tray) {
                 self->m_tray->showMessage(QStringLiteral("Lane"),
                                           QStringLiteral("No URL on the clipboard"),
                                           QSystemTrayIcon::Information, 3000);
             }
+#endif
             return;
         }
         if (!token.isEmpty()) {

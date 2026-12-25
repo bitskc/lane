@@ -19,6 +19,7 @@
 #include <QMenu>
 #include <QQuickItem>
 #include <QStandardPaths>
+#include <QSystemTrayIcon>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QWindow>
@@ -923,6 +924,21 @@ private Q_SLOTS:
         fake.requests[0].done(QStringLiteral("https://rule.example/gone"));
         QTest::qWait(300);
         QVERIFY(launched().isEmpty());
+    }
+
+    // macOS may prompt on any pasteboard read, so opening the menu must not
+    // read it there; elsewhere the entry follows the clipboard.
+    void clipboardEntryReadsOnMenuOpenExceptOnMacos()
+    {
+        Controller c;
+        QGuiApplication::clipboard()->setText(QStringLiteral("not a link"));
+        QMenu *menu = c.m_tray->contextMenu();
+        Q_EMIT menu->aboutToShow();
+#ifdef Q_OS_MACOS
+        QVERIFY(menu->actions().constFirst()->isEnabled());
+#else
+        QVERIFY(!menu->actions().constFirst()->isEnabled());
+#endif
     }
 
 #ifndef Q_OS_MACOS // reads the real pasteboard there
